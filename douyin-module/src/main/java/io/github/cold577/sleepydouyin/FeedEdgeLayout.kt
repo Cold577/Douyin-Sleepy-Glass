@@ -12,7 +12,7 @@ import java.util.WeakHashMap
  * are independent layers. Extend media below the bar; retain the UI's old bottom inset.
  * No player options, buffer geometry or touch callbacks are changed.
  */
-internal class FeedEdgeLayout {
+internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
     private val fills = WeakHashMap<View, Drawable>()
     private val alphas = WeakHashMap<View, Float>()
     private val rules = WeakHashMap<View, Pair<Int, Int>>()
@@ -116,6 +116,7 @@ internal class FeedEdgeLayout {
             if (parent.id != 2131416447 || parent.findViewById<View>(2131364845) == null) continue
             val params = pager.layoutParams as? RelativeLayout.LayoutParams ?: continue
             if (params.getRule(RelativeLayout.ABOVE) == 2131364845) {
+                audit("pager rule above bottom-space -> align bottom")
                 rules.putIfAbsent(pager, params.getRule(RelativeLayout.ABOVE) to params.getRule(RelativeLayout.ALIGN_PARENT_BOTTOM))
                 params.removeRule(RelativeLayout.ABOVE)
                 params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
@@ -164,6 +165,7 @@ internal class FeedEdgeLayout {
         val expected = original + height
         appliedMargins[view] = expected
         if (params.bottomMargin != expected) {
+            audit("foreground ${view.id} margin ${params.bottomMargin} -> $expected")
             params.bottomMargin = expected
             view.layoutParams = params
         }
@@ -174,10 +176,10 @@ internal class FeedEdgeLayout {
         if (view.alpha != 0f) view.alpha = 0f
     }
 
-    /** Comment panels use a separate focused window. Release the feed's media
-     * insets before its native scale/translation animation, keeping native edits
-     * that have already superseded our owned values. */
+    /** Release only when disabled/destroyed. Focus changes can occur halfway
+     * through native comment/speed animations and must keep their viewport. */
     fun restoreMedia() {
+        audit("restoreMedia rules=${rules.size} margins=${margins.size}")
         for ((view, original) in rules) {
             val params = view.layoutParams as? RelativeLayout.LayoutParams ?: continue
             if (params.getRule(RelativeLayout.ABOVE) == 0 && params.getRule(RelativeLayout.ALIGN_PARENT_BOTTOM) != 0) {

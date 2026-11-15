@@ -1,0 +1,94 @@
+{
+  "repository": "https://github.com/lucide-icons/lucide",
+  "commit": "55782beff3a0133df79c417eb68f96e8f19e2404",
+  "license": "ISC; retained upstream Lucide and Feather notices",
+  "licenseUrl": "https://raw.githubusercontent.com/lucide-icons/lucide/55782beff3a0133df79c417eb68f96e8f19e2404/LICENSE",
+  "licenseSha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
+  "conversion": "SVG geometry to 24dp Android VectorDrawable; original 2px round stroke retained, tint supplied by Compose",
+  "icons": [
+    {
+      "name": "house",
+      "sourceUrl": "https://raw.githubusercontent.com/lucide-icons/lucide/55782beff3a0133df79c417eb68f96e8f19e2404/icons/house.svg",
+      "sourceSha256": "28216c479005731ef5e382e7d8627eda2b129b019eb1f3d9de9f5915576d448e",
+      "target": "douyin-module/src/main/res/drawable/ic_lucide_house.xml",
+      "targetSha256": "ed137d588b9b57a4a59d591a5dc3227067c091234d018b939edaad21fe6b0496"
+    },
+    {
+      "name": "sliders-horizontal",
+      "sourceUrl": "https://raw.githubusercontent.com/lucide-icons/lucide/55782beff3a0133df79c417eb68f96e8f19e2404/icons/sliders-horizontal.svg",
+      "sourceSha256": "e43a00e5eb684e6cbb61083bed2528d7a3fa5f265693eb2b5f314cd432aa65f4",
+      "target": "douyin-module/src/main/res/drawable/ic_lucide_sliders_horizontal.xml",
+      "targetSha256": "048230ac33a832798671d36253ab63d6d24687319be5e1f55b7b8cc89d1dd4b9"
+    },
+    {
+      "name": "info",
+      "sourceUrl": "https://raw.githubusercontent.com/lucide-icons/lucide/55782beff3a0133df79c417eb68f96e8f19e2404/icons/info.svg",
+      "sourceSha256": "bc977a64eb96f3e9c1041ffd09a3fceb70e3e65c02b571f76064062ed31f3cb9",
+      "target": "douyin-module/src/main/res/drawable/ic_lucide_info.xml",
+      "targetSha256": "405044bb85b6143cfa797d9d6eb9039227c6bddd5b2d6d940130a38fb58be555"
+    },
+    {
+      "name": "check",
+      "sourceUrl": "https://raw.githubusercontent.com/lucide-icons/lucide/55782beff3a0133df79c417eb68f96e8f19e2404/icons/check.svg",
+      "sourceSha256": "7f33acc9a77a61659531044525fc008edebe215bf4dcf1c789c8674ad3277db0",
+      "target": "douyin-module/src/main/res/drawable/ic_lucide_check.xml",
+      "targetSha256": "3aef81af9fc831ffb469d18a1337840d3c274cc8954ecb9a797bbbf6f400ffcc"
+    },
+    {
+      "name": "shopping-bag",
+      "sourceUrl": "https://raw.githubusercontent.com/lucide-icons/lucide/55782beff3a0133df79c417eb68f96e8f19e2404/icons/shopping-bag.svg",
+      "sourceSha256": "24a161961b559234b7a31af904dab18b437507336ba2decff3fe6b7772495896",
+      "target": "douyin-module/src/main/res/drawable/ic_lucide_shopping_bag.xml",
+      "targetSha256": "1e5e9ce48b3be768075afb6560e6d3f24b0865ce65b16eac77d27161b0e64d8f"
+    },
+    {
+      "name": "message-circle",
+      "sourceUrl": "https://raw.githubusercontent.com/lucide-icons/lucide/55782beff3a0133df79c417eb68f96e8f19e2404/icons/message-circle.svg",
+      "sourceSha256": "146f39740fe50844394d56ae1f8821937655bcfff3842bf6fe8ffc0bcd324076",
+      "target": "douyin-module/src/main/res/drawable/ic_lucide_message_circle.xml",
+      "targetSha256": "ef2f5239f9110d5a712984ead01d6a7813eff311d08a30f7de5dafa5d12f12c1"
+    },
+    {
+      "name": "user-round",
+      "sourceUrl": "https://raw.githubusercontent.com/lucide-icons/lucide/55782beff3a0133df79c417eb68f96e8f19e2404/icons/user-round.svg",
+      "sourceSha256": "84870f26f3faf8da45da84174517519e81b9e8f00319c78954fcbb74f50038a1",
+      "target": "douyin-module/src/main/res/drawable/ic_lucide_user_round.xml",
+      "targetSha256": "fecef253dafb7fec12f93b20d9a28ae31643183ca41712a1f1403f82a6cfdf02"
+    },
+    {
+      "name": "square-plus",
+      "sourceUrl": "https://raw.githubusercontent.com/lucide-icons/lucide/55782beff3a0133df79c417eb68f96e8f19e2404/icons/square-plus.svg",
+      "sourceSha256": "c0856053827b2796170556f874a3017f7cb8d5b7a53bbb00f95600891fc76cc1",
+      "target": "douyin-module/src/main/res/drawable/ic_lucide_square_plus.xml",
+      "targetSha256": "db004d5e2e15a49f4b59b0e84a93a0e59f434b6ca154f8e72d80051a19e838b0"
+    },
+    {
+      "name": "users-round",
+      "sourceUrl": "https://raw.githubusercontent.com/lucide-icons/lucide/55782beff3a0133df79c417eb68f96e8f19e2404/icons/users-round.svg",
+      "sourceSha256": "8b41ee3ada1609e25a410d64056aa333952cf27d770f0c379a100065270de7f7",
+      "target": "douyin-module/src/main/res/drawable/ic_lucide_users_round.xml",
+      "targetSha256": "8b8c3668de669177de59f6df46a111f986c8a195b36091dae09844dda3162e7c"
+    },
+    {
+      "name": "camera",
+      "sourceUrl": "https://raw.githubusercontent.com/lucide-icons/lucide/55782beff3a0133df79c417eb68f96e8f19e2404/icons/camera.svg",
+      "sourceSha256": "ebbb3178dd80dfd942770a2237fe7bfc3515c55c7daa9d3666933a656d2790e3",
+      "target": "douyin-module/src/main/res/drawable/ic_lucide_camera.xml",
+      "targetSha256": "4cd74d8db2984fc7d05254c744cefa53a0e7496a1ae31358fc93c60a9ebd8176"
+    },
+    {
+      "name": "grid-2x2",
+      "sourceUrl": "https://raw.githubusercontent.com/lucide-icons/lucide/55782beff3a0133df79c417eb68f96e8f19e2404/icons/grid-2x2.svg",
+      "sourceSha256": "dc1896d3b22e88e0ba45a77bc8e947b7a01d0c9fb5ff77d07d24a5589816bb84",
+      "target": "douyin-module/src/main/res/drawable/ic_lucide_grid_2x2.xml",
+      "targetSha256": "c9b9187f2649ae520c1b51078af2dd39a1fded6d8fbac8d89b554834e235b8ff"
+    },
+    {
+      "name": "chevron-right",
+      "sourceUrl": "https://raw.githubusercontent.com/lucide-icons/lucide/55782beff3a0133df79c417eb68f96e8f19e2404/icons/chevron-right.svg",
+      "sourceSha256": "2758143d7b2434e4aa7307dfd34405c87909ff4052f21b5f3f40d45224b4f19b",
+      "target": "douyin-module/src/main/res/drawable/ic_lucide_chevron_right.xml",
+      "targetSha256": "ee47c9d51b3969574eb22036f74e96f5c6b520bb8dd0c312f14a5bdc71d4f376"
+    }
+  ]
+}

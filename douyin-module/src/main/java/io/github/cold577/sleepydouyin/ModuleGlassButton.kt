@@ -27,12 +27,14 @@ import kotlin.coroutines.coroutineContext
  * Keep a 48dp touch target separate from the smaller optical body. */
 @Composable
 internal fun ModuleGlassButton(onClick: () -> Unit, modifier: Modifier = Modifier,
-    enabled: Boolean = true, compact: Boolean = false, content: @Composable RowScope.() -> Unit) {
+    enabled: Boolean = true, compact: Boolean = false, bodySize: Float? = null,
+    content: @Composable RowScope.() -> Unit) {
     val context = LocalContext.current
     val backdrop = LocalSettingsControlBackdrop.current
     val dark = LocalModuleDark.current
     val colors = MaterialTheme.colorScheme
-    val material = remember(colors, dark) { LiquidGlassStyle.regular(colors, dark) }
+    val options = LocalGlassOptions.current
+    val material = remember(colors, dark, options) { LiquidGlassStyle.regular(colors, dark).configured(options) }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val motion = remember { GlassPressMotion() }
@@ -49,7 +51,8 @@ internal fun ModuleGlassButton(onClick: () -> Unit, modifier: Modifier = Modifie
     Box(modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
         .clickable(interactionSource = interaction, indication = null, enabled = enabled,
             role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        Row(Modifier.defaultMinSize(minHeight = 34.dp).graphicsLayer {
+        Row(Modifier.then(if (bodySize != null) Modifier.size(bodySize.dp) else Modifier)
+            .defaultMinSize(minHeight = 34.dp).graphicsLayer {
             val growth = 16.dp.toPx() / size.maxDimension.coerceAtLeast(1f)
             scaleX = 1f + motion.lift.value * growth
             scaleY = scaleX

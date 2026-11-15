@@ -23,9 +23,10 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
     private val root = activity.window.decorView
     private val handler = Handler(Looper.getMainLooper())
     private val sampler = VideoSampler(root, ::saveStatus, resolver)
-    private val edgeLayout = FeedEdgeLayout()
+    private val edgeLayout = FeedEdgeLayout { mutation -> if (touchHeld) traceInteraction(mutation) }
     private val systemNavigation = SystemNavigationLayout(activity.window)
     private val topLayout = TopBarLayout()
+    private val drawer = ChannelDrawer(activity) { scheduleScan(0); sampler.request() }
     private val diagnostics = RenderDiagnostics(activity.filesDir)
     private val frameMetrics = HostFrameMetrics(activity.window)
     private var appearance = ModuleSettings.Appearance()
@@ -45,6 +46,11 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
     private var carouselGesture = false
     private var gestureEligible = false
     private var verticalGesture = false
+    private var touchHeld = false
+    private var interactionStarted = 0L
+    private var lastInteractionFrame = 0L
+    private val interactionTrace = org.json.JSONArray()
+    private var lastInteractionGeometry = ""
     private var scanDue = Long.MAX_VALUE
     private var lastScanAt = 0L
     private var scanCount = 0
@@ -64,8 +70,19 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
     }
     private val layoutListener = ViewTreeObserver.OnGlobalLayoutListener { scheduleScan(180) }
     private val drawListener = ViewTreeObserver.OnPreDrawListener {
+        if (appearance.diagnostics && touchHeld && SystemClock.uptimeMillis() - lastInteractionFrame >= 80) {
+            lastInteractionFrame = SystemClock.uptimeMillis()
+            val geometry = interactionGeometry()
+            if (geometry != lastInteractionGeometry) {
+                lastInteractionGeometry = geometry
+                traceInteraction("geometry $geometry")
+            }
+        }
         bottomBinding?.refresh()
         channelBinding?.refresh()
+        topPanes.values.forEach { it.syncPlacement() }
+        bottom?.syncPlacement()
+        drawer.pane?.syncPlacement()
         topPanes.values.forEach { it.refreshNativeFills() }
         bottom?.refreshNativeFills()
         if (sampler.needsSourceDiscovery()) scheduleScan(0)
@@ -79,6 +96,7 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
 
     fun resume() {
         if (closed) return
+        if (touchHeld) traceInteraction("resume focus=${root.hasWindowFocus()}")
         active = true
         lastRuntimeReportAt = 0L
         ModuleSettings.readForHost(activity)?.let { appearance = it }
@@ -96,13 +114,17 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
     }
 
     fun pause() {
+        if (touchHeld) traceInteraction("pause focus=${root.hasWindowFocus()}")
         active = false
+        drawer.close()
         handler.removeCallbacks(scan)
         scanDue = Long.MAX_VALUE
         sampler.pause()
         frameMetrics.pause()
-        edgeLayout.restoreMedia()
-        systemNavigation.restore()
+        // A comment/speed overlay can take focus during the native media animation.
+        // Keep the established viewport: restoring pager rules or window insets here
+        // changes the animation's coordinate space halfway through. Restore only
+        // when the feature is disabled or this adapter is destroyed.
         topPanes.values.forEach { it.suspendPane() }
         bottom?.suspendPane()
         layoutObserver?.takeIf { it.isAlive }?.let {
@@ -144,6 +166,13 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
     fun touch(event: MotionEvent) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                touchHeld = true
+                interactionStarted = SystemClock.uptimeMillis()
+                while (interactionTrace.length() > 0) interactionTrace.remove(0)
+                if (appearance.diagnostics) {
+                    lastInteractionGeometry = interactionGeometry()
+                    traceInteraction("down geometry=$lastInteractionGeometry")
+                }
                 touchX = event.rawX; touchY = event.rawY
                 carouselGesture = false
                 verticalGesture = false
@@ -167,12 +196,40 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (appearance.diagnostics) traceInteraction("release action=${event.actionMasked} geometry=${interactionGeometry()}")
+                if (appearance.diagnostics && SystemClock.uptimeMillis() - interactionStarted > 450) runCatching {
+                    File(activity.filesDir, "sleepy-longpress-layout.json").writeText(JSONObject()
+                        .put("version", BuildConfig.VERSION_NAME).put("events", interactionTrace).toString(2))
+                }
+                touchHeld = false
                 if (carouselGesture) { sampler.carouselMotion(false); scheduleScan(32) }
                 if (verticalGesture) { scheduleScan(0); handler.postDelayed({ scheduleScan(0) }, 80) }
                 carouselGesture = false; gestureEligible = false
                 verticalGesture = false
             }
         }
+    }
+
+    private fun traceInteraction(message: String) {
+        if (!appearance.diagnostics) return
+        if (interactionTrace.length() < 240) interactionTrace.put(JSONObject()
+            .put("ms", SystemClock.uptimeMillis() - interactionStarted).put("event", message))
+    }
+
+    private fun interactionGeometry(): String {
+        val parts = ArrayList<String>()
+        fun visit(node: View) {
+            if (node.visibility != View.VISIBLE || node.tag?.toString()?.startsWith("sleepy-independent-pane-") == true) return
+            if (node is SurfaceView || node is TextureView || node.javaClass.simpleName == "RTViewPager") {
+                val bounds = Rect()
+                if (node.getGlobalVisibleRect(bounds) && bounds.width() > root.width / 2) parts.add(
+                    "${node.javaClass.simpleName}@${System.identityHashCode(node)}:${bounds.toShortString()}:" +
+                        "${node.width}x${node.height}:s=${node.scaleX},${node.scaleY}:t=${node.translationX},${node.translationY}")
+            }
+            if (node is ViewGroup) for (i in 0 until node.childCount) visit(node.getChildAt(i))
+        }
+        visit(root)
+        return parts.joinToString(";")
     }
 
     private fun scheduleScan(delay: Long) {
@@ -207,7 +264,10 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
         val bottomContainer = bottomBar?.findViewById<FrameLayout>(2131364961)
             ?: bottom?.container?.takeIf { it.isAttachedToWindow }
         val bottomControls = bottomContainer?.findViewById<View>(2131367699)
-        val title = nodes.firstOrNull { it.javaClass.name == TITLE } as? ViewGroup
+        // Speed press temporarily fades native bars. Retain their attached owners;
+        // an invisible animation frame is not a page removal or a settings change.
+        val title = (nodes.firstOrNull { it.javaClass.name == TITLE } ?: top?.container?.takeIf { it.isAttachedToWindow }
+            ?.let { generateSequence<View>(it) { node -> node.parent as? View }.firstOrNull { node -> node.javaClass.name == TITLE } }) as? ViewGroup
         fun within(child: View, parent: View): Boolean {
             var current: View? = child
             while (current != null) {
@@ -250,6 +310,7 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
                     GlassPane(topContainer, activity, name, separate = true)
                 }
                 pane.place(region)
+                pane.setAppearance(appearance)
             }
             if (topLayout.labels.isNotEmpty() && reportedLabels != topLayout.labels) {
                 reportedLabels = topLayout.labels
@@ -269,9 +330,17 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
             }
             bottomBinding?.update(appearance, force = true)
         } }
-        // Native top tabs own scrolling, ordering and selection. The host's
-        // recycled tab list is not a reliable replacement Dock selection model.
-        channelBinding?.close(); channelBinding = null
+        topPanes["top-channels"]?.let { pane -> title?.findViewById<View>(2131382361)?.let { native ->
+            if (channelBinding?.native !== native) {
+                channelBinding?.close()
+                channelBinding = HostDockBinding(native, pane, true, title.findViewById(2131416399), openDrawer = {
+                    pane.bounds()?.let { bounds -> drawer.toggle(bounds, channelBinding?.drawerItems().orEmpty(), appearance) }
+                }) {
+                    scheduleScan(0); sampler.pulse()
+                }
+            }
+            channelBinding?.update(appearance, force = true)
+        } }
         // Only the currently visible channel branch supplies pixels. Other channels
         // can retain live SurfaceViews while being covered by the active page.
         val channelPager = nodes.firstOrNull {
@@ -316,7 +385,7 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
         val content = photo ?: texture ?: surface
         if (appearance.bottomGlass && bottomBar != null && bottomContainer != null) {
             edgeLayout.apply(nodes, bottomBar, bottomContainer, systemNavigation.bottomInset)
-        } else edgeLayout.restore()
+        } else if (!appearance.bottomGlass) edgeLayout.restore()
         val runtime = topPanes.isNotEmpty() to (bottom != null)
         val now = SystemClock.elapsedRealtime()
         if (runtime != reportedRuntime || now - lastRuntimeReportAt >= 10_000 || lastRuntimeReportAt == 0L) {
@@ -327,7 +396,7 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
         val ancestors = generateSequence(content) { it.parent as? View }.toSet()
         val item = ancestors.firstOrNull { (it.parent as? View)?.javaClass?.name == "com.ss.android.ugc.aweme.common.widget.RTViewPager" }
             ?: ancestors.firstOrNull { it.javaClass.name == "com.ss.android.ugc.aweme.ad.feed.VideoViewHolderRootView" }
-        val currentPanes = topPanes.values.toList() + listOfNotNull(bottom)
+        val currentPanes = topPanes.values.toList() + listOfNotNull(bottom, drawer.pane)
         val paneBounds = currentPanes.associateWith { it.bounds() }
         fun outsideBars(node: View): Boolean = (title == null || !within(node, title)) &&
             (bottomBar == null || !within(node, bottomBar)) && node.id != 2131415589
@@ -398,6 +467,8 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
             .put("hiddenTopLabels", org.json.JSONArray(appearance.hiddenLabels.toList()))
             .put("metrics", sampler.metrics())
             .put("windowFrameDurations", frameMetrics.describe())
+            .put("topDockBinding", channelBinding?.describe())
+            .put("bottomDockBinding", bottomBinding?.describe())
             .put("systemNavigation", systemNavigation.describe())
             .put("paneSources", sampler.describeSources())
             .put("topParts", org.json.JSONArray(topPanes.values.map { pane -> paneStatus(pane)

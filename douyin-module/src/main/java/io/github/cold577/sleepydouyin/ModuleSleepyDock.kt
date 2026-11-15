@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -54,6 +55,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -171,12 +174,16 @@ internal fun ModuleSleepyDock(
     heightDp: Float = FlClashDockPhysics.BAR_HEIGHT,
     edgeMargin: Float = FlClashDockPhysics.EDGE_MARGIN,
     shadowRoom: Float = 12f,
+    opticalSideRoom: Float = 0f,
+    hostShadowScale: Float = 1f,
     foreground: DockForeground = DockForeground(),
 ) {
     if (items.isEmpty()) return
 
     val view = LocalView.current
     val context = LocalContext.current
+    val options = LocalGlassOptions.current
+    val currentHaptics by rememberUpdatedState(LayoutOptions.value(options, "dock_haptics") == "true")
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val colorScheme = MaterialTheme.colorScheme
@@ -228,6 +235,8 @@ internal fun ModuleSleepyDock(
 
     val glowAt = motion.glowAt
     var pressedIndex by remember { mutableStateOf<Int?>(null) }
+    val selectionVisible = selectedIndex in items.indices || pressedIndex != null
+    val semanticSelected = if (selectedIndex in items.indices) selectedIndex else -1
     var pressX by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     var pointerId by remember { mutableStateOf<Long?>(null) }
@@ -365,7 +374,7 @@ internal fun ModuleSleepyDock(
     }
 
     // 阴影强度 (Dark: 3x, Light: 1x)
-    val shadowStrength = if (dark) 3.0f else 1.0f
+    val shadowStrength = (if (dark) 3.0f else 1.0f) * hostShadowScale
 
     // Match the Material navigation selection before it lifts into a lens.
     val restingPlatterColor = selectionColors.selectedContainer
@@ -422,6 +431,10 @@ internal fun ModuleSleepyDock(
     }
 
     val shadowRoomDp = shadowRoom.dp
+    // RenderEffect allocates exactly its layer bounds even when clip=false.
+    // Keep the input/tray width fixed and expand both optical atlases around it.
+    val opticalSidePx = opticalSideRoom * density.density
+    val opticalWidth = (barWidthPx / density.density + opticalSideRoom * 2f).coerceAtLeast(1f).dp
 
     Box(
         modifier = modifier
@@ -493,7 +506,7 @@ internal fun ModuleSleepyDock(
 
                                         val idx = indexAt(pos)
                                         if (idx != pressedIndex) {
-                                            LiquidGlassHaptics.selectionClick(view)
+                                            if (currentHaptics) LiquidGlassHaptics.selectionClick(view)
                                             pressedIndex = idx
                                         }
                                     } else {
@@ -520,7 +533,7 @@ internal fun ModuleSleepyDock(
                                         val lead = (velocityXDp / currentLayout.pitch) * direction * FlClashDockPhysics.FLING_PROJECTION_SEC.toFloat()
                                         val projected = (motion.requestedPosition + lead).roundToInt().coerceIn(targetIndex - 1, targetIndex + 1).coerceIn(0, currentLastIndex)
                                         if (projected != targetIndex) {
-                                            LiquidGlassHaptics.selectionClick(view)
+                                            if (currentHaptics) LiquidGlassHaptics.selectionClick(view)
                                             targetIndex = projected
                                         }
                                     }
@@ -621,7 +634,7 @@ internal fun ModuleSleepyDock(
                                 shape = { platterShape },
                                 effects = {
                                     val opticalProfile = platterShape.opticalProfile(size, layoutDirection, this)
-                                    val material = LiquidGlassStyle.pill(colorScheme, materialDark)
+                                    val material = LiquidGlassStyle.pill(colorScheme, materialDark).configured(options)
                                     val probedMaterial = baseMaterialProbe?.let { probe ->
                                         material.copy(
                                             hairline = if (probe.disableRawEdges) 0.0 else probe.hairline ?: material.hairline,
@@ -658,7 +671,7 @@ internal fun ModuleSleepyDock(
                         .fillMaxSize()
                         .drawBehind {
                             val lift = liftSpring.value
-                            if (lift < 1f) {
+                            if (selectionVisible && lift < 1f) {
                                 val lensRect = paintedLensRect(lift)
                                 val leftPx = (layout.inset + lensRect.left) * density.density
                                 val topPx = lensRect.top * density.density
@@ -682,6 +695,7 @@ internal fun ModuleSleepyDock(
                     .fillMaxWidth()
                     .height(barHeightDp + shadowRoomDp * 2)
                     .drawWithContent {
+                        if (!selectionVisible) { drawContent(); return@drawWithContent }
                         val lift = liftSpring.value
                         val lensRect = paintedLensRect(lift)
                         val dockContentTopPx = (shadowRoomDp + FlClashDockPhysics.BAR_PADDING.dp).toPx()
@@ -715,8 +729,7 @@ internal fun ModuleSleepyDock(
                         items = items,
                         layout = layout,
                         tint = ordinaryTint,
-                        badgeTint = selectionColors.accent,
-                        selectedIndex = clampedSelected,
+                        selectedIndex = semanticSelected,
                         onActivate = ::activateDestination,
                         foreground = foreground,
                     )
@@ -726,7 +739,7 @@ internal fun ModuleSleepyDock(
             // ── 层3: 浮空凸透镜 (70dp 独立上层图层，运行 1:1 liquid_glass.agsl lens 折射着色器) ──
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .requiredWidth(opticalWidth)
                     .height(barHeightDp + shadowRoomDp * 2)
                     .onGloballyPositioned { lensCoordinates = it }
                     .testTag("dock-lens")
@@ -741,7 +754,7 @@ internal fun ModuleSleepyDock(
                             motion.parentTranslation.value.isFinite()
                         if (coordinates != null && coordinates.isAttached && parentTransformIsFinite) {
                             val rect = paintedLensRect(liftSpring.value)
-                            val left = (FlClashDockPhysics.BAR_PADDING + layout.inset + rect.left) * density.density
+                            val left = opticalSidePx + (FlClashDockPhysics.BAR_PADDING + layout.inset + rect.left) * density.density
                             val top = (shadowRoomDp.value + FlClashDockPhysics.BAR_PADDING + rect.top) * density.density
                             val first = coordinates.localToRoot(Offset(left, top))
                             val last = coordinates.localToRoot(Offset(left + rect.width * density.density,
@@ -756,7 +769,7 @@ internal fun ModuleSleepyDock(
                         if (lift > 0.001f) {
                             val lensRect = paintedLensRect(lift)
                             val dockContentTopPx = (shadowRoomDp + FlClashDockPhysics.BAR_PADDING.dp).toPx()
-                            val dockContentLeftPx = FlClashDockPhysics.BAR_PADDING.dp.toPx()
+                            val dockContentLeftPx = opticalSidePx + FlClashDockPhysics.BAR_PADDING.dp.toPx()
                             val leftPx = dockContentLeftPx + (layout.inset + lensRect.left) * density.density
                             val topPx = dockContentTopPx + lensRect.top * density.density
                             val widthPx = lensRect.width * density.density
@@ -783,30 +796,16 @@ internal fun ModuleSleepyDock(
                             }
                         }
                     }
-                    .drawWithContent {
-                        // 3. 外部裁切：将着色器渲染后的光学生效画面精确裁切至透镜胶囊内
-                        val lift = liftSpring.value
-                        if (lift > 0.001f) {
-                            val lensRect = paintedLensRect(lift)
-                            val dockContentTopPx = (shadowRoomDp + FlClashDockPhysics.BAR_PADDING.dp).toPx()
-                            val dockContentLeftPx = FlClashDockPhysics.BAR_PADDING.dp.toPx()
-                            val leftPx = dockContentLeftPx + (layout.inset + lensRect.left) * density.density
-                            val topPx = dockContentTopPx + lensRect.top * density.density
-                            val widthPx = lensRect.width * density.density
-                            val heightPx = lensRect.height * density.density
-                            val radiusPx = heightPx / 2f
-
-                            lensPath.rewind()
-                            lensPath.addRoundRect(
-                                RoundRect(
-                                    rect = Rect(leftPx, topPx, leftPx + widthPx, topPx + heightPx),
-                                    cornerRadius = CornerRadius(radiusPx, radiusPx),
-                                ),
-                            )
-                            clipPath(lensPath) {
-                                this@drawWithContent.drawContent()
-                            }
-                        }
+                    .graphicsLayer {
+                        // Keep an actual parent clip outside the RenderEffect layer.
+                        alpha = if (selectionVisible) 1f else 0f
+                        // A canvas clip in that layer's display list clips its INPUT;
+                        // the shader can still emit an opaque rectangle afterward.
+                        val rect = paintedLensRect(liftSpring.value)
+                        val left = opticalSidePx + (FlClashDockPhysics.BAR_PADDING + layout.inset + rect.left) * density.density
+                        val top = (shadowRoom + FlClashDockPhysics.BAR_PADDING + rect.top) * density.density
+                        shape = DockLensClip(left, top, rect.width * density.density, rect.height * density.density)
+                        clip = true
                     }
                     .graphicsLayer {
                         // 2. 着色器滤镜处理层：接收未裁切的底图作为 uTexture 输入，执行真实光学曲率弯折与色散
@@ -814,15 +813,16 @@ internal fun ModuleSleepyDock(
                         if (lensShader != null && lift > 0.001f && size.width > 0f && size.height > 0f) {
                             val lensRect = paintedLensRect(lift)
                             val dockContentTopPx = (shadowRoomDp + FlClashDockPhysics.BAR_PADDING.dp).toPx()
-                            val dockContentLeftPx = FlClashDockPhysics.BAR_PADDING.dp.toPx()
+                            val dockContentLeftPx = opticalSidePx + FlClashDockPhysics.BAR_PADDING.dp.toPx()
                             val leftPx = dockContentLeftPx + (layout.inset + lensRect.left) * density.density
                             val topPx = dockContentTopPx + lensRect.top * density.density
 
-                            val style = LiquidGlassStyle.lens(colorScheme, materialDark).scale(lift.toDouble())
+                            val style = LiquidGlassStyle.lens(colorScheme, materialDark).configured(options).scale(lift.toDouble())
                             val sizeDp = Size(lensRect.width, lensRect.height)
                             val radiusDp = lensRect.height / 2f
                             val corners = LiquidGlassCornerRadii(radiusDp, radiusDp, radiusDp, radiusDp)
                             val originPx = Offset(leftPx, topPx)
+
                             val atlasSizePx = Size(size.width, size.height)
                             val sampling = LiquidGlassShader.sampling(
                                 originPx = originPx,
@@ -871,7 +871,7 @@ internal fun ModuleSleepyDock(
                             if (lensShader == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                                 val lensRect = paintedLensRect(lift)
                                 val dockContentTopPx = (shadowRoomDp + FlClashDockPhysics.BAR_PADDING.dp).toPx()
-                                val dockContentLeftPx = FlClashDockPhysics.BAR_PADDING.dp.toPx()
+                                val dockContentLeftPx = opticalSidePx + FlClashDockPhysics.BAR_PADDING.dp.toPx()
                                 val leftPx = dockContentLeftPx + (layout.inset + lensRect.left) * density.density
                                 val topPx = dockContentTopPx + lensRect.top * density.density
                                 val widthPx = lensRect.width * density.density
@@ -930,44 +930,30 @@ internal fun ModuleSleepyDock(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(barHeightDp + shadowRoomDp * 2)
-                    .drawWithContent {
-                        val lift = liftSpring.value
-                        val lensRect = paintedLensRect(lift)
-                        val dockContentTopPx = (shadowRoomDp + FlClashDockPhysics.BAR_PADDING.dp).toPx()
-                        val dockContentLeftPx = FlClashDockPhysics.BAR_PADDING.dp.toPx()
-                        val leftPx = dockContentLeftPx + (layout.inset + lensRect.left) * density.density
-                        val topPx = dockContentTopPx + lensRect.top * density.density
-                        val widthPx = lensRect.width * density.density
-                        val heightPx = lensRect.height * density.density
-                        val radiusPx = heightPx / 2f
-
-                        lensPath.rewind()
-                        lensPath.addRoundRect(
-                            RoundRect(
-                                rect = Rect(leftPx, topPx, leftPx + widthPx, topPx + heightPx),
-                                cornerRadius = CornerRadius(radiusPx, radiusPx),
-                            ),
-                        )
-                        clipPath(lensPath) {
-                            this@drawWithContent.drawContent()
-                        }
+                    .graphicsLayer {
+                        alpha = if (selectionVisible) 1f else 0f
+                        val rect = paintedLensRect(liftSpring.value)
+                        val left = (FlClashDockPhysics.BAR_PADDING + layout.inset + rect.left) * density.density
+                        val top = (shadowRoom + FlClashDockPhysics.BAR_PADDING + rect.top) * density.density
+                        shape = DockLensClip(left, top, rect.width * density.density, rect.height * density.density)
+                        clip = true
                     },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .requiredWidth(opticalWidth)
                         .height(barHeightDp + shadowRoomDp * 2)
                         .graphicsLayer {
                             val lift = liftSpring.value
                             if (contentShader != null && lift > 0.001f && size.width > 0f && size.height > 0f) {
                                 val lensRect = paintedLensRect(lift)
                                 val dockContentTopPx = (shadowRoomDp + FlClashDockPhysics.BAR_PADDING.dp).toPx()
-                                val dockContentLeftPx = FlClashDockPhysics.BAR_PADDING.dp.toPx()
+                                val dockContentLeftPx = opticalSidePx + FlClashDockPhysics.BAR_PADDING.dp.toPx()
                                 val leftPx = dockContentLeftPx + (layout.inset + lensRect.left) * density.density
                                 val topPx = dockContentTopPx + lensRect.top * density.density
 
-                                val style = LiquidGlassStyle.lensContent(colorScheme, materialDark).scale(lift.toDouble())
+                                val style = LiquidGlassStyle.lensContent(colorScheme, materialDark).configured(options).scale(lift.toDouble())
                                 val sizeDp = Size(lensRect.width, lensRect.height)
                                 val radiusDp = lensRect.height / 2f
                                 val corners = LiquidGlassCornerRadii(radiusDp, radiusDp, radiusDp, radiusDp)
@@ -1008,7 +994,7 @@ internal fun ModuleSleepyDock(
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .width((barWidthPx / density.density).coerceAtLeast(1f).dp)
                             .height(barHeightDp)
                             .padding(barPaddingDp)
                             // This row is a second optical painting of the same
@@ -1019,7 +1005,6 @@ internal fun ModuleSleepyDock(
                             items = items,
                             layout = layout,
                             tint = selectionColors.selectedContent,
-                            badgeTint = selectionColors.accent,
                             foreground = foreground,
                                 itemTransform = { computeInsideTransform(it) },
                         )
@@ -1029,9 +1014,9 @@ internal fun ModuleSleepyDock(
             // Raised glyphs are painted above the lens, without optical deformation.
             if (foreground.anyRaised) Box(Modifier.fillMaxWidth().height(barHeightDp).padding(barPaddingDp)
                 .clearAndSetSemantics {}) {
-                DestinationsRow(items, layout, ordinaryTint, selectionColors.accent,
-                    selectedIndex = clampedSelected, foreground = foreground, raisedLayer = true,
-                    selectedTint = selectionColors.selectedContent)
+                DestinationsRow(items, layout, ordinaryTint,
+                    selectedIndex = semanticSelected, foreground = foreground, raisedLayer = true,
+                    selectedTint = if (LayoutOptions.value(options, "selected_accent") == "true") Color(0xFFFE2C55) else selectionColors.selectedContent)
             }
         }
     }
@@ -1054,7 +1039,6 @@ private fun DestinationsRow(
     items: List<ModuleDockItem>,
     layout: FlClashDockPhysics.DockLayout,
     tint: Color,
-    badgeTint: Color,
     selectedIndex: Int = -1,
     onActivate: ((Int) -> Unit)? = null,
     itemTransform: (index: Int) -> DestinationTransform = { DestinationTransform.Identity },
@@ -1074,7 +1058,8 @@ private fun DestinationsRow(
                 .semantics(mergeDescendants = true) {
                     role = Role.Tab
                     selected = index == selectedIndex
-                    contentDescription = item.label + (item.badgeText?.let { ", $it" } ?: "")
+                    contentDescription = item.label + (item.badgeText?.let { ", $it" }
+                        ?: if (item.badge) ", 有未读消息" else "")
                     onClick { onActivate(index); true }
                 }
                 .onFocusChanged { if (!it.isFocused) heldKey = null }
@@ -1111,38 +1096,56 @@ private fun DestinationsRow(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     val itemTint = if (index == selectedIndex) selectedTint ?: tint else tint
-                    if (item.icon >= 0) Box(modifier = Modifier.size(24.dp)) {
+                    if (item.icon >= 0) Box(modifier = Modifier.size(item.iconSize.dp)) {
                         if (foreground.iconsRaised == raisedLayer) {
                             if (raisedLayer) ModuleIcon(item.icon, Color.Black.copy(alpha = .32f),
-                                Modifier.size(24.dp).offset(y = 1.dp))
-                            ModuleIcon(item.icon, itemTint, Modifier.size(24.dp))
+                                Modifier.size(item.iconSize.dp).offset(y = 1.dp))
+                            ModuleIcon(item.icon, itemTint, Modifier.size(item.iconSize.dp))
                         }
                         if ((item.badge || item.badgeText != null) && foreground.badgesRaised == raisedLayer) {
                             if (item.badgeText != null) Text(item.badgeText,
                                 Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-6).dp)
                                     .background(Color(0xFFE93451), CircleShape).padding(horizontal = 3.dp),
                                 color = Color.White, fontSize = 9.sp, maxLines = 1)
-                            else Box(Modifier.align(Alignment.TopEnd).size(7.dp).background(badgeTint, CircleShape))
+                            else Box(Modifier.align(Alignment.TopEnd).size(7.dp).background(Color(0xFFE93451), CircleShape))
                         }
                     }
-                    if (item.icon >= 0) Spacer(Modifier.height(FlClashDockPhysics.LABEL_GAP.dp))
+                    if (item.icon >= 0 && item.showLabel) Spacer(Modifier.height(FlClashDockPhysics.LABEL_GAP.dp))
+                    if (item.showLabel) Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = item.label,
                         color = if (foreground.labelsRaised == raisedLayer) itemTint else Color.Transparent,
-                        fontSize = if (item.icon < 0) 13.sp else FlClashDockPhysics.LABEL_SIZE.sp,
+                        fontSize = item.labelSize?.sp ?: if (item.icon < 0) 13.sp else FlClashDockPhysics.LABEL_SIZE.sp,
                         fontWeight = if (index == selectedIndex) FontWeight.Bold else FontWeight.Medium,
                         style = androidx.compose.ui.text.TextStyle(shadow = if (raisedLayer)
                             Shadow(Color.Black.copy(alpha = .35f), Offset(0f, 1f), 2f) else null),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (item.icon < 0 && (item.badge || item.badgeText != null) && foreground.badgesRaised == raisedLayer) {
+                        if (item.badgeText != null) Text(item.badgeText,
+                            Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-9).dp)
+                                .background(Color(0xFFE93451), CircleShape).padding(horizontal = 3.dp),
+                            color = Color.White, fontSize = 9.sp, maxLines = 1)
+                        else Box(Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-3).dp)
+                            .size(7.dp).background(Color(0xFFE93451), CircleShape))
+                    }
+                    }
                 }
             }
         }
     }
 }
 
-internal data class ModuleDockItem(val label: String, val icon: Int, val badge: Boolean = false, val badgeText: String? = null)
+/** Output mask has its own RenderNode, outside both optical shader inputs. */
+private data class DockLensClip(val left: Float, val top: Float, val width: Float, val height: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection,
+        density: androidx.compose.ui.unit.Density): Outline = Outline.Rounded(
+        RoundRect(Rect(left, top, left + width, top + height), CornerRadius(height / 2f)))
+}
+
+internal data class ModuleDockItem(val label: String, val icon: Int, val badge: Boolean = false,
+    val badgeText: String? = null, val labelSize: Float? = null, val showLabel: Boolean = true, val iconSize: Float = 24f)
 
 internal data class DockForeground(val labelsRaised: Boolean = false, val iconsRaised: Boolean = false,
     val badgesRaised: Boolean = false) {

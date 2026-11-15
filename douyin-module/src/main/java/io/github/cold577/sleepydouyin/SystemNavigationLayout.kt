@@ -27,12 +27,13 @@ internal class SystemNavigationLayout(private val window: Window) {
         private set
 
     fun apply(bottomBar: View?, dark: Boolean) {
+        val firstApply = !applied
         applied = true
         val decor = window.decorView
         val insets = decor.rootWindowInsets
         bottomInset = insets?.getInsets(WindowInsets.Type.navigationBars())?.bottom ?: 0
         // Leave keyboard avoidance and the host's resize behavior intact.
-        window.setDecorFitsSystemWindows(false)
+        if (firstApply) window.setDecorFitsSystemWindows(false)
         val flags = View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
         if (decor.systemUiVisibility and flags != flags) decor.systemUiVisibility = decor.systemUiVisibility or flags
         if (window.attributes.flags and WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION != 0)

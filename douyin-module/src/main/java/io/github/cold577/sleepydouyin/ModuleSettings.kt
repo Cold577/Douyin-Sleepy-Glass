@@ -29,7 +29,8 @@ internal object ModuleSettings {
     data class Appearance(val hideChannels: Boolean = false, val hiddenLabels: Set<String> = emptySet(),
         val diagnostics: Boolean = false, val topGlass: Boolean = true,
         val bottomGlass: Boolean = true, val immersiveNavigation: Boolean = true,
-        val raisedLabels: Boolean = true, val raisedIcons: Boolean = true, val raisedBadges: Boolean = true)
+        val raisedLabels: Boolean = true, val raisedIcons: Boolean = true, val raisedBadges: Boolean = true,
+        val options: Map<String, String> = emptyMap())
     val uri: Uri = Uri.parse("content://io.github.cold577.sleepydouyin.settings")
     fun preferences(context: Context) = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
     fun readForHost(context: Context): Appearance? = runCatching {
@@ -40,11 +41,16 @@ internal object ModuleSettings {
                 bottomGlass = it.getBoolean(BOTTOM_GLASS, true),
                 immersiveNavigation = it.getBoolean(IMMERSIVE_NAVIGATION, true),
                 raisedLabels = it.getBoolean(RAISED_LABELS, true), raisedIcons = it.getBoolean(RAISED_ICONS, true),
-                raisedBadges = it.getBoolean(RAISED_BADGES, true))
+                raisedBadges = it.getBoolean(RAISED_BADGES, true),
+                options = LayoutOptions.defaults.mapValues { (key, default) -> it.getString(key, default) ?: default })
         }
     }.getOrNull()
     fun reportLabels(context: Context, labels: Set<String>) {
         runCatching { context.contentResolver.call(uri, "report_channels", null,
+            Bundle().apply { putStringArrayList(KNOWN_LABELS, ArrayList(labels)) }) }
+    }
+    fun reportBottomLabels(context: Context, labels: Set<String>) {
+        runCatching { context.contentResolver.call(uri, "report_bottom", null,
             Bundle().apply { putStringArrayList(KNOWN_LABELS, ArrayList(labels)) }) }
     }
     fun reportRuntime(context: Context, top: Boolean, bottom: Boolean) {
@@ -86,18 +92,20 @@ class SettingsProvider : ContentProvider() {
                 .putBoolean(ModuleSettings.RUNTIME_BOTTOM, extras.getBoolean(ModuleSettings.RUNTIME_BOTTOM)).apply()
             return Bundle.EMPTY
         }
-        if (method == "report_channels") {
+        if (method == "report_channels" || method == "report_bottom") {
             val labels = extras?.getStringArrayList(ModuleSettings.KNOWN_LABELS).orEmpty()
                 .take(32).filter { it.length in 1..16 && it.all { c -> c.isLetterOrDigit() || c == '·' } }.toSet()
             val prefs = ModuleSettings.preferences(app)
-            val known = prefs.getStringSet(ModuleSettings.KNOWN_LABELS, emptySet()).orEmpty()
+            val key = if (method == "report_bottom") "known_bottom_labels" else ModuleSettings.KNOWN_LABELS
+            val known = prefs.getStringSet(key, emptySet()).orEmpty()
             val merged = (known + labels).take(64).toSet()
-            if (merged != known) prefs.edit().putStringSet(ModuleSettings.KNOWN_LABELS, merged).apply()
+            if (merged != known) prefs.edit().putStringSet(key, merged).apply()
             return Bundle.EMPTY
         }
         if (method != "read") return null
         return Bundle().apply {
             val prefs = ModuleSettings.preferences(app)
+            LayoutOptions.defaults.forEach { (key, default) -> putString(key, prefs.getString(key, default)?.take(4096) ?: default) }
             putBoolean(ModuleSettings.TOP_GLASS, prefs.getBoolean(ModuleSettings.TOP_GLASS, true))
             putBoolean(ModuleSettings.BOTTOM_GLASS, prefs.getBoolean(ModuleSettings.BOTTOM_GLASS, true))
             putBoolean(ModuleSettings.IMMERSIVE_NAVIGATION, prefs.getBoolean(ModuleSettings.IMMERSIVE_NAVIGATION, true))

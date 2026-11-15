@@ -70,3 +70,13 @@ External dependencies keep their own licenses, including AndroidX Compose and
 Material (Apache-2.0), Kyant Shapes (Apache-2.0), kotlinx.coroutines (Apache-2.0),
 and Material Color Utilities (Apache-2.0). They are resolved by Gradle and not
 vendored as binaries.
+
+## Lucide icons
+
+Dock and settings outline icons are from the official lucide-icons/lucide
+repository. The original SVGs and upstream Lucide / Feather license notices
+are retained in third-party/icons/lucide. They were converted to Android
+VectorDrawables with their 24-unit viewport and round 2-unit stroke retained.
+Pinned revision and per-file hashes: provenance/lucide-icons.json.
+The full upstream license is also bundled in the module APK at
+assets/third_party/LUCIDE-LICENSE.txt and displayed in its notices dialog.

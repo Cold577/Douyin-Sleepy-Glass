@@ -39,8 +39,11 @@
   ],
   "latestPrHead": "3a759662a87c087796d14459cb3182ac542e2c93",
   "dockChanges": [
-    "Module theme and original line-icon bridge",
+    "Module theme, pinned Lucide vector icons and real native destination/action bridge",
     "Backdrop content notifications for independent backend",
-    "Production geometry, pointer input, four-layer optical painting and timed motion retained"
+    "Production pointer input, four-layer optical painting and timed motion retained",
+    "Independent output contour clip and disabled rectangular host shadow",
+    "Configurable height/styles/foreground layers, labels and unread message red dots",
+    "Supports no selection in a split group; no invented default selection"
   ]
 }

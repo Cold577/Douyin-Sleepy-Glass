@@ -34,7 +34,8 @@ import com.lingion.sleepy.ui.component.liquidglass.withContentSignal
 
 @Composable
 internal fun SleepyModuleApp() {
-    val dark = isSystemInDarkTheme()
+    val state = rememberModuleAppState()
+    val dark = when (state.option("material_mode")) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val colors = remember(dark) {
         if (dark) darkColorScheme(
             primary = Color(0xffa9c7ff), onPrimary = Color(0xff102d63),
@@ -52,8 +53,8 @@ internal fun SleepyModuleApp() {
         )
     }
     MaterialTheme(colorScheme = colors) {
-        val state = rememberModuleAppState()
         var page by rememberSaveable { mutableIntStateOf(0) }
+        var settingsRoute by rememberSaveable { mutableStateOf("") }
         var showNotices by rememberSaveable { mutableStateOf(false) }
         val homeScroll = rememberScrollState()
         val settingsScroll = rememberScrollState()
@@ -68,10 +69,11 @@ internal fun SleepyModuleApp() {
         val density = LocalDensity.current
         var navigationHeight by remember { mutableStateOf(78.dp) }
         val systemBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        LaunchedEffect(settingsRoute) { settingsScroll.scrollTo(0); sceneSignal.notifyContentChanged() }
         // Scrolling may update a retained layer without re-recording its parent.
         // Only source changes invalidate the dock; its own shader draws never do.
-        LaunchedEffect(page, scroll.value, state, dark) { sceneSignal.notifyContentChanged() }
-        CompositionLocalProvider(LocalSettingsBackdrop provides sampledBase, LocalModuleDark provides dark) {
+        LaunchedEffect(page, settingsRoute, scroll.value, state, dark) { sceneSignal.notifyContentChanged() }
+        CompositionLocalProvider(LocalSettingsBackdrop provides sampledBase, LocalModuleDark provides dark, LocalGlassOptions provides state.options) {
             Box(Modifier.fillMaxSize()) {
                 // The source contains the page, but never its navigation consumer.
                 Box(Modifier.fillMaxSize().graphicsLayer().notifyBackdropDraw(sceneSignal).layerBackdrop(scene)) {
@@ -97,7 +99,7 @@ internal fun SleepyModuleApp() {
                                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                         }
                         when (page) {
-                            1 -> ChannelsScreen(state)
+                            1 -> CustomizationSettings(state, settingsRoute) { settingsRoute = it }
                             2 -> AboutScreen { showNotices = true }
                             else -> HomeScreen(state)
                         }
@@ -176,38 +178,8 @@ private fun ColumnScope.HomeScreen(state: ModuleAppState) {
             state.setBoolean(ModuleSettings.RAISED_ICONS, it)
         }
         SettingsDivider()
-        SettingSwitch("角标浮起", "消息数字与提示圆点的玻璃层次", state.raisedBadges, state.bottomGlass) {
+        SettingSwitch("角标浮起", "未读消息小红点的玻璃层次", state.raisedBadges, state.bottomGlass) {
             state.setBoolean(ModuleSettings.RAISED_BADGES, it)
-        }
-    }
-}
-
-@Composable
-private fun ColumnScope.ChannelsScreen(state: ModuleAppState) {
-    SectionHeading("顶栏栏目")
-    SettingsCard {
-        SettingSwitch("隐藏中间全部栏目", "保留菜单和搜索入口", state.hideChannels, state.topGlass) {
-            state.setBoolean(ModuleSettings.HIDE_CHANNELS, it)
-        }
-    }
-    SectionHeading("单独隐藏")
-    SettingsCard {
-        state.labels.forEachIndexed { index, label ->
-            if (index > 0) SettingsDivider()
-            SettingSwitch("隐藏$label", null, label in state.hiddenLabels,
-                state.topGlass && !state.hideChannels) { state.hideLabel(label, it) }
-        }
-    }
-    Text(when {
-        !state.topGlass -> "开启顶栏玻璃后可调整栏目；已有选择会保留。"
-        state.hideChannels -> "关闭“隐藏中间全部栏目”后可继续逐项设置。"
-        else -> "打开开关即可隐藏对应栏目，不会自动切换当前页面。新发现的栏目会加入此列表。"
-    }, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
-    SectionHeading("诊断")
-    SettingsCard {
-        SettingSwitch("导出诊断图片", "仅排查背景异常时开启；保存至抖音应用私有目录。", state.diagnostics) {
-            state.setBoolean(ModuleSettings.DIAGNOSTICS, it)
         }
     }
 }
@@ -250,7 +222,9 @@ private fun ColumnScope.AboutScreen(onNotices: () -> Unit) {
 private fun NoticesDialog(onClose: () -> Unit) {
     val context = LocalContext.current
     val notice = remember(context) {
-        context.assets.open("third_party/NOTICE.txt").bufferedReader().use { it.readText() }
+        listOf("third_party/NOTICE.txt", "third_party/LUCIDE-LICENSE.txt").joinToString("\n\n") { path ->
+            context.assets.open(path).bufferedReader().use { it.readText() }
+        }
     }
     AlertDialog(onDismissRequest = onClose, title = { Text("开源来源与许可") },
         text = { Text(notice, Modifier.verticalScroll(rememberScrollState())) },

@@ -1,11 +1,14 @@
-# SleepyDYYT current validation — 2026-11-15
+# SleepyDYYT current validation — 2026-11-16
 
-- Current module: 0.3.17-adapter / code30; `:douyin-module:assembleDebug` succeeded.
-- New renderer production source hashes are recorded in provenance/runtime-import.json.
+- Current module: 0.3.22-adapter / code35. `:douyin-module:assembleDebug` succeeded (2026-11-16).
 - No test suite was added or run in this integration.
-- ADB has no connected device; this build has not been installed or visually accepted.
-- 0.3.16 phone observations are historical evidence only. Stable60FPS and live/photo transitions remain pending.
-- No GitHub Actions workflow, release, or tag is configured for this project.
+- This version was built offline and has not been installed or visually accepted on a phone. The last installed diagnostic version was 0.3.21 / code34.
+- 0.3.21 long-press geometry captured the pager shrinking from 2800px to 2628px after bottom navigation temporarily disappeared; source now retains the established viewport through temporary hiding and focus changes. Final behavior remains unverified.
+- Settings routes now belong to the app screen, with full-row click targets. Subpage taps, Back behavior, drawer native actions, comment video/photo geometry and long-press speed need device confirmation.
+- Dock now defaults to icon + text (saved explicit styles remain), using pinned Lucide VectorDrawables. Message badges follow native unread visibility as red dots, with no numerical message badge. Device acceptance remains pending.
+- Optical edges/shadows, all four Dock styles, hidden/all-hidden entries, dynamic images, multiple photos, live transitions and sustained frame time remain pending.
+- 60Hz is a scheduling target, not a measured stable display rate.
+- Private captures and device logs stay local. No hosted workflow, release or tag is configured.
 - The validation below belongs to the original library publication and is not a current-module test result.
 
 ---

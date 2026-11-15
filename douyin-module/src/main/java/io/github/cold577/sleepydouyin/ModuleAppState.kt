@@ -31,6 +31,7 @@ internal data class ModuleAppState(
     val raisedLabels: Boolean,
     val raisedIcons: Boolean,
     val raisedBadges: Boolean,
+    val options: Map<String, String>,
     val host: InstalledHost?,
     val statusTitle: String,
     val statusDetail: String,
@@ -38,6 +39,13 @@ internal data class ModuleAppState(
     val device: String,
 ) {
     fun setBoolean(key: String, value: Boolean) { preferences.edit().putBoolean(key, value).apply() }
+    fun option(key: String) = LayoutOptions.value(options, key)
+    fun setOption(key: String, value: String) {
+        require(key in LayoutOptions.defaults)
+        val edit = preferences.edit().putString(key, value.take(4096))
+        if (key == "top_mode") edit.putBoolean(ModuleSettings.HIDE_CHANNELS, value == "hidden")
+        edit.apply()
+    }
     fun hideLabel(label: String, hide: Boolean) {
         val current = preferences.getStringSet(ModuleSettings.HIDDEN_LABELS, emptySet()).orEmpty().toSet()
         preferences.edit().putStringSet(ModuleSettings.HIDDEN_LABELS,
@@ -96,6 +104,9 @@ private fun loadState(context: Context, prefs: SharedPreferences): ModuleAppStat
         raisedLabels = prefs.getBoolean(ModuleSettings.RAISED_LABELS, true),
         raisedIcons = prefs.getBoolean(ModuleSettings.RAISED_ICONS, true),
         raisedBadges = prefs.getBoolean(ModuleSettings.RAISED_BADGES, true),
+        options = LayoutOptions.defaults.mapValues { (key, default) ->
+            if (key == "top_mode" && !prefs.contains(key) && prefs.getBoolean(ModuleSettings.HIDE_CHANNELS, false)) "hidden"
+            else prefs.getString(key, default) ?: default },
         host = host, statusTitle = title, statusDetail = detail, confirmed = matching,
         device = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
     )
