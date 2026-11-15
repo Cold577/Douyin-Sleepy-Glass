@@ -24,7 +24,8 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
     private val paddings = WeakHashMap<View, Padding>()
     private val clipping = WeakHashMap<ViewGroup, Boolean>()
 
-    fun apply(nodes: List<View>, bottom: FrameLayout, container: FrameLayout, navigationInset: Int = 0) {
+    fun apply(nodes: List<View>, bottom: FrameLayout, container: FrameLayout, navigationInset: Int = 0,
+        controlDrop: Boolean = false) {
         var ancestor: View? = container
         while (ancestor != null) {
             ancestor.background?.takeIf { it is ColorDrawable }?.let {
@@ -126,7 +127,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
             // The caption, related search and action column share this foreground root.
             // Photo content belongs to a different sibling and keeps the extended viewport.
             for (foreground in nodes.filter { it.id == 2131362267 && within(it, pager) }) {
-                insetForeground(foreground, height + navigationInset)
+                insetForeground(foreground, if (controlDrop) navigationInset else height + navigationInset)
             }
             // Live preview uses a separate Tetris caption slot instead of feed i6.
             // Restore the space lost when extending the pager under the bottom bar.
@@ -135,7 +136,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
                     .firstOrNull { it.javaClass.name == "com.ss.android.ugc.aweme.feed.ui.LivePreviewFrameLayout" }
                     ?: continue
                 val slot = caption.parent as? FrameLayout ?: continue
-                if (within(slot, liveItem)) insetForeground(slot, height + navigationInset)
+                if (within(slot, liveItem)) insetForeground(slot, if (controlDrop) navigationInset else height + navigationInset)
             }
             // Native tiny corner masks were anchored above the old opaque bottom space.
             for (i in 0 until parent.childCount) {

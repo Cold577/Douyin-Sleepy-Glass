@@ -15,6 +15,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.*
@@ -98,6 +102,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     private var visible = false
     private var closed = false
     private var resumed = true
+    private var presentationVisible = true
     // Side-button glass stays behind the host's original icon. Only interactive
     // Docks need a window-level carrier for their expanding lens and shadow.
     private val renderHost = if (name == "top-menu" || name == "top-search" || name == "channel-drawer") container
@@ -146,6 +151,12 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     fun bounds(): Rect? = ScreenGeometry.bounds(view)?.takeIf {
         it.height() < if (name == "channel-drawer") container.rootView.height * 3 / 4 else container.rootView.height / 3 }
 
+    fun bodyBounds(): Rect = RectF(region).let { rect ->
+        ScreenGeometry.matrix(container).mapRect(rect)
+        Rect().also { rect.roundOut(it) }
+    }
+    fun setPresentationVisible(value: Boolean) { presentationVisible = value; syncPlacement() }
+
     fun setAppearance(value: ModuleSettings.Appearance) { settings.value = value; syncPlacement() }
     fun setDrawer(items: List<ChannelAction>) {
         drawer.value = items
@@ -160,7 +171,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     /** Anchor geometry and optical recording bounds are deliberately separate. */
     fun syncPlacement() {
         if (closed) return
-        val shown = resumed && visible && container.isShown && container.getGlobalVisibleRect(Rect()) &&
+        val shown = presentationVisible && resumed && visible && container.isShown && container.getGlobalVisibleRect(Rect()) &&
             generateSequence<View>(container) { it.parent as? View }.all { it.alpha > 0f }
         view.visibility = if (shown) View.VISIBLE else View.INVISIBLE
         val rect = RectF(region)
@@ -173,8 +184,8 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         // A thicker Dock grows upward from the same native safe bottom edge.
         // Its optical carrier never participates in the player's measurement.
         if (name == "bottom" && dock.value != null) {
-            rect.top = rect.bottom - settings.value.number("bottom_height", 48, 76) * density
-            rect.offset(0f, -settings.value.number("bottom_offset", -15, 15) * density)
+            rect.top = rect.bottom - settings.value.number("bottom_height", 45, 76) * density
+            rect.offset(0f, -settings.value.number("bottom_offset", -15, 45) * density)
         }
         bodyHeight.value = rect.height() / density
         val overflow = if (dock.value != null) (32f * density).roundToInt() else 0
@@ -302,18 +313,17 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                 Column(Modifier.fillMaxSize().drawPlainBackdrop(sampled, { RoundedCornerShape(24.dp) }, effects = {
                     liquidGlass(context, LiquidGlassStyle.sheet(isDark).configured(options))
                 }).padding(12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("全部频道", Modifier.padding(8.dp), color = colors.onSurface,
-                        style = MaterialTheme.typography.titleMedium)
-                    drawer.value.orEmpty().chunked(3).forEach { row ->
+                    drawer.value.orEmpty().chunked(2).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             row.forEach { item ->
-                                ModuleGlassButton(item.click, Modifier.weight(1f).semantics { contentDescription = item.label }, compact = true) {
+                                ModuleGlassButton(item.click, Modifier.weight(1f).semantics { contentDescription = item.label },
+                                    compact = true, selected = item.selected) {
                                     Text(item.label, color = if (item.selected) colors.primary else colors.onSurface,
                                         fontWeight = if (item.selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal,
                                         maxLines = 1)
                                 }
                             }
-                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                            repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                     if (drawer.value.orEmpty().isEmpty()) Text("没有可显示的频道，请在模块设置中取消隐藏。", color = colors.onSurface)
@@ -335,28 +345,39 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                             shadowRoom = 28f, opticalSideRoom = 32f, hostShadowScale = 0f,
                             foreground = spec.foreground.copy(iconsRaised = true))
                 } else BoxWithConstraints(Modifier.fillMaxSize()) {
-                  val dockHeight = bodyHeight.value.coerceIn(48f, 76f)
+                  val dockHeight = bodyHeight.value.coerceIn(45f, 76f)
+                  val grouped = settings.value.option("bottom_style") == "grouped" &&
+                      spec.detachedIndex in spec.items.indices && spec.items.size > 1
+                  val mainIndices = spec.items.indices.filter { !grouped || it != spec.detachedIndex }
                   Row(Modifier.fillMaxSize().padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.weight(if (settings.value.option("bottom_style") == "grouped") 3f else 1f), contentAlignment = Alignment.Center) {
-                        val grouped = settings.value.option("bottom_style") == "grouped" && spec.items.size > 2
-                        val items = if (grouped) spec.items.dropLast(1) else spec.items
-                        ModuleSleepyDock(items, if (spec.selected in items.indices) spec.selected else -1, spec.onSelect, backdrop = sampled,
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        val items = mainIndices.map { spec.items[it] }
+                        ModuleSleepyDock(items, mainIndices.indexOf(spec.selected), { index -> spec.onSelect(mainIndices[index]) }, backdrop = sampled,
                             heightDp = dockHeight, shadowRoom = 28f, opticalSideRoom = 32f, hostShadowScale = 0f,
                             edgeMargin = 0f, foreground = spec.foreground)
                     }
-                    if (settings.value.option("bottom_style") == "grouped" && spec.items.size > 2) {
+                    if (grouped) {
                         // Group real native tabs; no synthetic favorite destination.
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            ModuleSleepyDock(listOf(spec.items.last()), if (spec.selected == spec.items.lastIndex) 0 else -1,
-                                { spec.onSelect(spec.items.lastIndex) }, backdrop = sampled, heightDp = dockHeight,
+                        Box(Modifier.width(dockHeight.dp), contentAlignment = Alignment.Center) {
+                            ModuleSleepyDock(listOf(spec.items[spec.detachedIndex]), if (spec.selected == spec.detachedIndex) 0 else -1,
+                                { spec.onSelect(spec.detachedIndex) }, backdrop = sampled, heightDp = dockHeight,
                                 shadowRoom = 28f, opticalSideRoom = 32f, hostShadowScale = 0f, edgeMargin = 0f, foreground = spec.foreground)
                         }
                     }
+                    spec.shortcut?.let { shortcut ->
+                        ModuleGlassButton(shortcut.click, Modifier.size(dockHeight.dp).semantics { contentDescription = shortcut.label },
+                            compact = true, bodySize = dockHeight) {
+                            ModuleIcon(shortcut.icon, colors.onSurface, Modifier.size(22.dp))
+                        }
+                    }
                     spec.onPublish?.let { action ->
-                        ModuleGlassButton(action, Modifier.size(dockHeight.dp).semantics { contentDescription = "发布" }, compact = true,
-                            bodySize = dockHeight) {
-                            ModuleIcon(7, colors.onSurface, Modifier.size(24.dp))
+                        ModuleGlassButton(action, Modifier.size(dockHeight.dp).semantics { contentDescription = spec.publishLabel }, compact = true,
+                            bodySize = dockHeight, selected = spec.publishSelected) {
+                            val artwork = settings.value.dockArtwork
+                            if (artwork != null) Image(artwork.asImageBitmap(), null,
+                                Modifier.size((dockHeight - 20f).dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                            else ModuleIcon(if (spec.publishLabel == "个人主页") 6 else 7, colors.onSurface, Modifier.size(24.dp))
                         }
                     }
                   }

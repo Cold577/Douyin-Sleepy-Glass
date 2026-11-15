@@ -7,6 +7,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
+import android.graphics.Bitmap
 
 internal object ModuleSettings {
     const val HIDE_CHANNELS = "hide_top_channels"
@@ -30,11 +31,20 @@ internal object ModuleSettings {
         val diagnostics: Boolean = false, val topGlass: Boolean = true,
         val bottomGlass: Boolean = true, val immersiveNavigation: Boolean = true,
         val raisedLabels: Boolean = true, val raisedIcons: Boolean = true, val raisedBadges: Boolean = true,
-        val options: Map<String, String> = emptyMap())
+        val options: Map<String, String> = emptyMap(), val dockArtwork: Bitmap? = null)
     val uri: Uri = Uri.parse("content://io.github.cold577.sleepydouyin.settings")
     fun preferences(context: Context) = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+    private var artworkRevision = "0"
+    private var artwork: Bitmap? = null
     fun readForHost(context: Context): Appearance? = runCatching {
-        context.contentResolver.call(uri, "read", null, null)?.let {
+        context.contentResolver.call(uri, "read", null, Bundle().apply {
+            putString("known_icon_revision", artworkRevision)
+        })?.let {
+            val revision = it.getString("dock_icon_revision", "0")
+            if (revision != artworkRevision) {
+                artwork = DockArtwork.decode(it.getByteArray("dock_icon_png"))
+                artworkRevision = revision
+            }
             Appearance(hideChannels = it.getBoolean(HIDE_CHANNELS),
                 hiddenLabels = it.getStringArrayList(HIDDEN_LABELS).orEmpty().toSet(),
                 diagnostics = it.getBoolean(DIAGNOSTICS), topGlass = it.getBoolean(TOP_GLASS, true),
@@ -42,7 +52,8 @@ internal object ModuleSettings {
                 immersiveNavigation = it.getBoolean(IMMERSIVE_NAVIGATION, true),
                 raisedLabels = it.getBoolean(RAISED_LABELS, true), raisedIcons = it.getBoolean(RAISED_ICONS, true),
                 raisedBadges = it.getBoolean(RAISED_BADGES, true),
-                options = LayoutOptions.defaults.mapValues { (key, default) -> it.getString(key, default) ?: default })
+                options = LayoutOptions.defaults.mapValues { (key, default) -> it.getString(key, default) ?: default },
+                dockArtwork = artwork)
         }
     }.getOrNull()
     fun reportLabels(context: Context, labels: Set<String>) {
@@ -106,6 +117,9 @@ class SettingsProvider : ContentProvider() {
         return Bundle().apply {
             val prefs = ModuleSettings.preferences(app)
             LayoutOptions.defaults.forEach { (key, default) -> putString(key, prefs.getString(key, default)?.take(4096) ?: default) }
+            if (extras?.getString("known_icon_revision") != prefs.getString("dock_icon_revision", "0")) {
+                DockArtwork.bytes(app)?.let { putByteArray("dock_icon_png", it) }
+            }
             putBoolean(ModuleSettings.TOP_GLASS, prefs.getBoolean(ModuleSettings.TOP_GLASS, true))
             putBoolean(ModuleSettings.BOTTOM_GLASS, prefs.getBoolean(ModuleSettings.BOTTOM_GLASS, true))
             putBoolean(ModuleSettings.IMMERSIVE_NAVIGATION, prefs.getBoolean(ModuleSettings.IMMERSIVE_NAVIGATION, true))

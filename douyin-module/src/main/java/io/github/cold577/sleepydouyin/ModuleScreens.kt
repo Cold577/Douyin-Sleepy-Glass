@@ -20,6 +20,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -38,23 +40,24 @@ internal fun SleepyModuleApp() {
     val dark = when (state.option("material_mode")) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val colors = remember(dark) {
         if (dark) darkColorScheme(
-            primary = Color(0xffa9c7ff), onPrimary = Color(0xff102d63),
-            primaryContainer = Color(0xff294777), onPrimaryContainer = Color(0xffdeebff),
-            background = Color(0xff141820), surface = Color(0xff1c222c), onSurface = Color(0xfff0f3fa),
-            onSurfaceVariant = Color(0xffadb7c9), outlineVariant = Color(0xff3b4556),
-            surfaceContainerHighest = Color(0xff303a4a),
+            primary = Color(0xffd8b8ff), onPrimary = Color(0xff3b145b),
+            primaryContainer = Color(0xff573078), onPrimaryContainer = Color(0xfff0dcff),
+            background = Color(0xff251331), surface = Color(0xff321e40), onSurface = Color(0xfff8efff),
+            onSurfaceVariant = Color(0xffd0bfdc), outlineVariant = Color(0xff604870),
+            surfaceContainerHighest = Color(0xff4b315b),
             secondary = Color(0xff8cd6a8), secondaryContainer = Color(0xff163b29), onSecondaryContainer = Color(0xffb7efcb),
         ) else lightColorScheme(
-            primary = Color(0xff2563eb), onPrimary = Color.White,
-            primaryContainer = Color(0xffdbe8ff), onPrimaryContainer = Color(0xff173f92),
-            background = Color(0xfff6f8fc), surface = Color(0xfffbfcfe), onSurface = Color(0xff18181b),
-            onSurfaceVariant = Color(0xff626c7c), outlineVariant = Color(0xffdce3ed),
+            primary = Color(0xff75439e), onPrimary = Color.White,
+            primaryContainer = Color(0xffeddcff), onPrimaryContainer = Color(0xff482263),
+            background = Color(0xfffbf5ff), surface = Color(0xfffffbff), onSurface = Color(0xff24192b),
+            onSurfaceVariant = Color(0xff6f5b7d), outlineVariant = Color(0xffe4d7ec),
             secondary = Color(0xff15803d), secondaryContainer = Color(0xffe3f4e9), onSecondaryContainer = Color(0xff166534),
         )
     }
     MaterialTheme(colorScheme = colors) {
         var page by rememberSaveable { mutableIntStateOf(0) }
         var settingsRoute by rememberSaveable { mutableStateOf("") }
+        val subpage = page == 1 && settingsRoute.isNotEmpty()
         var showNotices by rememberSaveable { mutableStateOf(false) }
         val homeScroll = rememberScrollState()
         val settingsScroll = rememberScrollState()
@@ -83,7 +86,7 @@ internal fun SleepyModuleApp() {
                 Box(Modifier.fillMaxSize().graphicsLayer().notifyBackdropDraw(sceneSignal).layerBackdrop(scene)) {
                     Canvas(Modifier.fillMaxSize().graphicsLayer().notifyBackdropDraw(baseSignal).layerBackdrop(base)) {
                         drawRect(colors.background)
-                        val blue = if (dark) Color(0xff385b94) else Color(0xffa4bfef)
+                        val blue = if (dark) Color(0xff9145b5) else Color(0xffd1a4eb)
                         drawCircle(Brush.radialGradient(listOf(blue.copy(alpha = .48f), Color.Transparent),
                             center = Offset(size.width * .72f, size.height * .92f), radius = size.width * .95f),
                             radius = size.width * .95f, center = Offset(size.width * .72f, size.height * .92f))
@@ -93,10 +96,22 @@ internal fun SleepyModuleApp() {
                     }
                     Column(Modifier.fillMaxSize()
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .imePadding()
                         .verticalScroll(scroll)
-                        .padding(start = 24.dp, end = 24.dp, top = 25.dp, bottom = navigationHeight + systemBottom + 40.dp),
+                        .padding(start = 20.dp, end = 20.dp, top = 16.dp,
+                            bottom = if (subpage) systemBottom + 24.dp else navigationHeight + systemBottom + 40.dp),
                         verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                        Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        if (subpage) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            ModuleGlassButton({ settingsRoute = parentSettingsRoute(settingsRoute) },
+                                Modifier.size(48.dp).semantics { contentDescription = "返回" },
+                                compact = true, bodySize = 40f) {
+                                ModuleIcon(11, colors.onSurface, Modifier.size(20.dp).graphicsLayer { rotationZ = 180f })
+                            }
+                            Text(settingsTitle(settingsRoute), Modifier.weight(1f).padding(horizontal = 12.dp),
+                                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                                color = colors.onSurface)
+                        } else Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Text(when (page) { 1 -> "设置"; 2 -> "关于"; else -> "SleepyDYYT" },
                                 fontSize = 28.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
                             Text(if (page == 0) "cold577 / Sleepy" else "SleepyDYYT",
@@ -109,7 +124,7 @@ internal fun SleepyModuleApp() {
                         }
                     }
                 }
-                Box(Modifier.align(Alignment.BottomCenter)
+                if (!subpage) Box(Modifier.align(Alignment.BottomCenter)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                     .padding(horizontal = 24.dp, vertical = 16.dp).widthIn(max = 520.dp)) {
                     GlassNavigation(sampledScene, dark, page, { page = it },

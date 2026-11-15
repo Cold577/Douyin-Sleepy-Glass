@@ -21,6 +21,7 @@ import kotlin.math.abs
 /** Version-scoped host adapter, discovered from the supplied APK and the device's view contract. */
 internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurfaceResolver?, private val report: (String) -> Unit) {
     private val root = activity.window.decorView
+    private val presentation = HostPresentationGate(root)
     private val handler = Handler(Looper.getMainLooper())
     private val sampler = VideoSampler(root, ::saveStatus, resolver)
     private val edgeLayout = FeedEdgeLayout { mutation -> if (touchHeld) traceInteraction(mutation) }
@@ -256,9 +257,17 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
             if (node is ViewGroup) for (i in 0 until node.childCount) visit(node.getChildAt(i))
         }
         visit(root)
+        presentation.update(nodes)
+        (topPanes.values + listOfNotNull(bottom)).forEach { it.setPresentationVisible(!presentation.hidden) }
+        if (presentation.hidden) {
+            drawer.close()
+            scheduleScan(160)
+            return
+        }
+        val freezeLayout = presentation.layoutFrozen || touchHeld
         val bottomBar = nodes.firstOrNull { it.javaClass.name == BOTTOM } as? FrameLayout
-        if (appearance.immersiveNavigation) systemNavigation.apply(bottomBar, bottom?.appearance?.dark?.value ?: true)
-        else systemNavigation.restore()
+        if (appearance.immersiveNavigation && !freezeLayout) systemNavigation.apply(bottomBar, bottom?.appearance?.dark?.value ?: true)
+        else if (!appearance.immersiveNavigation) systemNavigation.restore()
         // APK 41.0.0: a9= contains cfd (native backdrop) then cu9 (native controls).
         // Mount above cfd so host background updates cannot cover our material.
         val bottomContainer = bottomBar?.findViewById<FrameLayout>(2131364961)
@@ -298,7 +307,7 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
             topLayout.restore()
             paneChanged = true
         }
-        if (title != null && topContainer != null && appearance.topGlass) {
+        if (title != null && topContainer != null && appearance.topGlass && !freezeLayout) {
             val regions = topLayout.apply(title, topContainer, appearance)
             for (name in topPanes.keys.filter { it !in regions }) {
                 if (name == "top-channels") { channelBinding?.close(); channelBinding = null }
@@ -334,7 +343,7 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
             if (channelBinding?.native !== native) {
                 channelBinding?.close()
                 channelBinding = HostDockBinding(native, pane, true, title.findViewById(2131416399), openDrawer = {
-                    pane.bounds()?.let { bounds -> drawer.toggle(bounds, channelBinding?.drawerItems().orEmpty(), appearance) }
+                    drawer.toggle(pane.bodyBounds(), channelBinding?.drawerItems().orEmpty(), appearance)
                 }) {
                     scheduleScan(0); sampler.pulse()
                 }
@@ -383,9 +392,10 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
                 bounds.width() > root.width * 0.55 && bounds.height() > root.height * 0.15 }
         }.maxByOrNull { image -> Rect().let { image.getGlobalVisibleRect(it); it.width().toLong() * it.height() } }
         val content = photo ?: texture ?: surface
-        if (appearance.bottomGlass && bottomBar != null && bottomContainer != null) {
-            edgeLayout.apply(nodes, bottomBar, bottomContainer, systemNavigation.bottomInset)
+        if (appearance.bottomGlass && bottomBar != null && bottomContainer != null && !freezeLayout) {
+            edgeLayout.apply(nodes, bottomBar, bottomContainer, systemNavigation.bottomInset, appearance.flag("control_drop"))
         } else if (!appearance.bottomGlass) edgeLayout.restore()
+        if (presentation.layoutFrozen) scheduleScan(160)
         val runtime = topPanes.isNotEmpty() to (bottom != null)
         val now = SystemClock.elapsedRealtime()
         if (runtime != reportedRuntime || now - lastRuntimeReportAt >= 10_000 || lastRuntimeReportAt == 0L) {
@@ -396,6 +406,10 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
         val ancestors = generateSequence(content) { it.parent as? View }.toSet()
         val item = ancestors.firstOrNull { (it.parent as? View)?.javaClass?.name == "com.ss.android.ugc.aweme.common.widget.RTViewPager" }
             ?: ancestors.firstOrNull { it.javaClass.name == "com.ss.android.ugc.aweme.ad.feed.VideoViewHolderRootView" }
+        bottomBinding?.setShortcut(if (appearance.flag("shortcut_enabled"))
+            NativeFeedActions.resolve(item ?: sceneRoot, appearance.option("shortcut_action")) {
+                scheduleScan(0); sampler.pulse()
+            } else null)
         val currentPanes = topPanes.values.toList() + listOfNotNull(bottom, drawer.pane)
         val paneBounds = currentPanes.associateWith { it.bounds() }
         fun outsideBars(node: View): Boolean = (title == null || !within(node, title)) &&

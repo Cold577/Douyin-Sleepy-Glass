@@ -20,6 +20,8 @@ internal object LayoutOptions {
         "hidden_bottom" to "", "label_overrides" to "{}", "material_mode" to "auto",
         "material_blur" to "-1", "material_refraction" to "100", "dock_haptics" to "true",
         "publish_button" to "true", "selected_accent" to "false",
+        "control_drop" to "false", "publish_as_profile" to "false", "dock_icon_revision" to "0",
+        "shortcut_enabled" to "false", "shortcut_action" to "share",
     )
     fun value(options: Map<String, String>, key: String) = options[key] ?: defaults.getValue(key)
     fun number(options: Map<String, String>, key: String, min: Int, max: Int) =

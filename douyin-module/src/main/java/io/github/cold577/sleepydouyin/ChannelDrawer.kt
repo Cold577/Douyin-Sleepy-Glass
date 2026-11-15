@@ -23,11 +23,11 @@ internal class ChannelDrawer(private val activity: Activity, private val changed
         val decor = activity.window.decorView as FrameLayout
         val density = decor.resources.displayMetrics.density
         val edge = (12 * density).roundToInt()
-        val width = minOf(decor.width - edge * 2, (340 * density).roundToInt())
-        val height = minOf(((items.size + 2) / 3 * 54 + 76) * density, decor.height * .6f).roundToInt()
+        val width = minOf(decor.width - edge * 2, (220 * density).roundToInt())
+        val height = minOf((((items.size + 1) / 2).coerceAtLeast(1) * 54 + 24) * density, decor.height * .6f).roundToInt()
         val origin = IntArray(2).also { decor.getLocationOnScreen(it) }
-        val x = ((anchor.left + anchor.right) / 2 - origin[0] - width / 2).coerceIn(edge, decor.width - width - edge)
-        val y = (anchor.bottom - origin[1] - (24 * density).roundToInt())
+        val x = (anchor.left - origin[0]).coerceIn(edge, (decor.width - width - edge).coerceAtLeast(edge))
+        val y = (anchor.bottom - origin[1] + (6 * density).roundToInt())
             .coerceIn(edge, (decor.height - height - edge).coerceAtLeast(edge))
         val surface = FrameLayout(activity).apply { tag = "sleepy-independent-pane-drawer-overlay" }
         val panel = FrameLayout(activity).apply { tag = "sleepy-independent-pane-drawer-panel" }

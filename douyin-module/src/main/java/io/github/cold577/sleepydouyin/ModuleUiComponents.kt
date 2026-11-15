@@ -124,6 +124,9 @@ internal fun ModuleIcon(kind: Int, color: Color, modifier: Modifier = Modifier) 
         9 -> R.drawable.ic_lucide_camera
         10 -> R.drawable.ic_lucide_grid_2x2
         11 -> R.drawable.ic_lucide_chevron_right
+        12 -> R.drawable.ic_lucide_heart
+        13 -> R.drawable.ic_lucide_bookmark
+        14 -> R.drawable.ic_lucide_forward
         else -> R.drawable.ic_lucide_house
     }
     Icon(painterResource(resource), contentDescription = null, tint = color, modifier = modifier.size(23.dp))

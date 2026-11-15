@@ -1,16 +1,17 @@
 # SleepyDYYT current validation — 2026-11-16
 
-- Current module: 0.3.23-adapter / code36. `:douyin-module:assembleDebug` succeeded (2026-11-16).
-- No test suite was added or run in this integration.
-- This version was built and installed with adb install -r, preserving app data; package manager reports code36. A copy was also transferred to phone Download. No visual/interaction acceptance has been performed on 0.3.23; 0.3.21 remains the historical geometry diagnosis.
-- 0.3.22 user-reported subpage crashes were confirmed in the crash buffer: IllegalStateException, Card material backdrop is required, from CustomizationSettings -> ModuleGlassButton. All subpages share an out-of-card Back button. 0.3.23 provides the base backdrop at page scope while SettingsCard keeps its own override. This corrects the recorded missing-provider path; device interaction remains pending.
-- 0.3.21 long-press geometry captured the pager shrinking from 2800px to 2628px after bottom navigation temporarily disappeared; source now retains the established viewport through temporary hiding and focus changes. Final behavior remains unverified.
-- Settings routes now belong to the app screen, with full-row click targets. Subpage taps, Back behavior, drawer native actions, comment video/photo geometry and long-press speed need device confirmation.
-- Dock now defaults to icon + text (saved explicit styles remain), using pinned Lucide VectorDrawables. Message badges follow native unread visibility as red dots, with no numerical message badge. Device acceptance remains pending.
-- Optical edges/shadows, all four Dock styles, hidden/all-hidden entries, dynamic images, multiple photos, live transitions and sustained frame time remain pending.
-- 60Hz is a scheduling target, not a measured stable display rate.
-- Private captures and device logs stay local. No hosted workflow, release or tag is configured.
-- The validation below belongs to the original library publication and is not a current-module test result.
+- Current module: 0.3.24-adapter / code37. `:douyin-module:assembleDebug` succeeded.
+- No test suite was added or run. The Impeccable mechanical detector returned an empty finding list for the changed settings screens/buttons; that is not a runtime UI check.
+- Installed with `adb install -r`; package manager confirmed code37. The preferences file hash was unchanged across installation. Download copy SHA-256 matches the built APK.
+- Relaunched host reported this version with grouped Dock, native destinations 首页/商城/消息/我, and 首页 selected. Source updates were recorded before focus loss paused sampling. These observations prove module loading and source publication, not that the detached profile click works.
+- Source correction: the inactive group's selected index stays−1; optical motion alone clamps to a valid position. A detached single item can now reach the callback instead of being suppressed as already selected. Original indices are preserved after filtering and renaming.
+- Settings root backdrop provider remains present. Subpages have their own Back/title, hide the app navigation Dock, reserve keyboard/system insets, and show selected controls explicitly. Drawer uses two columns and body bounds rather than optical overflow.
+- New preferences: custom round-button image, profile replacement, native current-item quick action, control drop, and bounded height/offset sliders. Defaults preserve existing navigation choices; the new behavioral switches start off.
+- Chat/input and comment gating, closing-animation layout freeze, native badge clearing guard and new settings interactions require device acceptance.
+- All15 Lucide SVG/vector file hashes match provenance. APK retains the original Lucide license. User images, captures, logs and credentials are excluded from source publication.
+- Pending: detached profile click; subpage controls and Back; artwork import/reset; profile replacement; all quick actions; drawer touch/dismissal; chat and comment geometry; long-press speed; multi-photo and live transitions; sustained frame times.
+- 60Hz is a scheduling target. No stable60FPS or iOS optical equivalence is claimed. No hosted workflow, tag or Release is created.
+- Earlier0.3.22 subpage crash was confirmed as a missing control backdrop. The0.3.23 provider correction is retained; the new user screenshot showed a subpage, but no comprehensive interaction pass was performed.
 
 ---
 

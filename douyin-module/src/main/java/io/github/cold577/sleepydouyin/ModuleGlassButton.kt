@@ -13,6 +13,8 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.drawPlainBackdrop
 import com.lingion.sleepy.ui.component.liquidglass.GlassPressMotion
@@ -27,14 +29,18 @@ import kotlin.coroutines.coroutineContext
  * Keep a 48dp touch target separate from the smaller optical body. */
 @Composable
 internal fun ModuleGlassButton(onClick: () -> Unit, modifier: Modifier = Modifier,
-    enabled: Boolean = true, compact: Boolean = false, bodySize: Float? = null,
+    enabled: Boolean = true, compact: Boolean = false, bodySize: Float? = null, selected: Boolean = false,
     content: @Composable RowScope.() -> Unit) {
     val context = LocalContext.current
     val backdrop = LocalSettingsControlBackdrop.current
     val dark = LocalModuleDark.current
     val colors = MaterialTheme.colorScheme
     val options = LocalGlassOptions.current
-    val material = remember(colors, dark, options) { LiquidGlassStyle.regular(colors, dark).configured(options) }
+    val material = remember(colors, dark, options, selected) {
+        LiquidGlassStyle.regular(colors, dark).configured(options).let {
+            if (selected) it.copy(tint = colors.primary.copy(alpha = if (dark) .32f else .22f)) else it
+        }
+    }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val motion = remember { GlassPressMotion() }
@@ -49,6 +55,7 @@ internal fun ModuleGlassButton(onClick: () -> Unit, modifier: Modifier = Modifie
         }
     }
     Box(modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        .semantics { this.selected = selected }
         .clickable(interactionSource = interaction, indication = null, enabled = enabled,
             role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Row(Modifier.then(if (bodySize != null) Modifier.size(bodySize.dp) else Modifier)

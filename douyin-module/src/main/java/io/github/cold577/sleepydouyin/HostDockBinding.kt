@@ -8,10 +8,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal data class ChannelAction(val label: String, val selected: Boolean, val click: () -> Unit)
+internal data class DockAction(val label: String, val icon: Int, val click: () -> Unit)
 internal data class PaneDockSpec(
     val items: List<ModuleDockItem>, val selected: Int, val compact: Boolean,
     val foreground: DockForeground, val onSelect: (Int) -> Unit, val onPublish: (() -> Unit)? = null,
     val onDrawer: (() -> Unit)? = null, val settings: ModuleSettings.Appearance = ModuleSettings.Appearance(),
+    val detachedIndex: Int = -1, val publishLabel: String = "发布", val publishSelected: Boolean = false,
+    val shortcut: DockAction? = null,
 )
 
 /** Retains native navigation targets and real unread counts. */
@@ -26,6 +29,9 @@ internal class HostDockBinding(val native: View, private val pane: GlassPane, pr
     private var catalog = emptyList<Triple<View, String, TextView>>()
     private var reported = emptySet<String>()
     private var publisher: View? = null
+    private var quickAction: DockAction? = null
+    private data class BadgeState(var seenAt: Long, var zeros: Int, var text: String?)
+    private val unread = java.util.WeakHashMap<View, BadgeState>()
     private var settings = ModuleSettings.Appearance()
     private var closed = false
     private var description = JSONObject().put("state", "awaiting-native-tabs")
@@ -41,6 +47,7 @@ internal class HostDockBinding(val native: View, private val pane: GlassPane, pr
     fun update(appearance: ModuleSettings.Appearance, force: Boolean = false) {
         settings = appearance; pane.setAppearance(appearance); refresh(force)
     }
+    fun setShortcut(action: DockAction?) { quickAction = action }
     fun drawerItems(): List<ChannelAction> {
         val order = LayoutOptions.ordered(settings.options, "drawer_order")
         return catalog.filter { it.second !in settings.hiddenLabels && it.first.isEnabled }
@@ -80,9 +87,12 @@ internal class HostDockBinding(val native: View, private val pane: GlassPane, pr
         }
         val current = selected.single().first
         val hiddenBottom = LayoutOptions.ordered(settings.options, "hidden_bottom").toSet()
+        val profile = entries.firstOrNull { it.second == "我" && it.first.visibility == View.VISIBLE && it.first.isEnabled }?.first
+        val profileButton = !compact && settings.flag("publish_button") && settings.flag("publish_as_profile") && profile != null
         val order = LayoutOptions.ordered(settings.options, "top_order")
         val visible = entries.filter { (target, label, _) ->
-            if (compact) label !in settings.hiddenLabels else label !in hiddenBottom && target.visibility == View.VISIBLE
+            if (compact) label !in settings.hiddenLabels else label !in hiddenBottom &&
+                !(profileButton && label == "我") && target.visibility == View.VISIBLE
         }.let { list -> if (compact && order.isNotEmpty()) list.sortedBy {
             order.indexOf(it.second).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE
         } else list }
@@ -101,12 +111,12 @@ internal class HostDockBinding(val native: View, private val pane: GlassPane, pr
             }
         }
         targets = window.map { it.first }
-        publisher = if (compact || !settings.flag("publish_button")) null else nodes.firstOrNull {
+        publisher = if (compact || !settings.flag("publish_button")) null else if (profileButton) profile else nodes.firstOrNull {
             it.javaClass.name == "com.ss.android.ugc.aweme.tools.external.hometab.bottom.PublishButton" }
         val style = settings.option("bottom_style")
         val items = window.map { (target, label, _) ->
-            val badge = descendants(target).firstOrNull { it.id == 2131408179 && it.visibility == View.VISIBLE && it.alpha > 0f }
-            val count = (badge as? TextView)?.text?.toString()?.takeIf { it.matches(Regex("[0-9]{1,3}\\+?")) }
+            val badge = readBadge(target, now)
+            val count = badge?.text
             val icon = if (compact || style == "text") -1 else when (label) {
                 "首页" -> 0; "商城" -> 4; "朋友" -> 8; "消息" -> 5; "我" -> 6; else -> 0
             }
@@ -123,11 +133,34 @@ internal class HostDockBinding(val native: View, private val pane: GlassPane, pr
         native.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         pane.setDock(PaneDockSpec(items, window.indexOfFirst { it.first === current }, compact,
             if (compact) DockForeground(labelsRaised = true) else DockForeground(settings.raisedLabels, settings.raisedIcons, settings.raisedBadges),
-            select, if (publisher != null) publish else null, if (compact) openDrawer else null, settings))
+            select, if (publisher != null) publish else null, if (compact) openDrawer else null, settings,
+            detachedIndex = if (compact) -1 else window.indexOfFirst { it.second == "我" },
+            publishLabel = if (profileButton) "个人主页" else "发布",
+            publishSelected = profileButton && current === profile,
+            shortcut = if (!compact && settings.flag("shortcut_enabled")) quickAction else null))
         description.put("state", "dock").put("selected", selected.single().second)
             .put("window", JSONArray(window.map { it.second })).put("mode", if (compact) settings.topMode else style)
     }
     fun describe(): JSONObject = description
+    private fun readBadge(target: View, now: Long): BadgeState? {
+        val badge = descendants(target).firstOrNull { node ->
+            node.id == 2131408179 && generateSequence<View>(node) { it.parent as? View }
+                .takeWhile { it !== native }.all { it.visibility == View.VISIBLE && it.alpha > 0f }
+        }
+        val text = (badge as? TextView)?.text?.toString()?.trim()
+        val positive = text?.matches(Regex("[1-9][0-9]{0,2}\\+?")) == true
+        val active = badge != null && (text.isNullOrEmpty() || positive)
+        val previous = unread[target]
+        if (active) return (previous ?: BadgeState(now, 0, null).also { unread[target] = it }).apply {
+            seenAt = now; zeros = 0; this.text = text?.takeIf { positive }
+        }
+        if (previous != null) {
+            previous.zeros++
+            if (previous.zeros < 3 || now - previous.seenAt < 1500) return previous
+            unread.remove(target)
+        }
+        return null
+    }
     private fun releasePresentation() {
         if (native.alpha == 0f) native.alpha = alpha
         if (decoration?.alpha == 0f && decorationAlpha != null) decoration.alpha = decorationAlpha

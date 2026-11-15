@@ -285,8 +285,10 @@ internal fun ModuleSleepyDock(
         } else tabViewDockLayout(max(1f, spanDp), count)
     }
 
-    val inputState = remember { DockInputState(clampedSelected) }
-    SideEffect { inputState.selected = clampedSelected }
+    // An inactive detached destination uses -1. Clamping it to zero would
+    // swallow every tap on a one-item group as an already-selected tab.
+    val inputState = remember { DockInputState(semanticSelected) }
+    SideEffect { inputState.selected = semanticSelected }
     SideEffect { motion.distancePerPosition = if (isLtr) layout.pitch else -layout.pitch }
     val currentSelected by rememberUpdatedState(clampedSelected)
     val currentOnSelect by rememberUpdatedState(onSelect)
