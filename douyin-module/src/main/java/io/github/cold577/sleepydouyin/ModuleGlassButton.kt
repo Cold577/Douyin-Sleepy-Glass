@@ -31,6 +31,7 @@ import kotlin.coroutines.coroutineContext
 internal fun ModuleGlassButton(onClick: () -> Unit, modifier: Modifier = Modifier,
     enabled: Boolean = true, compact: Boolean = false, bodySize: Float? = null, selected: Boolean = false,
     glassStyle: LiquidGlassStyle? = null,
+    bodyOffsetX: Float = 0f,
     content: @Composable RowScope.() -> Unit) {
     val context = LocalContext.current
     val backdrop = LocalSettingsControlBackdrop.current
@@ -60,7 +61,7 @@ internal fun ModuleGlassButton(onClick: () -> Unit, modifier: Modifier = Modifie
         .clickable(interactionSource = interaction, indication = null, enabled = enabled,
             role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Row(Modifier.then(if (bodySize != null) Modifier.size(bodySize.dp) else Modifier)
-            .defaultMinSize(minHeight = 34.dp).graphicsLayer {
+            .defaultMinSize(minHeight = 34.dp).offset(x = bodyOffsetX.dp).graphicsLayer {
             val growth = 16.dp.toPx() / size.maxDimension.coerceAtLeast(1f)
             scaleX = 1f + motion.lift.value * growth
             scaleY = scaleX

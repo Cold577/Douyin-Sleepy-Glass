@@ -80,9 +80,11 @@ internal class TopBarLayout {
             val availableLeft = if (hasMenu) menu.right + 8 * density else 12 * density
             val availableRight = if (hasSearch) search.left - 8 * density else container.width - 12 * density
             val maximumWidth = (availableRight - availableLeft).coerceAtLeast(96 * density)
-            // A 48dp drawer target with a round 40dp body, an 8dp group gap,
-            // and the existing channel choices at 42dp per entry.
-            val width = ((56 + settings.number("top_count", 1, 4) * 42) * density +
+            val count = minOf(settings.number("top_count", 1, 4),
+                items.count { it.second !in settings.hiddenLabels }.coerceAtLeast(1))
+            // Keep the circle and capsule shapes, joined at their optical edges.
+            // Hidden choices must not reserve empty space in the visible group.
+            val width = ((48 + count * 42) * density +
                 settings.number("top_width", -20, 20) * density).coerceIn(96 * density, maximumWidth)
             val body = minOf((height - inset * 2).toFloat(), 40 * density)
             val y = height / 2f + settings.number("top_offset", -15, 15) * density

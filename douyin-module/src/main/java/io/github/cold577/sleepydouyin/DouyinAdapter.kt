@@ -344,7 +344,7 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
                 channelBinding?.close()
                 channelBinding = HostDockBinding(native, pane, true, title.findViewById(2131416399), openDrawer = {
                     val anchor = pane.bodyBounds().apply {
-                        val opticalInset = (4 * pane.container.resources.displayMetrics.density).toInt()
+                        val opticalInset = (8 * pane.container.resources.displayMetrics.density).toInt()
                         left += opticalInset
                         right = left + (40 * pane.container.resources.displayMetrics.density).toInt()
                     }

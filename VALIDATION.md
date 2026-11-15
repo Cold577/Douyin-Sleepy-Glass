@@ -1,3 +1,14 @@
+# SleepyDYYT0.3.29 current validation — 2026-11-16
+
+- `:douyin-module:assembleDebug` succeeded. No test suites added or run.
+- Code42 installed preserving preferences; preferences SHA-256 unchanged. Phone Download APK SHA-256 matches the build. Host explicitly launched. No complete UI acceptance claimed.
+- Drawer circle and channel capsule now meet at their optical edges. The round body shifts4dp inside its existing48dp touch target; the group has no inter-control layout gap. Separate circle and capsule geometry is retained, along with the existing click/selection callbacks.
+- Group width uses the smaller of the saved channel count and the currently unhidden native channel count, so hidden channels reserve no blank slots. Menu/search restore and shared bottom accessory capsule from0.3.28 are retained.
+- Pending: actual joined contour and seam on light/dark moving scenes; drawer/channel/accessory clicks; outside/Back dismissal; font/scale/count variants; prior comment, speed-press, live and photo performance scenarios. No stable60FPS claim.
+- Historical sections below refer to earlier versions.
+
+---
+
 # SleepyDYYT0.3.28 current validation — 2026-11-16
 
 - `:douyin-module:assembleDebug` succeeded. No test suites added or run.

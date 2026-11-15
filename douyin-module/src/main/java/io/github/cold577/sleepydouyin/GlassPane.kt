@@ -370,11 +370,11 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                 if (spec.compact) Row(Modifier.fillMaxSize().padding(horizontal = 32.dp).graphicsLayer {
                     val scale = settings.value.number("top_scale", 85, 110) / 100f
                     scaleX = scale; scaleY = scale
-                }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                }, verticalAlignment = Alignment.CenterVertically) {
                     spec.onDrawer?.let { open ->
                         ModuleGlassButton(open, Modifier.size(48.dp).semantics { contentDescription = "全部频道" },
                             compact = true, bodySize = bodyHeight.value.coerceAtMost(40f),
-                            glassStyle = hostTopGlassStyle(colors, isDark)) {
+                            glassStyle = hostTopGlassStyle(colors, isDark), bodyOffsetX = 4f) {
                             ModuleIcon(10, colors.onSurface, Modifier.size(18.dp))
                         }
                     }
