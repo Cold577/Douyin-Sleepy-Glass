@@ -5,3 +5,8 @@
 *.iml
 /.idea/
 /.DS_Store
+*.apk
+*.jks
+*.keystore
+.env
+.env.*

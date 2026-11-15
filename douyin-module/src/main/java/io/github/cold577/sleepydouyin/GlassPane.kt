@@ -211,13 +211,17 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
     val isDark = dark.value
     val material = remember(isDark) {
         val colors = if (isDark) darkColorScheme(surfaceContainerHighest = Color(0xFF151515)) else lightColorScheme()
-        LiquidGlassStyle.regular(colors, isDark)
+        if (separate) LiquidGlassStyle.regular(colors, isDark) else LiquidGlassStyle.pill(colors, isDark)
     }
+    val platterShape = remember { DockPlatterShape() }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().graphicsLayer().notifyBackdropDraw(signal).layerBackdrop(backdrop))
         if (!separate) {
             Box(Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 2.dp)
-                .drawPlainBackdrop(sampled, { RoundedCornerShape(22.dp) }, effects = { liquidGlass(context, material) }))
+                .drawPlainBackdrop(sampled, { platterShape }, effects = {
+                    val profile = platterShape.opticalProfile(size, layoutDirection, this)
+                    liquidGlass(context, material, outline = profile?.path, cachedOutlineProfile = profile)
+                }))
         } else {
             Box(Modifier.fillMaxSize()
                 .drawPlainBackdrop(sampled, { RoundedCornerShape(50) }, effects = { liquidGlass(context, material) }))

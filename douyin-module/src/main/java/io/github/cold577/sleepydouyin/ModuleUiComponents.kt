@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawPlainBackdrop
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassStyle
+import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassRim
+import com.lingion.sleepy.ui.component.liquidglass.androidBlurRadiusToSigma
 import com.lingion.sleepy.ui.component.liquidglass.liquidGlass
 
 internal val LocalSettingsBackdrop = staticCompositionLocalOf<Backdrop> { error("Settings backdrop is required") }
@@ -33,11 +35,15 @@ internal val LocalModuleDark = staticCompositionLocalOf { false }
 internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     val context = LocalContext.current
     val backdrop = LocalSettingsBackdrop.current
-    val colors = MaterialTheme.colorScheme
     val dark = LocalModuleDark.current
-    val style = remember(colors, dark) { LiquidGlassStyle.regular(colors, dark) }
+    // Mirror the current Sleepy application Sheet wrapper: light body radius10,
+    // panel-only lateral source field, and the separate directional shine rim.
+    val style = remember(dark) { LiquidGlassStyle.sheet(dark).let { if (dark) it else it.copy(blur = 10.0) } }
+    val rim = remember { LiquidGlassRim.sheet() }
     Column(Modifier.fillMaxWidth().drawPlainBackdrop(backdrop, { RoundedCornerShape(24.dp) },
-        effects = { liquidGlass(context, style) }).padding(vertical = 6.dp), content = content)
+        effects = { liquidGlass(context, style, rim = rim,
+            inputBlurPx = if (!dark) androidBlurRadiusToSigma(style.blur.toFloat() * density) else null)
+        }).padding(vertical = 6.dp), content = content)
 }
 
 @Composable

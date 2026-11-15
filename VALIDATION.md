@@ -1,3 +1,15 @@
+# SleepyDYYT current validation — 2026-11-15
+
+- Current module: 0.3.17-adapter / code30; `:douyin-module:assembleDebug` succeeded.
+- New renderer production source hashes are recorded in provenance/runtime-import.json.
+- No test suite was added or run in this integration.
+- ADB has no connected device; this build has not been installed or visually accepted.
+- 0.3.16 phone observations are historical evidence only. Stable60FPS and live/photo transitions remain pending.
+- No GitHub Actions workflow, release, or tag is configured for this project.
+- The validation below belongs to the original library publication and is not a current-module test result.
+
+---
+
 # Initial experimental source validation
 
 Validated on 2026-11-14 before initial public publication:
