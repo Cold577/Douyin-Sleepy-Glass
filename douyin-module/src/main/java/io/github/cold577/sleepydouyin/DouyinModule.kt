@@ -1,0 +1,208 @@
+package io.github.cold577.sleepydouyin
+
+import android.app.Activity
+import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.SurfaceView
+import android.view.TextureView
+import android.view.View
+import android.view.ViewGroup
+import android.view.MotionEvent
+import android.widget.ImageView
+import android.widget.TextView
+import io.github.libxposed.api.XposedModule
+import io.github.libxposed.api.XposedModuleInterface
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.lang.ref.WeakReference
+import java.lang.reflect.Method
+import java.lang.reflect.Modifier
+import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+class DouyinModule : XposedModule() {
+    private val adapters = WeakHashMap<Activity, DouyinAdapter>()
+    private val hookedCallbacks = ConcurrentHashMap.newKeySet<Method>()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val playerEvents = AtomicInteger()
+
+    override fun onPackageReady(param: XposedModuleInterface.PackageReadyParam) {
+        if (param.packageName != TARGET || !param.isFirstPackage || !installed.compareAndSet(false, true)) return
+        log(Log.INFO, TAG, "independent adapter loaded; framework=" + frameworkName)
+        val resolver = runCatching { VideoSurfaceResolver(param.classLoader) }.onFailure {
+            log(Log.WARN, TAG, "player Surface binding unavailable; direct-holder mode only", it)
+        }.getOrNull()
+        if (resolver != null) runCatching {
+            val client = Class.forName("com.bytedance.android.livesdk.player.LivePlayerClient", false, param.classLoader)
+            // Both methods were read from 41.0.0. Observe host-owned objects after the
+            // original operation; never create a Surface or change player configuration.
+            for (method in client.declaredMethods.filter { it.name == "LLLZZIL" || it.name == "getRenderView" }) {
+                hook(method).intercept { chain ->
+                    val result = chain.proceed()
+                    chain.thisObject?.let { resolver.observeLiveClient(it) }
+                    result
+                }
+            }
+            log(Log.INFO, TAG, "live client Surface binding observation registered")
+        }.onFailure { log(Log.WARN, TAG, "live client observation unavailable", it) }
+        runCatching { hookPlayerDispatchers(param.classLoader) }.onFailure {
+            log(Log.WARN, TAG, "player event registration unavailable; initial samples only", it)
+        }
+        hook(Activity::class.java.getDeclaredMethod("onResume")).intercept { chain ->
+            val result = chain.proceed()
+            val activity = chain.thisObject as? Activity
+            if (activity != null && activity.javaClass.name in HOME_ACTIVITIES) {
+                runCatching {
+                    if (activity.packageManager.getPackageInfo(TARGET, 0).versionName == "41.0.0") {
+                        adapters.getOrPut(activity) { DouyinAdapter(activity, resolver) { message -> log(Log.INFO, TAG, message) } }.resume()
+                    } else log(Log.WARN, TAG, "unrecognized target version; native UI retained")
+                }.onFailure { log(Log.ERROR, TAG, "adapter attach failed; native UI retained", it) }
+                val weak = WeakReference(activity)
+                for (delay in longArrayOf(700L, 2400L, 5500L)) {
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        val current = weak.get()
+                        if (current != null && !current.isFinishing && !current.isDestroyed && current.hasWindowFocus()) {
+                            runCatching { dumpContract(current) }.onFailure {
+                                log(Log.ERROR, TAG, "contract scan failed", it)
+                            }
+                        }
+                    }, delay)
+                }
+            }
+            result
+        }
+        hook(Activity::class.java.getDeclaredMethod("onPause")).intercept { chain ->
+            val activity = chain.thisObject as? Activity
+            runCatching { adapters[activity]?.pause() }.onFailure { log(Log.ERROR, TAG, "adapter pause failed", it) }
+            chain.proceed()
+        }
+        hook(Activity::class.java.getDeclaredMethod("dispatchTouchEvent", MotionEvent::class.java)).intercept { chain ->
+            val activity = chain.thisObject as? Activity
+            val event = chain.args[0] as? MotionEvent
+            if (activity != null && event != null) runCatching { adapters[activity]?.touch(event) }
+            chain.proceed()
+        }
+        hook(Activity::class.java.getDeclaredMethod("onDestroy")).intercept { chain ->
+            val activity = chain.thisObject as? Activity
+            runCatching { adapters.remove(activity)?.close() }.onFailure { log(Log.ERROR, TAG, "adapter cleanup failed", it) }
+            chain.proceed()
+        }
+        hook(Activity::class.java.getDeclaredMethod("onWindowFocusChanged", Boolean::class.javaPrimitiveType)).intercept { chain ->
+            val result = chain.proceed()
+            val activity = chain.thisObject as? Activity
+            runCatching {
+                adapters[activity]?.let { adapter ->
+                    if (chain.args[0] == true) adapter.resume() else adapter.pause()
+                }
+            }.onFailure { log(Log.ERROR, TAG, "adapter focus transition failed", it) }
+            result
+        }
+    }
+
+    private fun hookPlayerDispatchers(loader: ClassLoader) {
+        // Both concrete dispatchers are present in the supplied 41.0.0 APK. The legacy
+        // FeedPlayerWrapper registration methods are not used by this device's feed path.
+        for (name in listOf(
+            "com.ss.android.ugc.aweme.o.oplayer.util.DIPlayListenerDispatcher",
+            "com.ss.android.ugc.aweme.video.simplayer.listener.base.OnUIPlayListenerList"
+        )) {
+            runCatching { hookListenerClass(Class.forName(name, false, loader)) }
+                .onFailure { log(Log.WARN, TAG, "dispatcher unavailable: $name", it) }
+        }
+    }
+
+    private fun hookListenerClass(listenerClass: Class<*>) {
+        var added = 0
+        for (method in listenerClass.declaredMethods) {
+            val name = method.name
+            val stop = name in STOP_EVENTS
+            if (!stop && name !in FRAME_REQUEST_EVENTS) continue
+            if (Modifier.isAbstract(method.modifiers) || method.declaringClass.isInterface || !hookedCallbacks.add(method)) continue
+            runCatching {
+                hook(method).intercept { chain ->
+                    val result = chain.proceed()
+                    val event = playerEvents.incrementAndGet()
+                    if (event == 1 || event % 120 == 0) log(Log.INFO, TAG, "player event=$name count=$event")
+                    // Never log content IDs or other business arguments.
+                    mainHandler.post {
+                        for (adapter in adapters.values.toList()) runCatching {
+                            if (stop) adapter.stopBurst() else adapter.pulse(name in SOURCE_CHANGE_EVENTS)
+                        }.onFailure { log(Log.WARN, TAG, "source event handling failed", it) }
+                    }
+                    result
+                }
+                added++
+            }.onFailure { log(Log.WARN, TAG, "callback unavailable: ${method.name}", it) }
+        }
+        if (added > 0) log(Log.INFO, TAG, "dispatcher mapped class=${listenerClass.name} callbacks=$added")
+    }
+
+    private fun dumpContract(activity: Activity) {
+        val root = activity.window.decorView
+        val nodes = JSONArray()
+        var count = 0
+        fun visit(view: View, parent: Int, depth: Int) {
+            if (count >= 6000 || depth > 64 || view.visibility != View.VISIBLE || view.alpha <= 0f ||
+                view.tag?.toString()?.startsWith("sleepy-independent-pane-") == true) return
+            val bounds = Rect()
+            if (!view.getGlobalVisibleRect(bounds)) return
+            val index = count++
+            val row = JSONObject().put("index", index).put("parent", parent).put("depth", depth)
+                .put("class", view.javaClass.name).put("id", view.id)
+                .put("resource", runCatching { view.resources.getResourceName(view.id) }.getOrNull())
+                .put("xyxy", JSONArray(listOf(bounds.left, bounds.top, bounds.right, bounds.bottom)))
+                .put("background", view.background?.javaClass?.name).put("clickable", view.isClickable)
+                .put("selected", view.isSelected).put("activated", view.isActivated).put("alpha", view.alpha)
+                .put("visibility", view.visibility).put("isShown", view.isShown)
+                .put("backgroundColor", (view.background as? android.graphics.drawable.ColorDrawable)?.color)
+                .put("layoutSize", JSONArray(listOf(view.layoutParams?.width, view.layoutParams?.height)))
+                .put("padding", JSONArray(listOf(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)))
+            (view.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
+                row.put("margins", JSONArray(listOf(it.leftMargin, it.topMargin, it.rightMargin, it.bottomMargin)))
+            }
+            (view.layoutParams as? android.widget.RelativeLayout.LayoutParams)?.let {
+                row.put("relativeRules", JSONArray(it.rules.toList()))
+            }
+            if (view is TextureView) {
+                row.put("source", "texture").put("available", view.isAvailable)
+                    .put("listener", view.surfaceTextureListener?.javaClass?.name)
+            } else if (view is SurfaceView) {
+                row.put("source", "surface").put("available", view.holder.surface.isValid)
+                    .put("viewSize", JSONArray(listOf(view.width, view.height)))
+                    .put("surfaceFrame", view.holder.surfaceFrame.toShortString())
+            } else if (view is ImageView && bounds.width() > root.width * 0.55 && bounds.height() > root.height * 0.15) {
+                row.put("source", "image").put("drawable", view.drawable?.javaClass?.name)
+            }
+            if (view is TextView && view.text.toString() in NAV_LABELS) row.put("navLabel", view.text.toString())
+                .put("textColor", view.currentTextColor).put("textSize", view.textSize)
+                .put("bold", view.typeface?.isBold).put("fakeBold", view.paint.isFakeBoldText)
+            nodes.put(row)
+            if (view is ViewGroup) for (i in 0 until view.childCount) visit(view.getChildAt(i), index, depth + 1)
+        }
+        visit(root, -1, 0)
+        val result = JSONObject().put("target", TARGET).put("activity", activity.javaClass.name)
+            .put("version", activity.packageManager.getPackageInfo(TARGET, 0).versionName)
+            .put("time", System.currentTimeMillis()).put("nodes", nodes)
+        File(activity.filesDir, "sleepy-independent-contract.json").writeText(result.toString(2))
+        log(Log.INFO, TAG, "contract saved; nodes=$count sources=" + (0 until nodes.length()).count {
+            nodes.getJSONObject(it).has("source")
+        })
+    }
+
+    companion object {
+        const val TARGET = "com.ss.android.ugc.aweme"
+        const val MAIN = "com.ss.android.ugc.aweme.main.MainActivity"
+        private val HOME_ACTIVITIES = setOf(MAIN, "com.ss.android.ugc.aweme.splash.SplashActivity")
+        const val TAG = "SleepyDouyin"
+        private val installed = AtomicBoolean(false)
+        private val FRAME_REQUEST_EVENTS = setOf("onPlayProgressChange", "onPlaying", "onResumePlay", "onRenderFirstFrame", "onRenderFirstFrameFromResume", "onSeekEnd")
+        private val SOURCE_CHANGE_EVENTS = setOf("onResumePlay", "onRenderFirstFrame", "onRenderFirstFrameFromResume")
+        private val STOP_EVENTS = setOf("onPausePlay", "onPlayPause", "onPlayStop", "onPlayRelease", "onPlayFailed")
+        val NAV_LABELS = setOf("首页", "商城", "朋友", "消息", "我", "推荐", "同城", "关注", "精选", "经验", "搜索", "热点", "直播", "团购", "短剧", "听抖音")
+    }
+}
