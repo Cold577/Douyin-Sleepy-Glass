@@ -1,3 +1,14 @@
+# SleepyDYYT0.3.25 current validation — 2026-11-16
+
+- Current module:0.3.25-adapter/code38. `:douyin-module:assembleDebug` succeeded. No test suite was added or run.
+- Installed preserving data; package manager confirms code38. Preferences file hash is unchanged across installation. Phone Download APK SHA-256 matches the built artifact. The module activity was launched; these facts do not prove UI behavior.
+- Settings color mode, channel mode, bottom icon style and shortcut action use the same Sleepy production Dock as navigation: one shared platter, moving lens and original saved option keys. Four choices remain one row, with no prefixed checkmark competing for label width.
+- Inline Docks defer consumption until horizontal drag ownership; a dominant vertical gesture cancels the Dock preview and yields to page scrolling. Main navigation keeps its previous gesture policy. Keyboard and semantic activation still use the same selection callback.
+- Pending: actual click/drag/vertical-scroll behavior, text and optical boundaries across font scales/themes, and all0.3.24 device-acceptance items below. No stable60FPS claim.
+- The following section is historical0.3.24 evidence, not current0.3.25 runtime acceptance.
+
+---
+
 # SleepyDYYT current validation — 2026-11-16
 
 - Current module: 0.3.24-adapter / code37. `:douyin-module:assembleDebug` succeeded.

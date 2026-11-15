@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.cold577.sleepydouyin"
         minSdk = 33
         targetSdk = 35
-        versionCode = 37
-        versionName = "0.3.24-adapter"
+        versionCode = 38
+        versionName = "0.3.25-adapter"
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {

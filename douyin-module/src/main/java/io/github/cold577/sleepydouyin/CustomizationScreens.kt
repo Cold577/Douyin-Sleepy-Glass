@@ -88,22 +88,19 @@ private fun SettingsLink(title: String, detail: String, click: () -> Unit) {
 
 @Composable
 private fun OptionChoices(state: ModuleAppState, title: String, key: String, choices: List<Pair<String, String>>) {
+    val backdrop = LocalSettingsControlBackdrop.current
+    val items = remember(choices) { choices.map { (_, label) ->
+        ModuleDockItem(label, -1, labelSize = if (choices.size > 3) 12f else 13f)
+    } }
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-        choices.chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { (value, label) ->
-                    ModuleGlassButton({ state.setOption(key, value) }, Modifier.weight(1f),
-                        selected = state.option(key) == value, compact = true) {
-                        val selected = state.option(key) == value
-                        if (selected) ModuleIcon(3, MaterialTheme.colorScheme.primary, Modifier.size(15.dp))
-                        Text(label, Modifier.padding(start = if (selected) 4.dp else 0.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
-                    }
-                }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-            }
+        androidx.compose.runtime.key(key) {
+            ModuleSleepyDock(items, choices.indexOfFirst { it.first == state.option(key) },
+                { index -> state.setOption(key, choices[index].first) },
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = title },
+                backdrop = backdrop, heightDp = 52f, edgeMargin = 0f, shadowRoom = 12f,
+                opticalSideRoom = 16f, hostShadowScale = 0f,
+                foreground = DockForeground(labelsRaised = true), allowVerticalScroll = true)
         }
     }
 }

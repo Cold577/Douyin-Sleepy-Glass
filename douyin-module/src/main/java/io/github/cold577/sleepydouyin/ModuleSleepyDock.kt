@@ -177,6 +177,7 @@ internal fun ModuleSleepyDock(
     opticalSideRoom: Float = 0f,
     hostShadowScale: Float = 1f,
     foreground: DockForeground = DockForeground(),
+    allowVerticalScroll: Boolean = false,
 ) {
     if (items.isEmpty()) return
 
@@ -238,6 +239,7 @@ internal fun ModuleSleepyDock(
     val selectionVisible = selectedIndex in items.indices || pressedIndex != null
     val semanticSelected = if (selectedIndex in items.indices) selectedIndex else -1
     var pressX by remember { mutableFloatStateOf(0f) }
+    var pressY by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     var pointerId by remember { mutableStateOf<Long?>(null) }
     var pointerEpoch by remember { mutableLongStateOf(0L) }
@@ -450,8 +452,8 @@ internal fun ModuleSleepyDock(
                 barHeightPx = coords.size.height.toFloat()
                 inputCoordinates = coords
             }
-            .glassGestureOwnership()
-            .pointerInput(count, isLtr, density.density) {
+            .glassGestureOwnership(!allowVerticalScroll)
+            .pointerInput(count, isLtr, density.density, allowVerticalScroll) {
                 try {
                 awaitPointerEventScope {
                     while (true) {
@@ -471,17 +473,25 @@ internal fun ModuleSleepyDock(
 
                                 pressedIndex = idx
                                 pressX = change.position.x
+                                pressY = change.position.y
                                 dragging = false
                                 pointerEpoch = motion.press(idx.toFloat(), receivedNanos, change.uptimeMillis,
                                     change.position, physicalFingerXDp(change.position))
-                                change.consume()
+                                if (!allowVerticalScroll) change.consume()
                             }
                             PointerEventType.Move -> {
                                 if (pointerId == change.id.value) {
                                     velocityTracker.addPosition(change.uptimeMillis, change.position)
 
                                     val dx = change.position.x - pressX
-                                    if (!dragging && abs(dx) > 4f) {
+                                    val dy = change.position.y - pressY
+                                    val slop = if (allowVerticalScroll) viewConfiguration.touchSlop else 4f
+                                    if (allowVerticalScroll && (change.isConsumed ||
+                                        (!dragging && abs(dy) > slop && abs(dy) > abs(dx)))) {
+                                        cancelInteraction(receivedNanos, change.uptimeMillis)
+                                        continue
+                                    }
+                                    if (!dragging && abs(dx) > slop) {
                                         dragging = true
                                     }
 
@@ -515,7 +525,7 @@ internal fun ModuleSleepyDock(
                                         motion.trackGlow(pointerEpoch, change.position, receivedNanos, change.uptimeMillis,
                                             physicalFingerXDp(change.position))
                                     }
-                                    change.consume()
+                                    if (!allowVerticalScroll || dragging) change.consume()
                                 }
                             }
                             PointerEventType.Release -> {
