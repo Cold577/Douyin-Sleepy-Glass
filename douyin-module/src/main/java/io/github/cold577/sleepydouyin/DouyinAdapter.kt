@@ -343,7 +343,10 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
             if (channelBinding?.native !== native) {
                 channelBinding?.close()
                 channelBinding = HostDockBinding(native, pane, true, title.findViewById(2131416399), openDrawer = {
-                    drawer.toggle(pane.bodyBounds(), channelBinding?.drawerItems().orEmpty(), appearance)
+                    val anchor = pane.bodyBounds().apply {
+                        topPanes["top-menu"]?.bodyBounds()?.let { left = it.left }
+                    }
+                    drawer.toggle(anchor, channelBinding?.drawerItems().orEmpty(), appearance)
                 }) {
                     scheduleScan(0); sampler.pulse()
                 }

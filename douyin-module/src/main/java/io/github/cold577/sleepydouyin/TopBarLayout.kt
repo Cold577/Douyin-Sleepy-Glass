@@ -44,15 +44,10 @@ internal class TopBarLayout {
         val left = leftHost.findViewById<View>(2131409944) ?: return emptyMap()
         val right = rightHost.findViewById<View>(2131409944) ?: return emptyMap()
         val density = title.resources.displayMetrics.density
-        for ((host, inward) in listOf(leftHost to 8f, rightHost to -8f)) {
-            val original = translations.getOrPut(host) { host.translationX }
-            val target = original + inward * density
-            if (host.translationX != target) host.translationX = target
-        }
         // Glyph size changes independently of its parent's touch target.
         for (icon in listOf(left, right)) {
             val original = scales.getOrPut(icon) { icon.scaleX to icon.scaleY }
-            icon.scaleX = original.first * .72f; icon.scaleY = original.second * .72f
+            icon.scaleX = original.first * .62f; icon.scaleY = original.second * .62f
         }
         hide(leftHost, !settings.flag("top_menu")); hide(rightHost, !settings.flag("top_search"))
         val inverse = Matrix()
@@ -62,25 +57,47 @@ internal class TopBarLayout {
         }
         val inset = (2 * density).roundToInt()
         val height = container.height
+        val diameter = minOf(height - inset * 2, (32 * density).roundToInt())
+        val hasMenu = settings.flag("top_menu")
+        val hasSearch = settings.flag("top_search")
+        val hasChannels = settings.topMode != "hidden"
+        val gap = 12 * density
+        val sideCount = (if (hasMenu) 1 else 0) + (if (hasSearch) 1 else 0)
+        val maximumWidth = (container.width - 24 * density - sideCount * (diameter + gap)).coerceAtLeast(48 * density)
+        val width = ((settings.number("top_count", 1, 4) + 1) * 42 * density +
+            settings.number("top_width", -20, 20) * density).coerceIn(48 * density, maximumWidth)
+        val groupWidth = width + sideCount * (diameter + gap)
+        val groupLeft = (container.width - groupWidth) / 2f
+        fun move(host: View, center: Float?, inward: Float) {
+            val original = translations.getOrPut(host) { host.translationX }
+            if (center == null) {
+                val target = original + inward * density
+                if (host.translationX != target) host.translationX = target
+                return
+            }
+            val delta = center - local(host).centerX()
+            val parent = host.parent as? View ?: return
+            val vector = floatArrayOf(1f, 0f)
+            Matrix().apply { setConcat(inverse, ScreenGeometry.matrix(parent)) }.mapVectors(vector)
+            if (kotlin.math.abs(vector[0]) > .001f && kotlin.math.abs(delta) > .5f)
+                host.translationX += delta / vector[0]
+        }
+        move(leftHost, if (hasChannels && hasMenu) groupLeft + diameter / 2f else null, 8f)
+        move(rightHost, if (hasChannels && hasSearch) groupLeft + groupWidth - diameter / 2f else null, -8f)
         fun circle(node: View): Rect {
             val center = local(node).centerX().roundToInt()
-            val diameter = height - inset * 2
-            return Rect(center - diameter / 2, inset, center + (diameter + 1) / 2, height - inset)
+            // Keep native hosts and their touch bounds; reduce only the painted glass.
+            val top = (height - diameter) / 2
+            return Rect(center - diameter / 2, top, center + (diameter + 1) / 2, top + diameter)
         }
         val menu = circle(leftHost); val search = circle(rightHost)
         val result = linkedMapOf<String, Rect>()
-        if (settings.flag("top_menu")) result["top-menu"] = menu
-        if (settings.flag("top_search")) result["top-search"] = search
-        if (settings.topMode != "hidden") {
-            val gap = 8 * density
-            val availableLeft = if (settings.flag("top_menu")) menu.right + gap else 12 * density
-            val availableRight = if (settings.flag("top_search")) search.left - gap else container.width - 12 * density
-            val available = (availableRight - availableLeft).coerceAtLeast(48 * density)
-            val correction = settings.number("top_width", -20, 20) * density
-            val width = (available - 12 * density + correction).coerceIn(48 * density, available)
-            val body = (height - inset * 2).toFloat()
+        if (hasMenu) result["top-menu"] = menu
+        if (hasSearch) result["top-search"] = search
+        if (hasChannels) {
+            val body = minOf((height - inset * 2).toFloat(), 34 * density)
             val y = height / 2f + settings.number("top_offset", -15, 15) * density
-            val x = (availableLeft + availableRight) / 2f
+            val x = groupLeft + (if (hasMenu) diameter + gap else 0f) + width / 2f
             result["top-channels"] = Rect((x - width / 2).roundToInt(), (y - body / 2).roundToInt(),
                 (x + width / 2).roundToInt(), (y + body / 2).roundToInt())
         }

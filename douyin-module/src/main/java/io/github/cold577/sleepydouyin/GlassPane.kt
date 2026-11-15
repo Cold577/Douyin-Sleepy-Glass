@@ -16,6 +16,11 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -34,6 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -44,6 +52,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -57,6 +66,32 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawPlainBackdrop
 import com.lingion.sleepy.ui.component.liquidglass.*
 import kotlin.math.roundToInt
+
+/** One optical surface for the drawer; rows only add a quiet selection/press state. */
+@Composable
+private fun ChannelDrawerItem(item: ChannelAction, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val foreground = MaterialTheme.colorScheme.onSurface
+    val fill = foreground.copy(alpha = when {
+        pressed -> .14f
+        item.selected -> .08f
+        else -> 0f
+    })
+    Box(modifier.height(ChannelDrawer.ITEM_HEIGHT_DP.dp)
+        .selectable(selected = item.selected, interactionSource = interaction, indication = null,
+            role = Role.Tab, onClick = item.click), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().padding(vertical = 6.dp)
+            .background(fill, CircleShape)
+            .border(.5.dp, foreground.copy(alpha = if (item.selected) .38f else .20f), CircleShape)
+            .padding(horizontal = 6.dp),
+            contentAlignment = Alignment.Center) {
+            Text(item.label, color = foreground, fontSize = 13.sp,
+                fontWeight = if (item.selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
 
 /** The host activity belongs to another class loader. Supply our own AndroidX owners/resources. */
 private class PaneOwner : LifecycleOwner, SavedStateRegistryOwner {
@@ -300,8 +335,8 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
         else lightColorScheme(onSurfaceVariant = Color(0xFF343434), secondaryContainer = Color(0xFFD8D8D8),
             onSecondaryContainer = Color.Black, primary = Color.Black)
     }
-    val material = remember(isDark, options) {
-        (if (separate) LiquidGlassStyle.regular(colors, isDark) else LiquidGlassStyle.pill(colors, isDark)).configured(options)
+    val material = remember(isDark, options, separate) {
+        (if (separate) hostTopGlassStyle(colors, isDark) else LiquidGlassStyle.pill(colors, isDark)).configured(options)
     }
     val platterShape = remember { DockPlatterShape() }
     Box(Modifier.fillMaxSize()) {
@@ -311,17 +346,12 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
             CompositionLocalProvider(LocalModuleDark provides isDark, LocalSettingsControlBackdrop provides sampled,
                 LocalGlassOptions provides options) {
                 Column(Modifier.fillMaxSize().drawPlainBackdrop(sampled, { RoundedCornerShape(24.dp) }, effects = {
-                    liquidGlass(context, LiquidGlassStyle.sheet(isDark).configured(options))
-                }).padding(12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    liquidGlass(context, material)
+                }).padding(ChannelDrawer.PADDING_DP.dp).verticalScroll(rememberScrollState())) {
                     drawer.value.orEmpty().chunked(2).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             row.forEach { item ->
-                                ModuleGlassButton(item.click, Modifier.weight(1f).semantics { contentDescription = item.label },
-                                    compact = true, selected = item.selected) {
-                                    Text(item.label, color = if (item.selected) colors.primary else colors.onSurface,
-                                        fontWeight = if (item.selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal,
-                                        maxLines = 1)
-                                }
+                                ChannelDrawerItem(item, Modifier.weight(1f))
                             }
                             repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
@@ -329,12 +359,13 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                     if (drawer.value.orEmpty().isEmpty()) Text("没有可显示的频道，请在模块设置中取消隐藏。", color = colors.onSurface)
                 }
             }
-        } else if (spec != null) MaterialTheme(colorScheme = colors) {
+        } else if (spec != null) MaterialTheme(colorScheme = if (spec.compact)
+            colors.copy(secondaryContainer = colors.onSurface.copy(alpha = .10f)) else colors) {
             CompositionLocalProvider(LocalModuleDark provides isDark, LocalSettingsControlBackdrop provides sampled,
                 LocalGlassOptions provides options) {
                 if (spec.compact) Box(Modifier.fillMaxSize().padding(horizontal = 32.dp), contentAlignment = Alignment.Center) {
                     val hasDrawer = spec.onDrawer != null
-                    val items = if (hasDrawer) listOf(ModuleDockItem("全部频道", 10, showLabel = false, iconSize = 18f)) + spec.items else spec.items
+                    val items = if (hasDrawer) listOf(ModuleDockItem("全部频道", 10, showLabel = false, iconSize = 16f)) + spec.items else spec.items
                     ModuleSleepyDock(items, if (spec.selected < 0) -1 else spec.selected + if (hasDrawer) 1 else 0,
                         { index -> if (hasDrawer && index == 0) spec.onDrawer?.invoke() else spec.onSelect(index - if (hasDrawer) 1 else 0) }, backdrop = sampled,
                             modifier = Modifier.graphicsLayer {
@@ -343,6 +374,7 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                             },
                             heightDp = bodyHeight.value.coerceAtLeast(24f), edgeMargin = 0f,
                             shadowRoom = 28f, opticalSideRoom = 32f, hostShadowScale = 0f,
+                            platterStyle = hostTopGlassStyle(colors, isDark),
                             foreground = spec.foreground.copy(iconsRaised = true))
                 } else BoxWithConstraints(Modifier.fillMaxSize()) {
                   val dockHeight = bodyHeight.value.coerceIn(45f, 76f)

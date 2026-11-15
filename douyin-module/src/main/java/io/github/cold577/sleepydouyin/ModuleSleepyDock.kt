@@ -178,6 +178,7 @@ internal fun ModuleSleepyDock(
     hostShadowScale: Float = 1f,
     foreground: DockForeground = DockForeground(),
     allowVerticalScroll: Boolean = false,
+    platterStyle: LiquidGlassStyle? = null,
 ) {
     if (items.isEmpty()) return
 
@@ -631,11 +632,11 @@ internal fun ModuleSleepyDock(
                         spotColor = colorScheme.scrim.copy(alpha = (if (dark) 0.35f else 0.22f) * shadowStrength),
                     )
                     .background(
-                        color = colorScheme.surfaceContainer.copy(alpha = if (dark) 0.72f else 0.88f),
+                        color = platterStyle?.tint ?: colorScheme.surfaceContainer.copy(alpha = if (dark) 0.72f else 0.88f),
                         shape = platterShape,
                     )
                     .then(if (baseMaterialProbe?.drawBorder != false && baseMaterialProbe?.disableRawEdges != true) Modifier.border(
-                        width = 1.dp,
+                        width = (if (platterStyle != null) .5f else 1f).dp,
                         color = if (dark) Color.White.copy(alpha = 0.12f) else Color(0x1F000000),
                         shape = platterShape,
                     ) else Modifier)
@@ -646,7 +647,7 @@ internal fun ModuleSleepyDock(
                                 shape = { platterShape },
                                 effects = {
                                     val opticalProfile = platterShape.opticalProfile(size, layoutDirection, this)
-                                    val material = LiquidGlassStyle.pill(colorScheme, materialDark).configured(options)
+                                    val material = (platterStyle ?: LiquidGlassStyle.pill(colorScheme, materialDark)).configured(options)
                                     val probedMaterial = baseMaterialProbe?.let { probe ->
                                         material.copy(
                                             hairline = if (probe.disableRawEdges) 0.0 else probe.hairline ?: material.hairline,

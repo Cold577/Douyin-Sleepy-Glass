@@ -124,7 +124,7 @@ internal class HostDockBinding(val native: View, private val pane: GlassPane, pr
             // Match the original destination before applying a custom label.
             ModuleDockItem(LayoutOptions.renamed(settings.options, label), icon, badge != null,
                 if (label == "消息") null else count,
-                labelSize = if (compact) 13f else if (style == "both") 10f else 14f,
+                labelSize = if (compact) 12.5f else if (style == "both") 10f else 14f,
                 showLabel = compact || style == "text" || style == "both",
                 iconSize = if (style == "both") 22f else 26f)
         }

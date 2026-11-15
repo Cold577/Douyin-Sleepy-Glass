@@ -1,3 +1,15 @@
+# SleepyDYYT0.3.27 current validation — 2026-11-16
+
+- Current module:0.3.27-adapter/code40. `:douyin-module:assembleDebug` succeeded. No test suites added or run.
+- Installed preserving preferences; package manager confirms code40. Preferences hash unchanged and phone Download APK SHA-256 matches the build. Host explicitly launched; installation does not establish interaction acceptance.
+- Top menu, channel Dock and search form a centered group. Side glass is32dp; channel body34dp; drawer icon16dp. Native side-button touch hosts follow the new centers and retain their original transforms for teardown. Saved count, width, scale, hidden items and ordering remain inputs.
+- Drawer is144dp wide, with two columns,48dp touch rows and8dp padding; height calculation uses the same constants as Compose. Its left edge follows the top menu and its top follows the channel body. Outside and Back handling retain the existing callbacks.
+- A lighter neutral Sleepy Pill supplies the actual top/drawer blur and refraction. Inner chips use a thin outline and quiet selection/press fill, without separate optical layers. Bottom and settings Dock defaults are unchanged.
+- Pending: full channel grid on moving light/dark backgrounds, side/row clicks, outside/Back dismissal, increased font size and hidden/count/scale variants. Prior comment, speed-press, live and photo performance acceptance remains pending. No stable60FPS claim.
+- Historical sections below describe earlier versions only.
+
+---
+
 # SleepyDYYT0.3.25 current validation — 2026-11-16
 
 - Current module:0.3.25-adapter/code38. `:douyin-module:assembleDebug` succeeded. No test suite was added or run.
