@@ -16,11 +16,16 @@ import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -81,6 +86,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     val appearance = PaneAppearance()
     private val owner = PaneOwner()
     private val image = mutableStateOf<ImageBitmap?>(null)
+    private val dock = mutableStateOf<PaneDockSpec?>(null)
     private val backgrounds = LinkedHashMap<View, Drawable>()
     private var visible = false
     private var closed = false
@@ -101,7 +107,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         isFocusable = false
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         visibility = View.INVISIBLE
-        setContent { PaneMaterial(image, appearance.dark, separate) }
+        setContent { PaneMaterial(image, appearance.dark, separate, dock) }
     }
 
     init {
@@ -131,6 +137,21 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
             params.leftMargin = region.left; params.topMargin = region.top
             view.layoutParams = params
         }
+    }
+
+    fun setDock(spec: PaneDockSpec?) {
+        if (closed) return
+        dock.value = spec
+        view.importantForAccessibility = if (spec == null) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            else View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        if (!separate) {
+            // Stay inside the native bar: the related-search sibling covers
+            // upward overflow. Do not alter the native video layout inset.
+            val height = container.height
+            place(Rect(0, container.height - height, container.width, container.height))
+        }
+        // The transparent native controls are retained for state, below the consumer.
+        if (spec != null && container.indexOfChild(view) != container.childCount - 1) view.bringToFront()
     }
 
     fun refreshNativeFills() {
@@ -195,7 +216,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
 }
 
 @Composable
-private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separate: Boolean) {
+private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separate: Boolean, dock: State<PaneDockSpec?>) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val signal = remember { BackdropContentSignal() }
     // Custom recording draws source pixels into the backdrop ONLY; the empty leaf is transparent.
@@ -209,14 +230,44 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
     val backdrop = rememberLayerBackdrop(onDraw = record)
     val sampled = remember(backdrop) { backdrop.withContentSignal(signal) }
     val isDark = dark.value
+    val colors = remember(isDark) {
+        if (isDark) darkColorScheme(surfaceContainerHighest = Color(0xFF151515),
+            onSurfaceVariant = Color(0xFFECECEC), secondaryContainer = Color(0xFF525252),
+            onSecondaryContainer = Color.White, primary = Color.White)
+        else lightColorScheme(onSurfaceVariant = Color(0xFF343434), secondaryContainer = Color(0xFFD8D8D8),
+            onSecondaryContainer = Color.Black, primary = Color.Black)
+    }
     val material = remember(isDark) {
-        val colors = if (isDark) darkColorScheme(surfaceContainerHighest = Color(0xFF151515)) else lightColorScheme()
         if (separate) LiquidGlassStyle.regular(colors, isDark) else LiquidGlassStyle.pill(colors, isDark)
     }
     val platterShape = remember { DockPlatterShape() }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().graphicsLayer().notifyBackdropDraw(signal).layerBackdrop(backdrop))
-        if (!separate) {
+        val spec = dock.value
+        if (spec != null) MaterialTheme(colorScheme = colors) {
+            CompositionLocalProvider(LocalModuleDark provides isDark, LocalSettingsControlBackdrop provides sampled) {
+                if (spec.compact) BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    ModuleSleepyDock(spec.items, spec.selected, spec.onSelect, backdrop = sampled,
+                        heightDp = maxHeight.value.coerceAtLeast(24f), edgeMargin = 0f, shadowRoom = 0f,
+                        foreground = spec.foreground)
+                } else BoxWithConstraints(Modifier.fillMaxSize()) {
+                  val dockHeight = (maxHeight.value - 4f).coerceIn(40f, 56f)
+                  Row(Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        ModuleSleepyDock(spec.items, spec.selected, spec.onSelect, backdrop = sampled,
+                            heightDp = dockHeight, shadowRoom = 2f,
+                            edgeMargin = 0f, foreground = spec.foreground)
+                    }
+                    spec.onPublish?.let { action ->
+                        ModuleGlassButton(action, Modifier.size(48.dp).semantics { contentDescription = "发布" }, compact = true) {
+                            ModuleIcon(7, colors.onSurface, Modifier.size(20.dp))
+                        }
+                    }
+                  }
+                }
+            }
+        } else if (!separate) {
             Box(Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 2.dp)
                 .drawPlainBackdrop(sampled, { platterShape }, effects = {
                     val profile = platterShape.opticalProfile(size, layoutDirection, this)

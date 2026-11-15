@@ -1,0 +1,46 @@
+{
+  "files": [
+    {
+      "source": "app/src/main/java/com/lingion/sleepy/ui/component/liquidglass/GlassSwitch.kt",
+      "commit": "e6b69c2592824f9ebba016a15635449141d5b078",
+      "sha256": "c3767ddd8f8a2e9e6587d5e728c16b9f6a19d08376e5ba9b6aaa93908ac13f28"
+    },
+    {
+      "source": "app/src/main/java/com/lingion/sleepy/ui/component/liquidglass/GlassGestureOwnership.kt",
+      "commit": "e6b69c2592824f9ebba016a15635449141d5b078",
+      "sha256": "abe79a4b89812a23a8d443affe5113bd58ea494d6a3349ffe398c80a2ab84e58"
+    },
+    {
+      "source": "app/src/main/java/com/lingion/sleepy/ui/component/liquidglass/GlassButtons.kt",
+      "commit": "e6b69c2592824f9ebba016a15635449141d5b078",
+      "sha256": "5ffa9d399342e967e3bbb8834c25cd955f1896412c08fe307f4523ae9dcfd40b"
+    },
+    {
+      "source": "app/src/main/java/com/lingion/sleepy/ui/component/liquidglass/LiquidGlassNavigationBar.kt",
+      "commit": "e6b69c2592824f9ebba016a15635449141d5b078",
+      "sha256": "f48da9dad35ada4c34a48d9c9473a6689d04e4587696392f24a6216cf3a2e188"
+    },
+    {
+      "source": "app/src/main/java/com/lingion/sleepy/ui/component/liquidglass/LiquidGlassHaptics.kt",
+      "commit": "e6b69c2592824f9ebba016a15635449141d5b078",
+      "sha256": "fb59cf1e8faf2b14a76c63766824467fc344b07a45740dc1fca9f4fe24d1de8c"
+    },
+    {
+      "source": "app/src/main/java/com/lingion/sleepy/ui/component/SelectionColors.kt",
+      "commit": "e6b69c2592824f9ebba016a15635449141d5b078",
+      "sha256": "f6b55270a7ceae53e0de652582e8c56b3e03678eb864f8faef4e22936cce0305"
+    }
+  ],
+  "adaptedTarget": "douyin-module/src/main/java/io/github/cold577/sleepydouyin/SleepyToggle.kt",
+  "changes": [
+    "Module host/theme bridge",
+    "Shared row press input",
+    "Standalone backdrop content notifications"
+  ],
+  "latestPrHead": "3a759662a87c087796d14459cb3182ac542e2c93",
+  "dockChanges": [
+    "Module theme and original line-icon bridge",
+    "Backdrop content notifications for independent backend",
+    "Production geometry, pointer input, four-layer optical painting and timed motion retained"
+  ]
+}

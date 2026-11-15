@@ -87,8 +87,8 @@ internal class VideoSampler(private val root: View, private val report: (String)
     fun carouselMotion(moving: Boolean) {
         if (!photoPage && moving) return
         carouselDragging = moving
-        carouselSettlesAt = if (moving) 0L else SystemClock.uptimeMillis() + 120
-        if (moving) cancelScheduled() else handler.postDelayed(next, 120)
+        carouselSettlesAt = if (moving) 0L else SystemClock.uptimeMillis() + 32
+        if (moving) cancelScheduled() else handler.postDelayed(next, 32)
     }
 
     fun configure(source: View?, panes: List<GlassPane>, backgroundLayers: List<View> = emptyList(),

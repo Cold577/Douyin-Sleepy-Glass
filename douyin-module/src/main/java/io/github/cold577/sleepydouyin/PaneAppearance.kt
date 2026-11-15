@@ -14,8 +14,17 @@ internal class PaneAppearance {
     private var hasForeground = false
     private var lastSample = 0L
     val baseColor: Int get() = if (dark.value) Color.BLACK else Color.WHITE
+    private var ownedForeground = false
+
+    fun followForeground(nativeLabels: List<TextView>) {
+        ownedForeground = nativeLabels.isNotEmpty()
+        val values = nativeLabels.filter { Color.alpha(it.currentTextColor) >= 80 }
+            .map { Color.luminance(it.currentTextColor) }.sorted()
+        if (values.isNotEmpty()) { hasForeground = true; dark.value = values[values.size / 2] > .45f }
+    }
 
     fun refresh(force: Boolean = false) {
+        if (ownedForeground) return
         val now = SystemClock.uptimeMillis()
         if (!force && now - lastRead < 200) return
         lastRead = now

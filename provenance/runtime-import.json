@@ -1,18 +1,18 @@
 {
   "sleepyRepository": "https://github.com/Kerry1020/sleepy",
   "upstreamRepository": "https://github.com/lingion/sleepy",
-  "sourceBaseCommit": "e6b69c2592824f9ebba016a15635449141d5b078",
+  "sourceBaseCommit": "3a759662a87c087796d14459cb3182ac542e2c93",
   "standaloneRepository": "https://github.com/Kerry1020/sleepy-liquid-glass",
   "standaloneCommit": "c7501ef0660aa1bbacb2cbee4f576aac4f8e4bc0",
   "pullRequest": 427,
   "runtimeSourcesByteIdenticalAtImport": true,
-  "scope": "runtime/src/androidMain only; existing host test files were not updated or run",
+  "scope": "runtime production files from pinned standalone; latest PR production overrides are explicit; no tests imported or run",
   "backend": "Independent Kyant backend at the pinned standalone commit; does not claim SleepDown-backend optical parity",
   "files": [
     {
       "source": "libraries/liquid-glass/runtime/src/androidMain/assets/shaders/liquid_glass.agsl",
       "target": "runtime/src/androidMain/assets/shaders/liquid_glass.agsl",
-      "sha256": "099c20c4325cdd0db4e1117ac74b1151b9ee1efed715e465055156226dce8d41"
+      "sha256": "ac09e2333924d44d5b66215e89e669608bb3b6275d7fb4b793d8edfd812697a0"
     },
     {
       "source": "libraries/liquid-glass/runtime/src/androidMain/kotlin/com/lingion/sleepy/ui/component/liquidglass/ActiveFrameLoop.kt",
@@ -112,12 +112,12 @@
     {
       "source": "libraries/liquid-glass/runtime/src/androidMain/kotlin/com/lingion/sleepy/ui/component/liquidglass/LiquidGlassShader.kt",
       "target": "runtime/src/androidMain/kotlin/com/lingion/sleepy/ui/component/liquidglass/LiquidGlassShader.kt",
-      "sha256": "350c07930ffd47f31f341772d22a076a91ec1e0255e241700492b298307e2991"
+      "sha256": "3f6b4c9e06ec6e7d08584e74314416525b736a3cde8e7a14d3db33a4be6ede09"
     },
     {
       "source": "libraries/liquid-glass/runtime/src/androidMain/kotlin/com/lingion/sleepy/ui/component/liquidglass/LiquidGlassStyle.kt",
       "target": "runtime/src/androidMain/kotlin/com/lingion/sleepy/ui/component/liquidglass/LiquidGlassStyle.kt",
-      "sha256": "394710083a996cd6a3f31fa3400ac5d112799ea18bd713f0c59402a8e1030017"
+      "sha256": "048e6a70b010cc791797719a0e02c4fbe360c3177455f57b2253021c41e13e40"
     },
     {
       "source": "libraries/liquid-glass/runtime/src/androidMain/kotlin/com/lingion/sleepy/ui/component/liquidglass/LiquidGlassSuperellipse.kt",
@@ -153,6 +153,26 @@
       "source": "libraries/liquid-glass/runtime/src/androidMain/kotlin/com/lingion/sleepy/ui/component/liquidglass/NativeSliderEndpoint.kt",
       "target": "runtime/src/androidMain/kotlin/com/lingion/sleepy/ui/component/liquidglass/NativeSliderEndpoint.kt",
       "sha256": "c6e10e1decb60296007d64213b748fa8431f7a07de28f325d3b354f94b177ffb"
+    }
+  ],
+  "prProductionOverrides": [
+    {
+      "target": "runtime/src/androidMain/assets/shaders/liquid_glass.agsl",
+      "source": "libraries/liquid-glass/runtime/src/androidMain/assets/shaders/liquid_glass.agsl",
+      "commit": "3a759662a87c087796d14459cb3182ac542e2c93",
+      "sha256": "ac09e2333924d44d5b66215e89e669608bb3b6275d7fb4b793d8edfd812697a0"
+    },
+    {
+      "target": "runtime/src/androidMain/kotlin/com/lingion/sleepy/ui/component/liquidglass/LiquidGlassShader.kt",
+      "source": "libraries/liquid-glass/runtime/src/androidMain/kotlin/com/lingion/sleepy/ui/component/liquidglass/LiquidGlassShader.kt",
+      "commit": "3a759662a87c087796d14459cb3182ac542e2c93",
+      "sha256": "3f6b4c9e06ec6e7d08584e74314416525b736a3cde8e7a14d3db33a4be6ede09"
+    },
+    {
+      "target": "runtime/src/androidMain/kotlin/com/lingion/sleepy/ui/component/liquidglass/LiquidGlassStyle.kt",
+      "source": "libraries/liquid-glass/runtime/src/androidMain/kotlin/com/lingion/sleepy/ui/component/liquidglass/LiquidGlassStyle.kt",
+      "commit": "3a759662a87c087796d14459cb3182ac542e2c93",
+      "sha256": "048e6a70b010cc791797719a0e02c4fbe360c3177455f57b2253021c41e13e40"
     }
   ]
 }

@@ -27,11 +27,14 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
     private val systemNavigation = SystemNavigationLayout(activity.window)
     private val topLayout = TopBarLayout()
     private val diagnostics = RenderDiagnostics(activity.filesDir)
+    private val frameMetrics = HostFrameMetrics(activity.window)
     private var appearance = ModuleSettings.Appearance()
     private var reportedLabels: Set<String> = emptySet()
     private var lastRuntimeReportAt = 0L
     private var reportedRuntime: Pair<Boolean, Boolean>? = null
     private var bottom: GlassPane? = null
+    private var bottomBinding: HostDockBinding? = null
+    private var channelBinding: HostDockBinding? = null
     private val topPanes = linkedMapOf<String, GlassPane>()
     private val top: GlassPane? get() = topPanes.values.firstOrNull()
     private var active = false
@@ -61,6 +64,8 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
     }
     private val layoutListener = ViewTreeObserver.OnGlobalLayoutListener { scheduleScan(180) }
     private val drawListener = ViewTreeObserver.OnPreDrawListener {
+        bottomBinding?.refresh()
+        channelBinding?.refresh()
         topPanes.values.forEach { it.refreshNativeFills() }
         bottom?.refreshNativeFills()
         if (sampler.needsSourceDiscovery()) scheduleScan(0)
@@ -78,6 +83,7 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
         lastRuntimeReportAt = 0L
         ModuleSettings.readForHost(activity)?.let { appearance = it }
         sampler.resume()
+        frameMetrics.resume()
         topPanes.values.forEach { it.resumePane() }
         bottom?.resumePane()
         if (layoutObserver?.isAlive != true) {
@@ -86,7 +92,7 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
                 it.addOnPreDrawListener(drawListener)
             }
         }
-        scheduleScan(400)
+        scheduleScan(if (bottom == null) 200 else 0)
     }
 
     fun pause() {
@@ -94,6 +100,9 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
         handler.removeCallbacks(scan)
         scanDue = Long.MAX_VALUE
         sampler.pause()
+        frameMetrics.pause()
+        edgeLayout.restoreMedia()
+        systemNavigation.restore()
         topPanes.values.forEach { it.suspendPane() }
         bottom?.suspendPane()
         layoutObserver?.takeIf { it.isAlive }?.let {
@@ -112,11 +121,14 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
         edgeLayout.restore()
         systemNavigation.restore()
         topLayout.restore()
+        channelBinding?.close(); channelBinding = null
+        bottomBinding?.close(); bottomBinding = null
         topPanes.values.forEach { it.close() }
         topPanes.clear()
         bottom?.close()
         bottom = null
         diagnostics.close()
+        frameMetrics.close()
     }
 
     fun pulse(changed: Boolean = false) {
@@ -155,7 +167,7 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (carouselGesture) { sampler.carouselMotion(false); scheduleScan(140) }
+                if (carouselGesture) { sampler.carouselMotion(false); scheduleScan(32) }
                 if (verticalGesture) { scheduleScan(0); handler.postDelayed({ scheduleScan(0) }, 80) }
                 carouselGesture = false; gestureEligible = false
                 verticalGesture = false
@@ -211,6 +223,7 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
         var paneChanged = false
         val glassBottomContainer = bottomContainer.takeIf { appearance.bottomGlass }
         if (bottom?.container !== glassBottomContainer) {
+            bottomBinding?.close(); bottomBinding = null
             bottom?.close()
             bottom = glassBottomContainer?.takeIf { bottomControls?.parent === it }?.let {
                 GlassPane(it, activity, "bottom", it.indexOfChild(bottomControls))
@@ -219,6 +232,7 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
         }
         val glassTopContainer = topContainer.takeIf { appearance.topGlass }
         if (top?.container !== glassTopContainer) {
+            channelBinding?.close(); channelBinding = null
             topPanes.values.forEach { it.close() }
             topPanes.clear()
             topLayout.restore()
@@ -226,7 +240,10 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
         }
         if (title != null && topContainer != null && appearance.topGlass) {
             val regions = topLayout.apply(title, topContainer, appearance)
-            for (name in topPanes.keys.filter { it !in regions }) topPanes.remove(name)?.close()
+            for (name in topPanes.keys.filter { it !in regions }) {
+                if (name == "top-channels") { channelBinding?.close(); channelBinding = null }
+                topPanes.remove(name)?.close()
+            }
             for ((name, region) in regions) {
                 val pane = topPanes.getOrPut(name) {
                     paneChanged = true
@@ -245,6 +262,16 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
             }
             pane.appearance.refresh(force = true)
         }
+        bottom?.let { pane -> bottomControls?.let { native ->
+            if (bottomBinding?.native !== native) {
+                bottomBinding?.close()
+                bottomBinding = HostDockBinding(native, pane, false) { scheduleScan(0); sampler.pulse() }
+            }
+            bottomBinding?.update(appearance, force = true)
+        } }
+        // Native top tabs own scrolling, ordering and selection. The host's
+        // recycled tab list is not a reliable replacement Dock selection model.
+        channelBinding?.close(); channelBinding = null
         // Only the currently visible channel branch supplies pixels. Other channels
         // can retain live SurfaceViews while being covered by the active page.
         val channelPager = nodes.firstOrNull {
@@ -370,6 +397,7 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
             .put("immersiveNavigationEnabled", appearance.immersiveNavigation)
             .put("hiddenTopLabels", org.json.JSONArray(appearance.hiddenLabels.toList()))
             .put("metrics", sampler.metrics())
+            .put("windowFrameDurations", frameMetrics.describe())
             .put("systemNavigation", systemNavigation.describe())
             .put("paneSources", sampler.describeSources())
             .put("topParts", org.json.JSONArray(topPanes.values.map { pane -> paneStatus(pane)

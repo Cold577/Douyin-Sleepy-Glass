@@ -1,11 +1,14 @@
 package io.github.cold577.sleepydouyin
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -16,19 +19,29 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawPlainBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.lingion.sleepy.ui.component.liquidglass.BackdropContentSignal
+import com.lingion.sleepy.ui.component.liquidglass.notifyBackdropDraw
+import com.lingion.sleepy.ui.component.liquidglass.withContentSignal
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassStyle
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassRim
 import com.lingion.sleepy.ui.component.liquidglass.androidBlurRadiusToSigma
 import com.lingion.sleepy.ui.component.liquidglass.liquidGlass
 
 internal val LocalSettingsBackdrop = staticCompositionLocalOf<Backdrop> { error("Settings backdrop is required") }
+internal val LocalSettingsControlBackdrop = staticCompositionLocalOf<Backdrop> { error("Card material backdrop is required") }
 internal val LocalModuleDark = staticCompositionLocalOf { false }
 
 @Composable
@@ -40,10 +53,21 @@ internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     // panel-only lateral source field, and the separate directional shine rim.
     val style = remember(dark) { LiquidGlassStyle.sheet(dark).let { if (dark) it else it.copy(blur = 10.0) } }
     val rim = remember { LiquidGlassRim.sheet() }
-    Column(Modifier.fillMaxWidth().drawPlainBackdrop(backdrop, { RoundedCornerShape(24.dp) },
-        effects = { liquidGlass(context, style, rim = rim,
-            inputBlurPx = if (!dark) androidBlurRadiusToSigma(style.blur.toFloat() * density) else null)
-        }).padding(vertical = 6.dp), content = content)
+    val signal = remember { BackdropContentSignal() }
+    val body = rememberLayerBackdrop()
+    val sampledBody = remember(body) { body.withContentSignal(signal) }
+    val controls = rememberCombinedBackdrop(backdrop, sampledBody)
+    Box(Modifier.fillMaxWidth()) {
+        // Record only the material. Child text and lenses cannot feed back into it.
+        Box(Modifier.matchParentSize().graphicsLayer().notifyBackdropDraw(signal).layerBackdrop(body)
+            .drawPlainBackdrop(backdrop, { RoundedCornerShape(24.dp) }, effects = {
+                liquidGlass(context, style, rim = rim,
+                    inputBlurPx = if (!dark) androidBlurRadiusToSigma(style.blur.toFloat() * density) else null)
+            }))
+        CompositionLocalProvider(LocalSettingsControlBackdrop provides controls) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), content = content)
+        }
+    }
 }
 
 @Composable
@@ -55,16 +79,19 @@ internal fun SectionHeading(text: String) {
 @Composable
 internal fun SettingSwitch(title: String, detail: String?, checked: Boolean, enabled: Boolean = true,
     onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-        .padding(horizontal = 20.dp, vertical = 15.dp),
+    val interactions = remember { MutableInteractionSource() }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Column(Modifier.weight(1f).clickable(interactionSource = interactions, indication = null,
+            enabled = enabled, onClick = { onChange(!checked) }),
+            verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .45f))
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else .5f))
         }
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled,
+        SleepyToggle(checked = checked, onCheckedChange = onChange, enabled = enabled, interactionSource = interactions,
+            modifier = Modifier.semantics { contentDescription = title },
             colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary,
                 checkedThumbColor = MaterialTheme.colorScheme.onPrimary))
     }
@@ -119,6 +146,33 @@ internal fun ModuleIcon(kind: Int, color: Color, modifier: Modifier = Modifier) 
                     moveTo(5 * unit, 12 * unit); lineTo(10 * unit, 17 * unit); lineTo(20 * unit, 6 * unit)
                 }
                 drawPath(p, color, style = stroke)
+            }
+            4 -> {
+                drawRoundRect(color, point(4f, 7f), Size(16 * unit, 14 * unit), CornerRadius(2 * unit), style = stroke)
+                drawPath(Path().apply { moveTo(8 * unit, 9 * unit); lineTo(8 * unit, 5 * unit)
+                    quadraticTo(12 * unit, 1 * unit, 16 * unit, 5 * unit); lineTo(16 * unit, 9 * unit) }, color, style = stroke)
+            }
+            5 -> {
+                drawRoundRect(color, point(3f, 4f), Size(18 * unit, 14 * unit), CornerRadius(4 * unit), style = stroke)
+                drawLine(color, point(7f, 18f), point(6f, 22f), 1.8f * unit, StrokeCap.Round)
+                drawLine(color, point(6f, 22f), point(12f, 18f), 1.8f * unit, StrokeCap.Round)
+                for (x in listOf(8f, 12f, 16f)) drawCircle(color, unit, point(x, 11f))
+            }
+            6 -> {
+                drawCircle(color, 4 * unit, point(12f, 7f), style = stroke)
+                drawPath(Path().apply { moveTo(4 * unit, 21 * unit); cubicTo(4 * unit, 11 * unit,
+                    20 * unit, 11 * unit, 20 * unit, 21 * unit) }, color, style = stroke)
+            }
+            7 -> {
+                drawLine(color, point(5f, 12f), point(19f, 12f), 1.8f * unit, StrokeCap.Round)
+                drawLine(color, point(12f, 5f), point(12f, 19f), 1.8f * unit, StrokeCap.Round)
+            }
+            8 -> {
+                drawCircle(color, 3 * unit, point(8f, 7f), style = stroke)
+                drawCircle(color, 3 * unit, point(17f, 9f), style = stroke)
+                drawPath(Path().apply { moveTo(2 * unit, 21 * unit); cubicTo(2 * unit, 11 * unit,
+                    14 * unit, 11 * unit, 14 * unit, 21 * unit)
+                    moveTo(15 * unit, 15 * unit); quadraticTo(22 * unit, 13 * unit, 22 * unit, 21 * unit) }, color, style = stroke)
             }
         }
     }

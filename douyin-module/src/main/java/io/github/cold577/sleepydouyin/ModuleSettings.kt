@@ -16,6 +16,9 @@ internal object ModuleSettings {
     const val TOP_GLASS = "top_glass"
     const val BOTTOM_GLASS = "bottom_glass"
     const val IMMERSIVE_NAVIGATION = "immersive_navigation"
+    const val RAISED_LABELS = "dock_raised_labels"
+    const val RAISED_ICONS = "dock_raised_icons"
+    const val RAISED_BADGES = "dock_raised_badges"
     const val RUNTIME_TIME = "runtime_time"
     const val RUNTIME_MODULE = "runtime_module"
     const val RUNTIME_HOST_VERSION = "runtime_host_version"
@@ -25,7 +28,8 @@ internal object ModuleSettings {
     val defaultLabels = listOf("精选", "推荐", "关注", "朋友", "同城", "热点", "直播", "团购", "经验", "商城", "短剧", "听抖音")
     data class Appearance(val hideChannels: Boolean = false, val hiddenLabels: Set<String> = emptySet(),
         val diagnostics: Boolean = false, val topGlass: Boolean = true,
-        val bottomGlass: Boolean = true, val immersiveNavigation: Boolean = true)
+        val bottomGlass: Boolean = true, val immersiveNavigation: Boolean = true,
+        val raisedLabels: Boolean = true, val raisedIcons: Boolean = true, val raisedBadges: Boolean = true)
     val uri: Uri = Uri.parse("content://io.github.cold577.sleepydouyin.settings")
     fun preferences(context: Context) = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
     fun readForHost(context: Context): Appearance? = runCatching {
@@ -34,7 +38,9 @@ internal object ModuleSettings {
                 hiddenLabels = it.getStringArrayList(HIDDEN_LABELS).orEmpty().toSet(),
                 diagnostics = it.getBoolean(DIAGNOSTICS), topGlass = it.getBoolean(TOP_GLASS, true),
                 bottomGlass = it.getBoolean(BOTTOM_GLASS, true),
-                immersiveNavigation = it.getBoolean(IMMERSIVE_NAVIGATION, true))
+                immersiveNavigation = it.getBoolean(IMMERSIVE_NAVIGATION, true),
+                raisedLabels = it.getBoolean(RAISED_LABELS, true), raisedIcons = it.getBoolean(RAISED_ICONS, true),
+                raisedBadges = it.getBoolean(RAISED_BADGES, true))
         }
     }.getOrNull()
     fun reportLabels(context: Context, labels: Set<String>) {
@@ -95,6 +101,9 @@ class SettingsProvider : ContentProvider() {
             putBoolean(ModuleSettings.TOP_GLASS, prefs.getBoolean(ModuleSettings.TOP_GLASS, true))
             putBoolean(ModuleSettings.BOTTOM_GLASS, prefs.getBoolean(ModuleSettings.BOTTOM_GLASS, true))
             putBoolean(ModuleSettings.IMMERSIVE_NAVIGATION, prefs.getBoolean(ModuleSettings.IMMERSIVE_NAVIGATION, true))
+            putBoolean(ModuleSettings.RAISED_LABELS, prefs.getBoolean(ModuleSettings.RAISED_LABELS, true))
+            putBoolean(ModuleSettings.RAISED_ICONS, prefs.getBoolean(ModuleSettings.RAISED_ICONS, true))
+            putBoolean(ModuleSettings.RAISED_BADGES, prefs.getBoolean(ModuleSettings.RAISED_BADGES, true))
             putBoolean(ModuleSettings.HIDE_CHANNELS,
                 ModuleSettings.preferences(app).getBoolean(ModuleSettings.HIDE_CHANNELS, false))
             putStringArrayList(ModuleSettings.HIDDEN_LABELS, ArrayList(ModuleSettings.preferences(app)

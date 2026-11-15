@@ -17,6 +17,7 @@ internal class FeedEdgeLayout {
     private val alphas = WeakHashMap<View, Float>()
     private val rules = WeakHashMap<View, Pair<Int, Int>>()
     private val margins = WeakHashMap<View, Int>()
+    private val appliedMargins = WeakHashMap<View, Int>()
     private val reservedMargins = WeakHashMap<View, Int>()
     private val headerTranslations = WeakHashMap<View, Float>()
     private data class Padding(val left: Int, val top: Int, val right: Int, val bottom: Int)
@@ -161,6 +162,7 @@ internal class FeedEdgeLayout {
         val params = view.layoutParams as? ViewGroup.MarginLayoutParams ?: return
         val original = margins.getOrPut(view) { params.bottomMargin }
         val expected = original + height
+        appliedMargins[view] = expected
         if (params.bottomMargin != expected) {
             params.bottomMargin = expected
             view.layoutParams = params
@@ -172,20 +174,32 @@ internal class FeedEdgeLayout {
         if (view.alpha != 0f) view.alpha = 0f
     }
 
-    fun restore() {
-        for ((view, fill) in fills) if (view.background == null) view.background = fill
-        for ((view, alpha) in alphas) if (view.alpha == 0f) view.alpha = alpha
+    /** Comment panels use a separate focused window. Release the feed's media
+     * insets before its native scale/translation animation, keeping native edits
+     * that have already superseded our owned values. */
+    fun restoreMedia() {
         for ((view, original) in rules) {
             val params = view.layoutParams as? RelativeLayout.LayoutParams ?: continue
-            params.addRule(RelativeLayout.ABOVE, original.first)
-            params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM, original.second)
-            view.layoutParams = params
+            if (params.getRule(RelativeLayout.ABOVE) == 0 && params.getRule(RelativeLayout.ALIGN_PARENT_BOTTOM) != 0) {
+                params.addRule(RelativeLayout.ABOVE, original.first)
+                params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM, original.second)
+                view.layoutParams = params
+            }
         }
         for ((view, margin) in margins) {
             val params = view.layoutParams as? ViewGroup.MarginLayoutParams ?: continue
-            params.bottomMargin = margin
-            view.layoutParams = params
+            if (params.bottomMargin == appliedMargins[view]) {
+                params.bottomMargin = margin
+                view.layoutParams = params
+            }
         }
+        rules.clear(); margins.clear(); appliedMargins.clear()
+    }
+
+    fun restore() {
+        for ((view, fill) in fills) if (view.background == null) view.background = fill
+        for ((view, alpha) in alphas) if (view.alpha == 0f) view.alpha = alpha
+        restoreMedia()
         for ((view, margin) in reservedMargins) {
             val params = view.layoutParams as? ViewGroup.MarginLayoutParams ?: continue
             params.bottomMargin = margin
@@ -196,7 +210,7 @@ internal class FeedEdgeLayout {
         for ((view, original) in headerTranslations) view.translationY = original
         headerTranslations.clear()
         paddings.clear(); clipping.clear()
-        fills.clear(); alphas.clear(); rules.clear(); margins.clear(); reservedMargins.clear()
+        fills.clear(); alphas.clear(); reservedMargins.clear()
     }
 
     private fun within(child: View, parent: View): Boolean {

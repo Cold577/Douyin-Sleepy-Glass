@@ -133,7 +133,7 @@ private fun ColumnScope.HomeScreen(state: ModuleAppState) {
                 }
             }
             Text(state.device, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            if (state.host != null) OutlinedButton(onClick = {
+            if (state.host != null) ModuleGlassButton(onClick = {
                 val launch = context.packageManager.getLaunchIntentForPackage(HOST_PACKAGE)
                 if (launch == null) Toast.makeText(context, "无法打开抖音，请手动打开。", Toast.LENGTH_SHORT).show()
                 else startIntent(context, launch)
@@ -166,6 +166,20 @@ private fun ColumnScope.HomeScreen(state: ModuleAppState) {
     }
     Text("设置自动保存，返回抖音后生效。", Modifier.padding(horizontal = 4.dp),
         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+    SectionHeading("Dock 前景层次")
+    SettingsCard {
+        SettingSwitch("文字浮起", "开启浮在透镜上；关闭后沉入玻璃并随透镜折射", state.raisedLabels, state.bottomGlass) {
+            state.setBoolean(ModuleSettings.RAISED_LABELS, it)
+        }
+        SettingsDivider()
+        SettingSwitch("图标浮起", "独立控制导航图标的玻璃层次", state.raisedIcons, state.bottomGlass) {
+            state.setBoolean(ModuleSettings.RAISED_ICONS, it)
+        }
+        SettingsDivider()
+        SettingSwitch("角标浮起", "消息数字与提示圆点的玻璃层次", state.raisedBadges, state.bottomGlass) {
+            state.setBoolean(ModuleSettings.RAISED_BADGES, it)
+        }
+    }
 }
 
 @Composable
@@ -224,8 +238,8 @@ private fun ColumnScope.AboutScreen(onNotices: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         SettingsDivider()
-        TextButton(onClick = onNotices, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("开源来源与许可") }
-        TextButton(onClick = { openSource(context, "https://github.com/Kerry1020/sleepy-liquid-glass") },
+        ModuleGlassButton(onClick = onNotices, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("开源来源与许可") }
+        ModuleGlassButton(onClick = { openSource(context, "https://github.com/Kerry1020/sleepy-liquid-glass") },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Sleepy 液态玻璃源码") }
     }
     Text("界面排版参考 shadcn/ui 与 KomoUI；玻璃由 Sleepy 渲染。",
