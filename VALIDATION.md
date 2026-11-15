@@ -2,7 +2,7 @@
 
 - Current module: 0.3.22-adapter / code35. `:douyin-module:assembleDebug` succeeded (2026-11-16).
 - No test suite was added or run in this integration.
-- This version was built offline and has not been installed or visually accepted on a phone. The last installed diagnostic version was 0.3.21 / code34.
+- This version was built offline, then transferred to phone Download with a matching SHA-256 and installed with adb install -r, preserving app data. Package manager reports code35. No visual acceptance has been performed; 0.3.21 remains the historical diagnostic evidence.
 - 0.3.21 long-press geometry captured the pager shrinking from 2800px to 2628px after bottom navigation temporarily disappeared; source now retains the established viewport through temporary hiding and focus changes. Final behavior remains unverified.
 - Settings routes now belong to the app screen, with full-row click targets. Subpage taps, Back behavior, drawer native actions, comment video/photo geometry and long-press speed need device confirmation.
 - Dock now defaults to icon + text (saved explicit styles remain), using pinned Lucide VectorDrawables. Message badges follow native unread visibility as red dots, with no numerical message badge. Device acceptance remains pending.
