@@ -30,14 +30,15 @@ import kotlin.coroutines.coroutineContext
 @Composable
 internal fun ModuleGlassButton(onClick: () -> Unit, modifier: Modifier = Modifier,
     enabled: Boolean = true, compact: Boolean = false, bodySize: Float? = null, selected: Boolean = false,
+    glassStyle: LiquidGlassStyle? = null,
     content: @Composable RowScope.() -> Unit) {
     val context = LocalContext.current
     val backdrop = LocalSettingsControlBackdrop.current
     val dark = LocalModuleDark.current
     val colors = MaterialTheme.colorScheme
     val options = LocalGlassOptions.current
-    val material = remember(colors, dark, options, selected) {
-        LiquidGlassStyle.regular(colors, dark).configured(options).let {
+    val material = remember(colors, dark, options, selected, glassStyle) {
+        (glassStyle ?: LiquidGlassStyle.regular(colors, dark)).configured(options).let {
             if (selected) it.copy(tint = colors.primary.copy(alpha = if (dark) .32f else .22f)) else it
         }
     }

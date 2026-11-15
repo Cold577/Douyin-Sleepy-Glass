@@ -161,7 +161,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         isFocusable = false
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         visibility = View.INVISIBLE
-        setContent { PaneMaterial(image, appearance.dark, separate, dock, bodyHeight, settings, drawer) }
+        setContent { PaneMaterial(image, appearance.dark, separate, dock, bodyHeight, settings, drawer, name) }
     }
 
     init {
@@ -313,7 +313,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
 @Composable
 private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separate: Boolean,
     dock: State<PaneDockSpec?>, bodyHeight: State<Float>, settings: State<ModuleSettings.Appearance>,
-    drawer: State<List<ChannelAction>?>) {
+    drawer: State<List<ChannelAction>?>, name: String) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val signal = remember { BackdropContentSignal() }
     // Custom recording draws source pixels into the backdrop ONLY; the empty leaf is transparent.
@@ -335,8 +335,12 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
         else lightColorScheme(onSurfaceVariant = Color(0xFF343434), secondaryContainer = Color(0xFFD8D8D8),
             onSecondaryContainer = Color.Black, primary = Color.Black)
     }
-    val material = remember(isDark, options, separate) {
-        (if (separate) hostTopGlassStyle(colors, isDark) else LiquidGlassStyle.pill(colors, isDark)).configured(options)
+    val material = remember(isDark, options, separate, name) {
+        (when {
+            name == "top-menu" || name == "top-search" -> LiquidGlassStyle.regular(colors, isDark)
+            separate -> hostTopGlassStyle(colors, isDark)
+            else -> LiquidGlassStyle.pill(colors, isDark)
+        }).configured(options)
     }
     val platterShape = remember { DockPlatterShape() }
     Box(Modifier.fillMaxSize()) {
@@ -363,15 +367,19 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
             colors.copy(secondaryContainer = colors.onSurface.copy(alpha = .10f)) else colors) {
             CompositionLocalProvider(LocalModuleDark provides isDark, LocalSettingsControlBackdrop provides sampled,
                 LocalGlassOptions provides options) {
-                if (spec.compact) Box(Modifier.fillMaxSize().padding(horizontal = 32.dp), contentAlignment = Alignment.Center) {
-                    val hasDrawer = spec.onDrawer != null
-                    val items = if (hasDrawer) listOf(ModuleDockItem("全部频道", 10, showLabel = false, iconSize = 16f)) + spec.items else spec.items
-                    ModuleSleepyDock(items, if (spec.selected < 0) -1 else spec.selected + if (hasDrawer) 1 else 0,
-                        { index -> if (hasDrawer && index == 0) spec.onDrawer?.invoke() else spec.onSelect(index - if (hasDrawer) 1 else 0) }, backdrop = sampled,
-                            modifier = Modifier.graphicsLayer {
-                                val scale = settings.value.number("top_scale", 85, 110) / 100f
-                                scaleX = scale; scaleY = scale
-                            },
+                if (spec.compact) Row(Modifier.fillMaxSize().padding(horizontal = 32.dp).graphicsLayer {
+                    val scale = settings.value.number("top_scale", 85, 110) / 100f
+                    scaleX = scale; scaleY = scale
+                }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    spec.onDrawer?.let { open ->
+                        ModuleGlassButton(open, Modifier.size(48.dp).semantics { contentDescription = "全部频道" },
+                            compact = true, bodySize = bodyHeight.value.coerceAtMost(40f),
+                            glassStyle = hostTopGlassStyle(colors, isDark)) {
+                            ModuleIcon(10, colors.onSurface, Modifier.size(18.dp))
+                        }
+                    }
+                    ModuleSleepyDock(spec.items, spec.selected, spec.onSelect, backdrop = sampled,
+                            modifier = Modifier.weight(1f),
                             heightDp = bodyHeight.value.coerceAtLeast(24f), edgeMargin = 0f,
                             shadowRoom = 28f, opticalSideRoom = 32f, hostShadowScale = 0f,
                             platterStyle = hostTopGlassStyle(colors, isDark),
@@ -389,29 +397,17 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                             heightDp = dockHeight, shadowRoom = 28f, opticalSideRoom = 32f, hostShadowScale = 0f,
                             edgeMargin = 0f, foreground = spec.foreground)
                     }
-                    if (grouped) {
-                        // Group real native tabs; no synthetic favorite destination.
-                        Box(Modifier.width(dockHeight.dp), contentAlignment = Alignment.Center) {
-                            ModuleSleepyDock(listOf(spec.items[spec.detachedIndex]), if (spec.selected == spec.detachedIndex) 0 else -1,
-                                { spec.onSelect(spec.detachedIndex) }, backdrop = sampled, heightDp = dockHeight,
-                                shadowRoom = 28f, opticalSideRoom = 32f, hostShadowScale = 0f, edgeMargin = 0f, foreground = spec.foreground)
-                        }
+                    val accessories = buildList {
+                        spec.shortcut?.let { shortcut -> add(HostDockAccessory(
+                            ModuleDockItem(shortcut.label, shortcut.icon, showLabel = false, iconSize = 22f), shortcut.click)) }
+                        if (grouped) add(HostDockAccessory(spec.items[spec.detachedIndex],
+                            { spec.onSelect(spec.detachedIndex) }, selected = spec.selected == spec.detachedIndex, navigation = true))
+                        spec.onPublish?.let { action -> add(HostDockAccessory(
+                            ModuleDockItem(spec.publishLabel, if (spec.publishLabel == "个人主页") 6 else 7,
+                                showLabel = false, iconSize = 24f), action, selected = spec.publishSelected,
+                            navigation = spec.publishLabel == "个人主页", artwork = settings.value.dockArtwork)) }
                     }
-                    spec.shortcut?.let { shortcut ->
-                        ModuleGlassButton(shortcut.click, Modifier.size(dockHeight.dp).semantics { contentDescription = shortcut.label },
-                            compact = true, bodySize = dockHeight) {
-                            ModuleIcon(shortcut.icon, colors.onSurface, Modifier.size(22.dp))
-                        }
-                    }
-                    spec.onPublish?.let { action ->
-                        ModuleGlassButton(action, Modifier.size(dockHeight.dp).semantics { contentDescription = spec.publishLabel }, compact = true,
-                            bodySize = dockHeight, selected = spec.publishSelected) {
-                            val artwork = settings.value.dockArtwork
-                            if (artwork != null) Image(artwork.asImageBitmap(), null,
-                                Modifier.size((dockHeight - 20f).dp).clip(CircleShape), contentScale = ContentScale.Crop)
-                            else ModuleIcon(if (spec.publishLabel == "个人主页") 6 else 7, colors.onSurface, Modifier.size(24.dp))
-                        }
-                    }
+                    HostDockActionGroup(accessories, dockHeight, sampled)
                   }
                 }
             }

@@ -1,3 +1,14 @@
+# SleepyDYYT0.3.28 current validation — 2026-11-16
+
+- `:douyin-module:assembleDebug` succeeded. No test suites added or run.
+- Code41 installed preserving preferences; preferences SHA-256 unchanged. Phone Download APK SHA-256 matches the build. Host explicitly launched; these facts do not establish UI acceptance.
+- Menu/search restore the pre0.3.26 optical size,8dp inward position,0.72 glyph scale and Sleepy Regular material. The drawer has a circular40dp body inside a48dp touch target; existing channel choices remain in an adjacent independent Dock. Both form the middle group. Its width includes48dp drawer target,8dp spacing and42dp per configured channel.
+- Bottom shortcut and detached profile share one Sleepy Pill surface with a subtle separator. Each target remains independent: shortcut is a button; profile retains tab selection semantics and its native callback. Additional enabled publish/profile artwork uses the same accessory group; saved visibility and labels remain inputs. No cross-action sliding selection is introduced.
+- Pending: actual circle/choice boundaries and target spacing, scaled/count variants, drawer anchor and full grid, shortcut/profile taps and artwork, font scale, comments, speed-press, live and photo performance acceptance. No stable60FPS claim.
+- Historical sections below refer to earlier versions.
+
+---
+
 # SleepyDYYT0.3.27 current validation — 2026-11-16
 
 - Current module:0.3.27-adapter/code40. `:douyin-module:assembleDebug` succeeded. No test suites added or run.
