@@ -73,7 +73,11 @@ internal fun SleepyModuleApp() {
         // Scrolling may update a retained layer without re-recording its parent.
         // Only source changes invalidate the dock; its own shader draws never do.
         LaunchedEffect(page, settingsRoute, scroll.value, state, dark) { sceneSignal.notifyContentChanged() }
-        CompositionLocalProvider(LocalSettingsBackdrop provides sampledBase, LocalModuleDark provides dark, LocalGlassOptions provides state.options) {
+        // Page-level controls (such as the subpage Back button) sample the base.
+        // SettingsCard overrides this with its own recorded material for children.
+        CompositionLocalProvider(LocalSettingsBackdrop provides sampledBase,
+            LocalSettingsControlBackdrop provides sampledBase,
+            LocalModuleDark provides dark, LocalGlassOptions provides state.options) {
             Box(Modifier.fillMaxSize()) {
                 // The source contains the page, but never its navigation consumer.
                 Box(Modifier.fillMaxSize().graphicsLayer().notifyBackdropDraw(sceneSignal).layerBackdrop(scene)) {
