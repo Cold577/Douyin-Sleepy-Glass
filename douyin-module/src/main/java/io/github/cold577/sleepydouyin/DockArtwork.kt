@@ -42,6 +42,7 @@ internal object DockArtwork {
             check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
             out.toByteArray().also { require(it.size <= MAX_PNG) { "图片转换后过大" } }
         } } finally { bitmap.recycle() }
+        SettingsHistory.checkpoint(context)
         val target = file(context)
         val output = target.startWrite()
         try { output.write(data); target.finishWrite(output) }
@@ -49,8 +50,17 @@ internal object DockArtwork {
         context.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit()
             .putString("dock_icon_revision", UUID.randomUUID().toString()).apply()
     }
+    fun restoreBytes(context: Context, bytes: ByteArray?) {
+        if (bytes == null) { removeCustomImage(context); return }
+        val target = file(context)
+        val output = target.startWrite()
+        try { output.write(bytes); target.finishWrite(output) }
+        catch (error: Throwable) { target.failWrite(output); throw error }
+    }
+    fun removeCustomImage(context: Context) { file(context).delete() }
     fun reset(context: Context) {
-        file(context).delete()
+        SettingsHistory.checkpoint(context)
+        removeCustomImage(context)
         ModuleSettings.preferences(context).edit().putString("dock_icon_revision", UUID.randomUUID().toString()).apply()
     }
 }

@@ -1,18 +1,43 @@
 package io.github.cold577.sleepydouyin
 
-import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.Toast
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -26,54 +51,105 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.layout.onSizeChanged
 import org.json.JSONObject
 
 internal fun parentSettingsRoute(route: String) = if (route.endsWith("_order")) "top" else ""
 internal fun settingsTitle(route: String) = when (route) {
-    "material" -> "玻璃效果"; "top" -> "顶栏布局"; "bottom" -> "底栏布局"
-    "entries" -> "入口隐藏"; "labels" -> "标签修改"
+    "material" -> "玻璃与颜色"; "top" -> "顶栏与抽屉"; "bottom" -> "底栏与按钮"
+    "entries" -> "内容与入口"; "labels" -> "标签文字"; "interaction" -> "触感与沉浸"
     "top_order" -> "顶栏频道顺序"; "drawer_order" -> "抽屉频道顺序"; else -> "设置"
 }
 
 @Composable
 internal fun ColumnScope.CustomizationSettings(state: ModuleAppState, route: String, navigate: (String) -> Unit) {
-    BackHandler(route.isNotEmpty()) { navigate(parentSettingsRoute(route)) }
     when (route) {
         "material" -> MaterialSettings(state)
         "top" -> TopSettings(state, navigate)
         "bottom" -> BottomSettings(state)
+        "interaction" -> InteractionSettings(state)
         "entries" -> EntrySettings(state)
         "labels" -> LabelSettings(state)
         "top_order", "drawer_order" -> OrderSettings(state, route)
         else -> {
-            SectionHeading("外观与布局")
+            SectionHeading("外观与交互")
             SettingsCard {
-                SettingsLink("玻璃效果", "颜色模式、模糊和折射") { navigate("material") }
+                SettingsLink("玻璃与颜色", "深浅模式、液态材质、自定义强调色") { navigate("material") }
                 SettingsDivider()
-                SettingsLink("顶栏布局", "频道抽屉、折叠、显示数量和间距") { navigate("top") }
+                SettingsLink("顶栏与抽屉", "频道显示、抽屉开关、顺序和位置") { navigate("top") }
                 SettingsDivider()
-                SettingsLink("底栏布局", "文字、图标、图文、分组和高度") { navigate("bottom") }
+                SettingsLink("底栏与按钮", "Dock 样式、尺寸与快捷动作") { navigate("bottom") }
+                SettingsDivider()
+                SettingsLink("触感与沉浸", "导航触感反馈与系统手势区域") { navigate("interaction") }
             }
-            SectionHeading("菜单与文字")
+            SectionHeading("内容与显示")
             SettingsCard {
-                SettingsLink("入口隐藏", "单独选择保留的频道和底栏入口") { navigate("entries") }
+                SettingsLink("内容与入口", "推荐条、合集、保留的频道和底栏入口") { navigate("entries") }
                 SettingsDivider()
-                SettingsLink("标签修改", "修改显示名称，保留原入口功能") { navigate("labels") }
+                SettingsLink("标签文字", "修改频道与导航名称") { navigate("labels") }
             }
             Text("设置自动保存，切回抖音后生效。", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            SectionHeading("诊断")
-            SettingsCard {
-                SettingSwitch("导出诊断图片", "仅排查背景异常时开启；图片保存在抖音私有目录。", state.diagnostics) {
-                    state.setBoolean(ModuleSettings.DIAGNOSTICS, it)
-                }
-            }
+            RestoreDefaults(state)
         }
     }
 }
 
 @Composable
-private fun SettingsLink(title: String, detail: String, click: () -> Unit) {
+private fun ColumnScope.RestoreDefaults(state: ModuleAppState) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    SectionHeading("重置")
+    SettingsCard {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("恢复材质、颜色、布局、入口和标签设置，并移除自定义图标。",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ModuleGlassButton({ confirm = true }, Modifier.weight(1f), enabled = !busy) {
+                    Text(if (busy) "正在恢复…" else "全部恢复默认", color = MaterialTheme.colorScheme.error)
+                }
+                ModuleGlassButton({
+                    busy = true
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) { runCatching { SettingsHistory.undo(context) } }
+                        busy = false
+                        Toast.makeText(context, if (result.isSuccess) "已撤回上一次设置更改" else "撤回失败，请重试", Toast.LENGTH_LONG).show()
+                    }
+                }, Modifier.weight(1f), enabled = !busy && SettingsHistory.available(state.context)) { Text("撤回上一次") }
+            }
+            Text("可撤回最近一次设置或图标更改，也可撤回恢复默认。仅保留一步记录。",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if (confirm) SleepyDialog(
+        title = "全部恢复默认？",
+        text = "所有自定义设置和图标将恢复为初始状态。完成后可用“撤回上一次”恢复。",
+        onDismiss = { confirm = false },
+        confirmLabel = "恢复默认",
+        confirmColor = MaterialTheme.colorScheme.error,
+        dismissLabel = "取消",
+        onConfirm = {
+            confirm = false
+            busy = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { runCatching { ModuleSettings.restoreDefaults(context) } }
+                busy = false
+                Toast.makeText(context, if (result.isSuccess) "已全部恢复默认，返回抖音后生效"
+                    else "恢复失败，请重试", Toast.LENGTH_LONG).show()
+            }
+        })
+}
+
+@Composable
+internal fun SettingsLink(title: String, detail: String, click: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     Row(Modifier.fillMaxWidth().heightIn(min = 72.dp)
         .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = click)
@@ -92,14 +168,15 @@ private fun OptionChoices(state: ModuleAppState, title: String, key: String, cho
     val items = remember(choices) { choices.map { (_, label) ->
         ModuleDockItem(label, -1, labelSize = if (choices.size > 3) 12f else 13f)
     } }
-    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
         androidx.compose.runtime.key(key) {
             ModuleSleepyDock(items, choices.indexOfFirst { it.first == state.option(key) },
                 { index -> state.setOption(key, choices[index].first) },
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = title },
-                backdrop = backdrop, heightDp = 52f, edgeMargin = 0f, shadowRoom = 12f,
-                opticalSideRoom = 16f, hostShadowScale = 0f,
+                backdrop = backdrop, heightDp = 44f, edgeMargin = 0f, shadowRoom = 8f,
+                opticalSideRoom = 12f, hostShadowScale = 0f, fitLensToItem = true,
                 foreground = DockForeground(labelsRaised = true), allowVerticalScroll = true)
         }
     }
@@ -109,25 +186,80 @@ private fun OptionChoices(state: ModuleAppState, title: String, key: String, cho
 private fun OptionNumber(state: ModuleAppState, title: String, key: String, min: Int, max: Int, step: Int = 1,
     unit: String = "dp", description: String? = null, slider: Boolean = false) {
     val value = LayoutOptions.number(state.options, key, min, max)
+    val default = LayoutOptions.defaults.getValue(key).toInt().coerceIn(min, max)
     var draft by remember(key, value) { mutableFloatStateOf(value.toFloat()) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-        if (description != null) Text(description, style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween) {
-            ModuleGlassButton({ state.setOption(key, (value - step).coerceAtLeast(min).toString()) }, enabled = value > min,
-                modifier = Modifier.semantics { contentDescription = "减小$title" }) { Text("−") }
-            Text(if (value == -1 && key == "material_blur") "Sleepy 默认" else "${if (slider) draft.roundToInt() else value} $unit",
-                style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-            ModuleGlassButton({ state.setOption(key, (value + step).coerceAtMost(max).toString()) }, enabled = value < max,
-                modifier = Modifier.semantics { contentDescription = "增大$title" }) { Text("+") }
+    var input by remember(key, value) { mutableStateOf(value.toString()) }
+    var expanded by rememberSaveable(key) { mutableStateOf(false) }
+    var editing by rememberSaveable(key) { mutableStateOf(false) }
+    val interaction = remember { MutableInteractionSource() }
+    val rotation by animateFloatAsState(if (expanded) 270f else 90f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(), label = "参数展开")
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().clickable(interactionSource = interaction, indication = null,
+            role = Role.Button, onClick = { expanded = !expanded }).padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                if (description != null) Text(description, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("${draft.roundToInt()} $unit", color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 8.dp))
+            ModuleIcon(11, MaterialTheme.colorScheme.onSurfaceVariant,
+                Modifier.padding(start = 8.dp).size(20.dp).graphicsLayer { rotationZ = rotation })
         }
-        if (slider) ModuleGlassSlider(draft, { draft = it }, min.toFloat()..max.toFloat(),
-            ((max - min) / step - 1).coerceAtLeast(0), {
-                state.setOption(key, draft.roundToInt().coerceIn(min, max).toString())
-            }, Modifier.fillMaxWidth().semantics { contentDescription = title })
+        val expandSpatial = MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.IntSize>()
+        AnimatedVisibility(expanded,
+            enter = expandVertically(expandSpatial, expandFrom = Alignment.Top) +
+                fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+            exit = shrinkVertically(expandSpatial, shrinkTowards = Alignment.Top) +
+                fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("调整数值", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("$min–$max $unit", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                ModuleGlassSlider(draft, { draft = it }, min.toFloat()..max.toFloat(),
+                    ((max - min) / step - 1).coerceAtLeast(0), { finalValue ->
+                        state.setOption(key, finalValue.roundToInt().coerceIn(min, max).toString())
+                    }, Modifier.fillMaxWidth().semantics { contentDescription = title }, initialValue = default.toFloat())
+                Text("默认：$default $unit", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    ModuleGlassButton({ input = value.toString(); editing = true }, Modifier.weight(1f)) { Text("输入数值") }
+                    ModuleGlassButton({
+                        draft = default.toFloat(); input = default.toString()
+                        state.setOption(key, default.toString())
+                    }, Modifier.weight(1f), enabled = value != default || draft.roundToInt() != default) { Text("恢复默认") }
+                }
+            }
+        }
     }
+    if (editing) SleepyDialog(title = title, onDismiss = { editing = false },
+        confirmLabel = "确定", dismissLabel = "取消", onConfirm = {
+            val n = input.toLongOrNull() ?: value.toLong()
+            state.setOption(key, n.coerceIn(min.toLong(), max.toLong()).toString())
+            editing = false
+        }, content = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ModuleGlassTextField(input, { raw ->
+                    if (raw.length <= 12 && raw.all { it.isDigit() || (it == '-' && min < 0) } &&
+                        raw.count { it == '-' } <= 1 && raw.indexOf('-') <= 0) input = raw
+                }, label = "数值（$unit）",
+                    keyboardOptions = KeyboardOptions(keyboardType = if (min < 0) KeyboardType.Ascii else KeyboardType.Number,
+                        imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
+                Text("当前值：$value $unit\n默认值：" + LayoutOptions.defaults.getValue(key) + " $unit\n范围：$min–$max $unit",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (description != null) Text(description, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("超出范围会自动调整到边界。", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        })
 }
 
 @Composable
@@ -137,33 +269,60 @@ private fun OptionSwitch(state: ModuleAppState, title: String, detail: String?, 
 
 @Composable
 private fun ColumnScope.MaterialSettings(state: ModuleAppState) {
+    SectionHeading("液态材质")
     SettingsCard {
-        OptionChoices(state, "颜色模式", "material_mode", listOf("auto" to "自动识别", "light" to "浅色", "dark" to "深色"))
+        OptionChoices(state, "颜色模式", "material_mode", listOf("auto" to "自动（推荐）", "light" to "浅色", "dark" to "深色"))
+        Text("自动（推荐）：跟随页面明暗；文字始终按玻璃下的局部背景保持对比。浅色、深色固定玻璃外观。",
+            Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         SettingsDivider()
         OptionNumber(state, "模糊半径", "material_blur", -1, 30, unit = "dp", description = "−1 使用 Sleepy 各组件原有材质参数")
         SettingsDivider()
         OptionNumber(state, "折射强度", "material_refraction", 50, 150, 10, "%")
-        ModuleGlassButton({ state.setOption("material_blur", "-1"); state.setOption("material_refraction", "100"); state.setOption("material_mode", "auto") },
+        ModuleGlassButton({ state.setOptions(mapOf("material_blur" to "-1", "material_refraction" to "100", "material_mode" to "auto")) },
             Modifier.fillMaxWidth().padding(12.dp)) { Text("恢复 Sleepy 默认材质") }
+    }
+    SectionHeading("强调色")
+    SettingsCard {
+        OptionSwitch(state, "使用选中强调色", "统一用于顶底栏、频道抽屉和分组入口", "selected_accent")
+        if (state.option("selected_accent") == "true") {
+            SettingsDivider()
+            AccentColorSettings(state)
+        }
     }
 }
 
 @Composable
 private fun ColumnScope.TopSettings(state: ModuleAppState, navigate: (String) -> Unit) {
+    SectionHeading("频道与抽屉")
     SettingsCard {
-        OptionChoices(state, "频道显示", "top_mode", listOf("expanded" to "展开", "collapsed" to "折叠", "hidden" to "隐藏"))
-        Text("四点按钮打开频道抽屉；折叠保留常用频道与当前频道。", Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OptionSwitch(state, "保留左侧菜单", "缩小图标，保持原触控范围", "top_menu")
+        SettingSwitch("顶栏液态玻璃", "菜单、频道与搜索分别渲染", state.topGlass) {
+            state.setBoolean(ModuleSettings.TOP_GLASS, it)
+        }
         SettingsDivider()
-        OptionSwitch(state, "保留右侧搜索", null, "top_search")
+        OptionChoices(state, "频道显示", "top_mode", listOf("expanded" to "展开", "collapsed" to "折叠", "hidden" to "隐藏"))
+        Text(when (state.option("top_mode")) {
+            "expanded" -> "展开：按频道顺序显示，以当前频道为中心，最多显示下方设置的数量；其余频道可从四点抽屉选择。"
+            "collapsed" -> "折叠：优先显示关注和推荐，并保留当前频道；总数不超过下方设置的数量。其他频道可从四点抽屉选择。"
+            else -> "隐藏：移除中间频道胶囊和四点抽屉。左右菜单、搜索由下面的开关独立控制；恢复展开或折叠后可再次选择频道。"
+        }, Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OptionSwitch(state, "显示频道抽屉", "关闭后移除四点按钮，释放顶栏空间", "top_drawer")
         SettingsDivider()
         OptionNumber(state, "显示频道数量", "top_count", 1, 4, unit = "个")
         SettingsDivider()
         SettingsLink("顶栏频道顺序", "逐项调整显示顺序") { navigate("top_order") }
         SettingsDivider()
         SettingsLink("抽屉频道顺序", "单独调整抽屉顺序") { navigate("drawer_order") }
+    }
+    SectionHeading("两侧入口")
+    SettingsCard {
+        OptionSwitch(state, "保留左侧菜单", "缩小图标，保持原触控范围", "top_menu")
         SettingsDivider()
+        OptionSwitch(state, "保留右侧搜索", null, "top_search")
+    }
+    SectionHeading("尺寸与位置")
+    SettingsCard {
         OptionNumber(state, "胶囊宽度微调", "top_width", -20, 20, 2)
         SettingsDivider()
         OptionNumber(state, "顶栏上下位置", "top_offset", -15, 15, description = "负值向上，正值向下")
@@ -174,30 +333,29 @@ private fun ColumnScope.TopSettings(state: ModuleAppState, navigate: (String) ->
 
 @Composable
 private fun ColumnScope.BottomSettings(state: ModuleAppState) {
+    SectionHeading("Dock 外观")
     SettingsCard {
-        OptionSwitch(state, "整页下移", "通常不用开；开启后将昵称、文案和右侧操作区下沉。", "control_drop")
+        SettingSwitch("底栏液态玻璃", "导航背景跟随当前页面", state.bottomGlass) {
+            state.setBoolean(ModuleSettings.BOTTOM_GLASS, it)
+        }
         SettingsDivider()
         OptionChoices(state, "图标显示样式", "bottom_style", listOf("both" to "标+字", "icons" to "仅图标", "text" to "仅文字", "grouped" to "分组图标"))
-        SettingsDivider()
-        DockArtworkPicker(state)
-        SettingsDivider()
-        OptionSwitch(state, "替换加号按钮为个人主页", "圆按钮打开自己的主页，同时收起导航中的“我”；关闭发布按钮时仍保留“我”。", "publish_as_profile")
-        SettingsDivider()
-        OptionSwitch(state, "添加快捷按钮", "在圆按钮左侧增加一个当前作品的操作入口。", "shortcut_enabled")
-        if (state.option("shortcut_enabled") == "true") OptionChoices(state, "快捷动作", "shortcut_action",
-            listOf("like" to "点赞", "comment" to "评论", "collect" to "收藏", "share" to "分享"))
-        SettingsDivider()
-        OptionSwitch(state, "保留发布按钮", "使用抖音原生发布入口", "publish_button")
-        SettingsDivider()
-        OptionSwitch(state, "切换触感反馈", "跟手滑动经过导航项时反馈", "dock_haptics")
-        SettingsDivider()
-        OptionSwitch(state, "选中图标强调色", "使用抖音红色标记当前入口", "selected_accent")
         SettingsDivider()
         OptionNumber(state, "底栏高度", "bottom_height", 45, 76, description = "向上加厚，保持视频视口尺寸", slider = true)
         SettingsDivider()
         OptionNumber(state, "底栏下边距", "bottom_offset", -15, 45, description = "正值向上抬高，负值向下", slider = true)
+    }
+    SectionHeading("右侧动作组")
+    SettingsCard {
+        OptionSwitch(state, "保留发布按钮", "使用抖音原生发布入口", "publish_button")
         SettingsDivider()
-        SettingSwitch("底部沉浸", "内容延伸至系统手势区域", state.immersive) { state.setBoolean(ModuleSettings.IMMERSIVE_NAVIGATION, it) }
+        OptionSwitch(state, "替换加号按钮为个人主页", "圆按钮打开自己的主页，同时收起导航中的“我”；关闭发布按钮时仍保留“我”。", "publish_as_profile")
+        SettingsDivider()
+        DockArtworkPicker(state)
+        SettingsDivider()
+        OptionSwitch(state, "添加快捷按钮", "在发布／头像按钮左侧连接一个快捷入口，头像轮廓保持圆形。", "shortcut_enabled")
+        if (state.option("shortcut_enabled") == "true") OptionChoices(state, "快捷动作", "shortcut_action",
+            listOf("like" to "点赞", "comment" to "评论", "collect" to "收藏", "share" to "分享"))
     }
     SectionHeading("前景层次")
     SettingsCard {
@@ -206,6 +364,20 @@ private fun ColumnScope.BottomSettings(state: ModuleAppState) {
         SettingSwitch("图标浮起", null, state.raisedIcons) { state.setBoolean(ModuleSettings.RAISED_ICONS, it) }
         SettingsDivider()
         SettingSwitch("角标浮起", "未读消息显示小红点", state.raisedBadges) { state.setBoolean(ModuleSettings.RAISED_BADGES, it) }
+    }
+    SectionHeading("兼容调整")
+    SettingsCard {
+        OptionSwitch(state, "整页下移", "通常不用开；将昵称、文案和右侧操作区下沉。", "control_drop")
+    }
+}
+
+@Composable
+private fun ColumnScope.InteractionSettings(state: ModuleAppState) {
+    SectionHeading("触感与沉浸")
+    SettingsCard {
+        OptionSwitch(state, "切换触感反馈", "跟手滑动经过导航项时反馈", "dock_haptics")
+        SettingsDivider()
+        SettingSwitch("底部沉浸", "内容延伸至系统手势区域", state.immersive) { state.setBoolean(ModuleSettings.IMMERSIVE_NAVIGATION, it) }
     }
 }
 
@@ -229,7 +401,10 @@ private fun DockArtworkPicker(state: ModuleAppState) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (bitmap != null) Image(bitmap.asImageBitmap(), "自定义加号图标预览",
                 Modifier.size(44.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-            else ModuleIcon(7, MaterialTheme.colorScheme.primary, Modifier.size(36.dp))
+            else Box(Modifier.size(44.dp).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                ModuleIcon(7, MaterialTheme.colorScheme.primary, Modifier.size(22.dp))
+            }
             Column {
                 Text("自定义加号图标", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                 Text(if (busy) "正在处理图片…" else if (bitmap != null) "已选择自定义图片" else "使用默认图标",
@@ -248,21 +423,26 @@ private fun bottomLabels(state: ModuleAppState) = (listOf("首页", "商城", "�
 
 @Composable
 private fun ColumnScope.EntrySettings(state: ModuleAppState) {
-    SectionHeading("底栏入口")
+    SectionHeading("视频底部")
     SettingsCard {
-        val hidden = LayoutOptions.ordered(state.options, "hidden_bottom").toSet()
-        bottomLabels(state).forEachIndexed { index, label ->
+        OptionSwitch(state, "隐藏底部推荐条", "隐藏相关搜索、各类榜单和其他底部推荐，关闭后恢复。", "hide_feed_suggestions")
+        SettingsDivider()
+        OptionSwitch(state, "隐藏合集入口", "单独控制视频底部的合集和下一集入口。", "hide_feed_collections")
+    }
+    val hidden = LayoutOptions.ordered(state.options, "hidden_bottom").toSet()
+    val bottom = bottomLabels(state)
+    Disclosure("entry_bottom", "底栏入口", "保留 " + bottom.count { it !in hidden } + " / " + bottom.size + " 个入口") {
+        bottom.forEachIndexed { index, label ->
             if (index > 0) SettingsDivider()
-            SettingSwitch("保留$label", "仅控制显示，原生功能保留", label !in hidden) { keep ->
+            SettingSwitch(label, null, label !in hidden) { keep ->
                 state.setOption("hidden_bottom", (if (keep) hidden - label else hidden + label).joinToString("|"))
             }
         }
     }
-    SectionHeading("顶栏频道")
-    SettingsCard {
+    Disclosure("entry_top", "顶栏频道", "保留 " + state.labels.count { it !in state.hiddenLabels } + " / " + state.labels.size + " 个频道") {
         state.labels.forEachIndexed { index, label ->
             if (index > 0) SettingsDivider()
-            SettingSwitch("保留$label", null, label !in state.hiddenLabels) { state.hideLabel(label, !it) }
+            SettingSwitch(label, null, label !in state.hiddenLabels) { state.hideLabel(label, !it) }
         }
     }
     Text("只显示当前抖音版本实际提供的入口；保留设置不会新增原生入口。", style = MaterialTheme.typography.bodySmall,
@@ -272,43 +452,170 @@ private fun ColumnScope.EntrySettings(state: ModuleAppState) {
 @Composable
 private fun ColumnScope.LabelSettings(state: ModuleAppState) {
     val labels = (bottomLabels(state) + state.labels).distinct()
-    val drafts = remember(state.option("label_overrides")) {
+    val drafts = remember(state.option("label_overrides"), labels) {
         mutableStateMapOf<String, String>().apply { labels.forEach { put(it, LayoutOptions.renamed(state.options, it)) } }
     }
     var saved by remember { mutableStateOf(false) }
+    Text("每个标签最多 8 个字。相同原名称在顶栏、底栏和抽屉中共用修改；只改变显示名称。",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ModuleGlassButton({
+            val value = JSONObject()
+            drafts.forEach { (key, label) -> if (label.isNotBlank() && label.trim() != key) value.put(key, label.trim()) }
+            state.setOption("label_overrides", value.toString()); saved = true
+        }, Modifier.weight(1f)) { Text(if (saved) "已保存" else "保存修改") }
+        ModuleGlassButton({ state.setOption("label_overrides", "{}") }, Modifier.weight(1f)) { Text("恢复原名") }
+    }
+    @Composable fun LabelFields(names: List<String>) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            names.forEach { label -> key(label) {
+                ModuleGlassTextField(drafts[label].orEmpty(), { drafts[label] = it.replace("\n", "").take(8); saved = false },
+                    label = label, placeholder = "保留原名称", modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
+            } }
+        }
+    }
+    Disclosure("labels_bottom", "底栏标签", "首页、商城、消息等导航入口", true) { LabelFields(bottomLabels(state)) }
+    Disclosure("labels_top", "频道标签", "顶栏与频道抽屉共用名称") { LabelFields(state.labels) }
+}
+
+@Composable
+private fun Disclosure(id: String, title: String, detail: String, initiallyExpanded: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit) {
+    var expanded by rememberSaveable(id) { mutableStateOf(initiallyExpanded) }
     SettingsCard {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            labels.forEach { label ->
-                OutlinedTextField(drafts[label].orEmpty(), { drafts[label] = it.replace("\n", "").take(8); saved = false },
-                    label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        val interaction = remember { MutableInteractionSource() }
+        val rotation by animateFloatAsState(if (expanded) 270f else 90f,
+            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(), label = "折叠箭头")
+        Row(Modifier.fillMaxWidth().clickable(interactionSource = interaction, indication = null,
+            role = Role.Button, onClick = { expanded = !expanded })
+            .semantics { contentDescription = "$title，" + if (expanded) "已展开，点击收起" else "已收起，点击展开" }
+            .padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            ModuleGlassButton({
-                val value = JSONObject()
-                drafts.forEach { (key, label) -> if (label.isNotBlank() && label.trim() != key) value.put(key, label.trim()) }
-                state.setOption("label_overrides", value.toString()); saved = true
-            }, Modifier.fillMaxWidth()) { Text(if (saved) "已保存" else "保存标签") }
-            ModuleGlassButton({ state.setOption("label_overrides", "{}") }, Modifier.fillMaxWidth()) { Text("恢复原名") }
+            ModuleIcon(11, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(18.dp).graphicsLayer {
+                rotationZ = rotation
+            })
+        }
+        val expandSpatial = MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.IntSize>()
+        AnimatedVisibility(expanded,
+            enter = expandVertically(expandSpatial, expandFrom = Alignment.Top) +
+                fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+            exit = shrinkVertically(expandSpatial, shrinkTowards = Alignment.Top) +
+                fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())) {
+            Column { SettingsDivider(); content() }
         }
     }
 }
 
 @Composable
 private fun ColumnScope.OrderSettings(state: ModuleAppState, key: String) {
-    val order = (LayoutOptions.ordered(state.options, key).filter { it in state.labels } + state.labels).distinct()
-    SettingsCard {
-        order.forEachIndexed { index, label ->
-            if (index > 0) SettingsDivider()
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
-                fun move(delta: Int) {
-                    val next = order.toMutableList()
-                    next.removeAt(index); next.add(index + delta, label)
-                    state.setOption(key, next.joinToString("|"))
+    val view = LocalView.current
+    val scroll = LocalSettingsPageScroll.current
+    val initial = (LayoutOptions.ordered(state.options, key).filter { it in state.labels } + state.labels).distinct()
+    val slots = remember(state.labels, key) { state.labels }
+    var items by remember(state.labels, key) { mutableStateOf(initial) }
+    var dragging by remember { mutableStateOf<String?>(null) }
+    var distance by remember { mutableFloatStateOf(0f) }
+    var origin by remember { mutableIntStateOf(0) }
+    var rowHeight by remember { mutableFloatStateOf(1f) }
+    var fingerY by remember { mutableFloatStateOf(0f) }
+    val latestState by rememberUpdatedState(state)
+    val haptics = state.option("dock_haptics") == "true"
+    fun tick() { if (haptics && view.isHapticFeedbackEnabled) LiquidGlassHaptics.selectionClick(view) }
+    fun move() {
+        val label = dragging ?: return
+        val target = (origin + distance / rowHeight).roundToInt().coerceIn(0, items.lastIndex)
+        val from = items.indexOf(label)
+        if (from != target && from >= 0) {
+            items = items.toMutableList().apply { removeAt(from); add(target, label) }
+            tick()
+        }
+    }
+    LaunchedEffect(initial) { if (dragging == null) items = initial }
+    LaunchedEffect(dragging) {
+        if (dragging != null && scroll != null) {
+            val location = IntArray(2); view.getLocationOnScreen(location)
+            var previous = withFrameNanos { it }
+            while (dragging != null) {
+                val now = withFrameNanos { it }
+                val dt = ((now - previous) / 1_000_000_000f).coerceAtMost(.04f); previous = now
+                val edge = 88 * view.resources.displayMetrics.density
+                val y = fingerY - location[1]
+                val speed = when {
+                    y < edge -> -((edge - y) / edge).coerceIn(0f, 1f)
+                    y > view.height - edge -> ((y - view.height + edge) / edge).coerceIn(0f, 1f)
+                    else -> 0f
                 }
-                ModuleGlassButton({ move(-1) }, enabled = index > 0) { Text("上移") }
-                ModuleGlassButton({ move(1) }, enabled = index < order.lastIndex) { Text("下移") }
+                if (speed != 0f) { distance += scroll.scrollBy(speed * 620 * view.resources.displayMetrics.density * dt); move() }
             }
         }
-        ModuleGlassButton({ state.setOption(key, "") }, Modifier.fillMaxWidth().padding(12.dp)) { Text("恢复原顺序") }
+    }
+    Text("长按三条杠上下拖动，靠近屏幕边缘自动滚动；松手保存一次。也可用无障碍操作上移或下移。",
+        Modifier.padding(horizontal = 20.dp, vertical = 10.dp), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    SettingsCard {
+        slots.forEachIndexed { baseIndex, label -> androidx.compose.runtime.key(label) {
+            val at = items.indexOf(label).coerceAtLeast(0)
+            val held = dragging == label
+            val absolute = origin * rowHeight + distance
+            val upper = items.lastIndex * rowHeight
+            val resisted = when {
+                absolute < 0f -> absolute / (1f + kotlin.math.abs(absolute) / (rowHeight * .45f))
+                absolute > upper -> upper + (absolute - upper) / (1f + (absolute - upper) / (rowHeight * .45f))
+                else -> absolute
+            }
+            val target = if (held) resisted - baseIndex * rowHeight else (at - baseIndex) * rowHeight
+            val offset = remember { androidx.compose.animation.core.Animatable(target) }
+            LaunchedEffect(target, held) {
+                if (held) offset.snapTo(target) else offset.animateTo(target, spring(dampingRatio = .78f, stiffness = 520f))
+            }
+            val lift by animateFloatAsState(if (held) 1f else 0f, spring(.78f, 520f), label = "排序抬起")
+            Row(Modifier.fillMaxWidth().height(72.dp).onSizeChanged { rowHeight = it.height.toFloat() }
+                .zIndex(if (held) 2f else 0f).graphicsLayer {
+                    translationY = if (held) target else offset.value
+                    scaleX = 1f + lift * .018f; scaleY = scaleX
+                }.background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = lift * .88f), RoundedCornerShape(20.dp))
+                .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface)
+                val lineColor = MaterialTheme.colorScheme.onSurfaceVariant
+                var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                Canvas(Modifier.size(48.dp).onGloballyPositioned { coordinates = it }
+                    .semantics {
+                        contentDescription = "拖动排序$label，第${at + 1}项"
+                        customActions = listOf(
+                            CustomAccessibilityAction("上移") {
+                                if (at > 0) { val next = items.toMutableList().apply { removeAt(at); add(at - 1, label) }; items = next; latestState.setOption(key, next.joinToString("|")); true } else false
+                            }, CustomAccessibilityAction("下移") {
+                                if (at < items.lastIndex) { val next = items.toMutableList().apply { removeAt(at); add(at + 1, label) }; items = next; latestState.setOption(key, next.joinToString("|")); true } else false
+                            })
+                    }.pointerInput(label) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { point ->
+                                origin = items.indexOf(label); distance = 0f
+                                fingerY = coordinates?.localToScreen(point)?.y ?: 0f
+                                dragging = label; tick()
+                            },
+                            onDrag = { change, amount ->
+                                val nextY = coordinates?.localToScreen(change.position)?.y
+                                distance += if (nextY != null) nextY - fingerY else amount.y
+                                if (nextY != null) fingerY = nextY
+                                change.consume(); move()
+                            },
+                            onDragEnd = { dragging = null; latestState.setOption(key, items.joinToString("|")) },
+                            onDragCancel = { dragging = null; items = initial })
+                    }) {
+                    repeat(3) { row -> drawLine(lineColor,
+                        Offset(size.width * .3f, size.height * (.35f + row * .15f)),
+                        Offset(size.width * .7f, size.height * (.35f + row * .15f)),
+                        strokeWidth = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round) }
+                }
+            }
+        } }
+        ModuleGlassButton({ dragging = null; items = state.labels; state.setOption(key, "") },
+            Modifier.fillMaxWidth().padding(12.dp)) { Text("恢复默认排序") }
     }
 }

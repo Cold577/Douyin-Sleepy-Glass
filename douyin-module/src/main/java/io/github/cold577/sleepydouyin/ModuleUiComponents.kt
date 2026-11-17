@@ -54,7 +54,7 @@ internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     val controls = rememberCombinedBackdrop(backdrop, sampledBody)
     Box(Modifier.fillMaxWidth()) {
         // Record only the material. Child text and lenses cannot feed back into it.
-        Box(Modifier.matchParentSize().graphicsLayer().notifyBackdropDraw(signal).layerBackdrop(body)
+        Box(Modifier.matchParentSize().graphicsLayer().notifyBackdropDraw(signal).layerBackdrop(body, drawRecordedContent = true)
             .drawPlainBackdrop(backdrop, { RoundedCornerShape(24.dp) }, effects = {
                 liquidGlass(context, style, rim = rim,
                     inputBlurPx = if (!dark) androidBlurRadiusToSigma(style.blur.toFloat() * density) else null)

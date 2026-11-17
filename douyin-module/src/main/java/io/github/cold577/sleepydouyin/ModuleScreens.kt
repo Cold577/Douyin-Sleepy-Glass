@@ -1,11 +1,19 @@
 package io.github.cold577.sleepydouyin
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.Animatable
+import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -13,15 +21,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -33,6 +44,8 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.lingion.sleepy.ui.component.liquidglass.BackdropContentSignal
 import com.lingion.sleepy.ui.component.liquidglass.notifyBackdropDraw
 import com.lingion.sleepy.ui.component.liquidglass.withContentSignal
+
+internal val LocalSettingsPageScroll = staticCompositionLocalOf<androidx.compose.foundation.ScrollState?> { null }
 
 @Composable
 internal fun SleepyModuleApp() {
@@ -54,85 +67,118 @@ internal fun SleepyModuleApp() {
             secondary = Color(0xff15803d), secondaryContainer = Color(0xffe3f4e9), onSecondaryContainer = Color(0xff166534),
         )
     }
-    MaterialTheme(colorScheme = colors) {
-        var page by rememberSaveable { mutableIntStateOf(0) }
-        var settingsRoute by rememberSaveable { mutableStateOf("") }
-        val subpage = page == 1 && settingsRoute.isNotEmpty()
-        var showNotices by rememberSaveable { mutableStateOf(false) }
-        val homeScroll = rememberScrollState()
-        val settingsScroll = rememberScrollState()
-        val aboutScroll = rememberScrollState()
-        val scroll = when (page) { 1 -> settingsScroll; 2 -> aboutScroll; else -> homeScroll }
+    MaterialTheme(colorScheme = colors, motionScheme = MotionScheme.expressive()) {
+        var page by rememberSaveable { mutableIntStateOf(state.preferences.getInt("ui_page", 0).coerceIn(0, 2)) }
+        var settingsRoute by rememberSaveable { mutableStateOf(state.preferences.getString("ui_route", "").orEmpty()) }
+        var showNotices by rememberSaveable { mutableStateOf(state.preferences.getBoolean("ui_notices", false)) }
+        LaunchedEffect(page, settingsRoute, showNotices) {
+            state.preferences.edit().putInt("ui_page", page).putString("ui_route", settingsRoute).putBoolean("ui_notices", showNotices).apply()
+        }
+        BackHandler(page == 1 && settingsRoute.isNotEmpty()) { settingsRoute = parentSettingsRoute(settingsRoute) }
+        BackHandler(page == 2 && showNotices) { showNotices = false }
+        val pageStates = rememberSaveableStateHolder()
         val baseSignal = remember { BackdropContentSignal() }
         val sceneSignal = remember { BackdropContentSignal() }
         val base = rememberLayerBackdrop()
         val scene = rememberLayerBackdrop()
+        val overlayScene = remember(scene) { SettingsOverlayBackdrop(scene) }
         val sampledBase = remember(base) { base.withContentSignal(baseSignal) }
         val sampledScene = remember(scene) { scene.withContentSignal(sceneSignal) }
         val density = LocalDensity.current
-        var navigationHeight by remember { mutableStateOf(78.dp) }
-        val systemBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        LaunchedEffect(settingsRoute) { settingsScroll.scrollTo(0); sceneSignal.notifyContentChanged() }
-        // Scrolling may update a retained layer without re-recording its parent.
-        // Only source changes invalidate the dock; its own shader draws never do.
-        LaunchedEffect(page, settingsRoute, scroll.value, state, dark) { sceneSignal.notifyContentChanged() }
-        // Page-level controls (such as the subpage Back button) sample the base.
-        // SettingsCard overrides this with its own recorded material for children.
+        var navigationHeight by remember { mutableStateOf(128.dp) }
+        val spatial = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
         CompositionLocalProvider(LocalSettingsBackdrop provides sampledBase,
+            LocalSettingsOverlayBackdrop provides overlayScene,
             LocalSettingsControlBackdrop provides sampledBase,
             LocalModuleDark provides dark, LocalGlassOptions provides state.options) {
             Box(Modifier.fillMaxSize()) {
                 // The source contains the page, but never its navigation consumer.
-                Box(Modifier.fillMaxSize().graphicsLayer().notifyBackdropDraw(sceneSignal).layerBackdrop(scene)) {
-                    Canvas(Modifier.fillMaxSize().graphicsLayer().notifyBackdropDraw(baseSignal).layerBackdrop(base)) {
-                        drawRect(colors.background)
-                        val blue = if (dark) Color(0xff9145b5) else Color(0xffd1a4eb)
-                        drawCircle(Brush.radialGradient(listOf(blue.copy(alpha = .48f), Color.Transparent),
-                            center = Offset(size.width * .72f, size.height * .92f), radius = size.width * .95f),
-                            radius = size.width * .95f, center = Offset(size.width * .72f, size.height * .92f))
-                        drawCircle(Brush.radialGradient(listOf(blue.copy(alpha = .18f), Color.Transparent),
-                            center = Offset(size.width * .05f, size.height * .29f), radius = size.width * .8f),
-                            radius = size.width * .8f, center = Offset(size.width * .05f, size.height * .29f))
-                    }
-                    Column(Modifier.fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                        .imePadding()
-                        .verticalScroll(scroll)
-                        .padding(start = 20.dp, end = 20.dp, top = 16.dp,
-                            bottom = if (subpage) systemBottom + 24.dp else navigationHeight + systemBottom + 40.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                        if (subpage) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            ModuleGlassButton({ settingsRoute = parentSettingsRoute(settingsRoute) },
-                                Modifier.size(48.dp).semantics { contentDescription = "返回" },
-                                compact = true, bodySize = 40f) {
-                                ModuleIcon(11, colors.onSurface, Modifier.size(20.dp).graphicsLayer { rotationZ = 180f })
-                            }
-                            Text(settingsTitle(settingsRoute), Modifier.weight(1f).padding(horizontal = 12.dp),
-                                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                                color = colors.onSurface)
-                        } else Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Text(when (page) { 1 -> "设置"; 2 -> "关于"; else -> "SleepyDYYT" },
-                                fontSize = 28.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
-                            Text(if (page == 0) "cold577 / Sleepy" else "SleepyDYYT",
-                                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                Box(Modifier.fillMaxSize().graphicsLayer().notifyBackdropDraw(sceneSignal)
+                    .layerBackdrop(scene, drawRecordedContent = true)
+                    .onGloballyPositioned { overlayScene.sourceCoordinates = it }) {
+                    Box(Modifier.fillMaxSize().graphicsLayer().notifyBackdropDraw(baseSignal)
+                        .layerBackdrop(base, drawRecordedContent = true)
+                        .settingsPageBackground(colors.background, dark))
+                    val target = Triple(page, settingsRoute, showNotices)
+                    // Only one live page of optical surfaces. Retaining the
+                    // outgoing glass page doubles capture work during navigation.
+                    key(target) {
+                        val pageEntrance = remember { Animatable(.97f) }
+                        LaunchedEffect(Unit) { pageEntrance.animateTo(1f, spatial) }
+                        pageStates.SaveableStateProvider("${target.first}:${target.second}:${target.third}") {
+                        val targetSubpage = target.first == 1 && target.second.isNotEmpty() || target.first == 2 && target.third
+                        val pageScroll = rememberSaveable(target, saver = androidx.compose.foundation.ScrollState.Saver) {
+                            androidx.compose.foundation.ScrollState(0)
                         }
-                        when (page) {
-                            1 -> CustomizationSettings(state, settingsRoute) { settingsRoute = it }
-                            2 -> AboutScreen { showNotices = true }
-                            else -> HomeScreen(state)
+                        LaunchedEffect(pageScroll, pageEntrance) {
+                            snapshotFlow { Triple(pageScroll.value, pageScroll.maxValue, pageEntrance.value) }
+                                .collect { sceneSignal.notifyContentChanged() }
+                        }
+                        CompositionLocalProvider(LocalSettingsPageScroll provides pageScroll) {
+                            Column(Modifier.fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = pageEntrance.value; scaleY = pageEntrance.value
+                                }
+                                // An ordinary opaque background needs no full-
+                                // screen offscreen capture or backdrop effect.
+                                .settingsPageBackground(colors.background, dark)
+                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                                .imePadding().verticalScroll(pageScroll)
+                                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = navigationHeight + 20.dp),
+                                verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                                if (targetSubpage) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    ModuleGlassButton({ if (target.first == 2) showNotices = false else settingsRoute = parentSettingsRoute(target.second) },
+                                        Modifier.size(48.dp).semantics { contentDescription = "返回" }, compact = true, bodySize = 40f) {
+                                        ModuleIcon(11, colors.onSurface, Modifier.size(20.dp).graphicsLayer { rotationZ = 180f })
+                                    }
+                                    Text(if (target.first == 2) "开源来源与许可" else settingsTitle(target.second),
+                                        Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold, color = colors.onSurface)
+                                } else Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Text(when (target.first) { 1 -> "设置"; 2 -> "关于"; else -> "SleepyLiquid" },
+                                        fontSize = 28.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
+                                    Text(if (target.first == 0) "Cold577 / Lingion" else "SleepyLiquid",
+                                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                }
+                                when (target.first) {
+                                    1 -> CustomizationSettings(state, target.second) { settingsRoute = it }
+                                    2 -> if (target.third) NoticesPage() else AboutScreen { showNotices = true }
+                                    else -> HomeScreen(state)
+                                }
+                            }
+                        }
                         }
                     }
                 }
-                if (!subpage) Box(Modifier.align(Alignment.BottomCenter)
+                Box(Modifier.align(Alignment.BottomCenter)
+                    .onSizeChanged { navigationHeight = with(density) { it.height.toDp() } }
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                     .padding(horizontal = 24.dp, vertical = 16.dp).widthIn(max = 520.dp)) {
-                    GlassNavigation(sampledScene, dark, page, { page = it },
-                        Modifier.fillMaxWidth().onSizeChanged { navigationHeight = with(density) { it.height.toDp() } })
+                    GlassNavigation(sampledScene, dark, page, {
+                        page = it; settingsRoute = ""; showNotices = false
+                    },
+                        Modifier.fillMaxWidth())
                 }
             }
         }
-        if (showNotices) NoticesDialog { showNotices = false }
+
+    }
+}
+
+/** Shared opaque page backing; brushes are rebuilt only when size/theme changes. */
+private fun Modifier.settingsPageBackground(background: Color, dark: Boolean): Modifier = drawWithCache {
+    val blue = if (dark) Color(0xff9145b5) else Color(0xffd1a4eb)
+    val lowerCenter = Offset(size.width * .72f, size.height * .92f)
+    val upperCenter = Offset(size.width * .05f, size.height * .29f)
+    val lowerRadius = (size.width * .95f).coerceAtLeast(1f)
+    val upperRadius = (size.width * .8f).coerceAtLeast(1f)
+    val lower = Brush.radialGradient(listOf(blue.copy(alpha = .48f), Color.Transparent), lowerCenter, lowerRadius)
+    val upper = Brush.radialGradient(listOf(blue.copy(alpha = .18f), Color.Transparent), upperCenter, upperRadius)
+    onDrawBehind {
+        drawRect(background)
+        drawCircle(lower, lowerRadius, lowerCenter)
+        drawCircle(upper, upperRadius, upperCenter)
     }
 }
 
@@ -140,6 +186,9 @@ internal fun SleepyModuleApp() {
 private fun ColumnScope.HomeScreen(state: ModuleAppState) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var restarting by remember { mutableStateOf(false) }
+    var rootMessage by remember { mutableStateOf<String?>(null) }
     SettingsCard {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -154,11 +203,64 @@ private fun ColumnScope.HomeScreen(state: ModuleAppState) {
                 }
             }
             Text(state.device, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            if (state.host != null) ModuleGlassButton(onClick = {
+            Text("重启抖音需要 Root 授权；不授权时，请自行退出并重新打开抖音。",
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            if (state.host != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ModuleGlassButton(modifier = Modifier.weight(1f), onClick = {
                 val launch = context.packageManager.getLaunchIntentForPackage(HOST_PACKAGE)
                 if (launch == null) Toast.makeText(context, "无法打开抖音，请手动打开。", Toast.LENGTH_SHORT).show()
                 else startIntent(context, launch)
             }) { Text("打开抖音") }
+            ModuleGlassButton(modifier = Modifier.weight(1f), enabled = !restarting, onClick = {
+                restarting = true
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) { runCatching {
+                        val executable = listOf("/system/bin/su", "/system/xbin/su", "/debug_ramdisk/su")
+                            .firstOrNull { java.io.File(it).canExecute() }
+                            ?: error("未检测到可用的 Root 权限。请在 Root 管理器中为 SleepyLiquid 授权；不授权时请自行退出并重新打开抖音。")
+                        val process = ProcessBuilder(executable, "-c", "am force-stop " + HOST_PACKAGE).redirectErrorStream(true).start()
+                        if (!process.waitFor(5, TimeUnit.SECONDS)) { process.destroyForcibly(); error("重启超时，请确认 Root 授权后重试") }
+                        check(process.exitValue() == 0) { "未获得 Root 权限，请在 Root 管理器中授权；不授权时请自行退出并重新打开抖音。" }
+                    } }
+                    restarting = false
+                    if (result.isSuccess) context.packageManager.getLaunchIntentForPackage(HOST_PACKAGE)?.let { startIntent(context, it) }
+                    else rootMessage = result.exceptionOrNull()?.message ?: "无法获取 Root 权限，请自行退出并重新打开抖音。"
+                }
+            }) { Text(if (restarting) "正在重启…" else "重启抖音") }
+            }
+        }
+    }
+    rootMessage?.let { message ->
+        SleepyDialog(title = "无法重启抖音", text = message,
+            onDismiss = { rootMessage = null }, confirmLabel = "知道了",
+            onConfirm = { rootMessage = null })
+    }
+    SectionHeading("诊断")
+    SettingsCard {
+        SettingSwitch("视频底部控件诊断", "默认关闭；开启后采集控件类型、资源 ID 和坐标。关闭即停止采集。",
+            state.option("feed_layout_diagnostics") == "true") { state.setOption("feed_layout_diagnostics", it.toString()) }
+        SettingsDivider()
+        SettingSwitch("导出诊断图片", "仅排查玻璃背景异常时开启；图片保存在抖音私有目录。", state.diagnostics) {
+            state.setBoolean(ModuleSettings.DIAGNOSTICS, it)
+        }
+    }
+    if (state.option("feed_layout_diagnostics") == "true" && state.feedLayoutReport.isBlank()) {
+        Text("等待布局报告：请打开抖音视频首页，再回到这里查看。", style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant)
+    }
+    if (state.option("feed_layout_diagnostics") == "true" && state.feedLayoutReport.isNotBlank()) SettingsCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("视频底部控件诊断", style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+            Text("只含控件类名、资源 ID 和屏幕坐标；不收集视频或页面文字。播放时自动更新。",
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Text(state.feedLayoutReport, style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant, maxLines = 16)
+            ModuleGlassButton(onClick = {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("SleepyLiquid feed layout", state.feedLayoutReport))
+                Toast.makeText(context, "布局诊断已复制", Toast.LENGTH_SHORT).show()
+            }) { Text("复制布局诊断") }
         }
     }
     SettingsCard {
@@ -187,20 +289,6 @@ private fun ColumnScope.HomeScreen(state: ModuleAppState) {
     }
     Text("设置自动保存，返回抖音后生效。", Modifier.padding(horizontal = 4.dp),
         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-    SectionHeading("Dock 前景层次")
-    SettingsCard {
-        SettingSwitch("文字浮起", "开启浮在透镜上；关闭后沉入玻璃并随透镜折射", state.raisedLabels, state.bottomGlass) {
-            state.setBoolean(ModuleSettings.RAISED_LABELS, it)
-        }
-        SettingsDivider()
-        SettingSwitch("图标浮起", "独立控制导航图标的玻璃层次", state.raisedIcons, state.bottomGlass) {
-            state.setBoolean(ModuleSettings.RAISED_ICONS, it)
-        }
-        SettingsDivider()
-        SettingSwitch("角标浮起", "未读消息小红点的玻璃层次", state.raisedBadges, state.bottomGlass) {
-            state.setBoolean(ModuleSettings.RAISED_BADGES, it)
-        }
-    }
 }
 
 @Composable
@@ -209,14 +297,17 @@ private fun ColumnScope.AboutScreen(onNotices: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     SettingsCard {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-            Surface(shape = RoundedCornerShape(19.dp), color = colors.primaryContainer) {
-                Box(Modifier.size(60.dp), contentAlignment = Alignment.Center) {
-                    Text("S", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = colors.primary)
-                }
-            }
-            Text("SleepyDYYT", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = colors.onSurface)
-            Text("作者  cold577 / Sleepy", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_sleepyliquid_rounded),
+                contentDescription = "SleepyLiquid 图标", modifier = Modifier.size(60.dp))
+            Text("SleepyLiquid", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = colors.onSurface)
+            Text("作者  Cold577 / Lingion", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            Text("Lingion 是 Sleepy 的开发者，提供液态玻璃渲染。Cold577 负责抖音模块适配。",
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             Text("${BuildConfig.VERSION_NAME}  (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ModuleGlassButton({ openSource(context, "https://github.com/Cold577") }, Modifier.weight(1f)) { Text("Cold577 · GitHub") }
+                ModuleGlassButton({ openSource(context, "https://github.com/lingion") }, Modifier.weight(1f)) { Text("Lingion · GitHub") }
+            }
         }
     }
     SectionHeading("使用与来源")
@@ -229,25 +320,32 @@ private fun ColumnScope.AboutScreen(onNotices: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         SettingsDivider()
-        ModuleGlassButton(onClick = onNotices, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("开源来源与许可") }
-        ModuleGlassButton(onClick = { openSource(context, "https://github.com/Kerry1020/sleepy-liquid-glass") },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Sleepy 液态玻璃源码") }
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ModuleGlassButton(onClick = onNotices, modifier = Modifier.fillMaxWidth()) { Text("开源来源与许可") }
+            ModuleGlassButton(onClick = { openSource(context, "https://github.com/Kerry1020/sleepy-liquid-glass") },
+                modifier = Modifier.fillMaxWidth()) { Text("Sleepy 液态玻璃源码") }
+        }
     }
     Text("界面排版参考 shadcn/ui 与 KomoUI；玻璃由 Sleepy 渲染。",
         Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 }
 
 @Composable
-private fun NoticesDialog(onClose: () -> Unit) {
+private fun ColumnScope.NoticesPage() {
     val context = LocalContext.current
     val notice = remember(context) {
         listOf("third_party/NOTICE.txt", "third_party/LUCIDE-LICENSE.txt").joinToString("\n\n") { path ->
             context.assets.open(path).bufferedReader().use { it.readText() }
         }
     }
-    AlertDialog(onDismissRequest = onClose, title = { Text("开源来源与许可") },
-        text = { Text(notice, Modifier.verticalScroll(rememberScrollState())) },
-        confirmButton = { TextButton(onClick = onClose) { Text("关闭") } })
+    Text("渲染组件、图标与第三方许可", style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    SettingsCard {
+        SelectionContainer {
+            Text(notice, Modifier.fillMaxWidth().padding(20.dp), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
 }
 
 private fun openSource(context: Context, url: String) = startIntent(context, Intent(Intent.ACTION_VIEW, Uri.parse(url)))

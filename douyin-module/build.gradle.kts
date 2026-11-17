@@ -7,13 +7,22 @@ android {
     namespace = "io.github.cold577.sleepydouyin"
     compileSdk = 37
     defaultConfig {
-        applicationId = "io.github.cold577.sleepydouyin"
+        applicationId = "io.github.cold577.sleepyliquid"
         minSdk = 33
         targetSdk = 35
-        versionCode = 42
-        versionName = "0.3.29-adapter"
+        versionCode = 79
+        versionName = "0.3.66-adapter"
     }
     buildFeatures { compose = true; buildConfig = true }
+    buildTypes {
+        getByName("release") {
+            // Same local certificate permits an in-place update. Disable app
+            // debugging overhead without renaming Xposed/reflection entry points.
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+            isMinifyEnabled = false
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

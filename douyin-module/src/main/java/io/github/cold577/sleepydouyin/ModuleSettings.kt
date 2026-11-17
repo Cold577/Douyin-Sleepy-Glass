@@ -20,31 +20,72 @@ internal object ModuleSettings {
     const val RAISED_LABELS = "dock_raised_labels"
     const val RAISED_ICONS = "dock_raised_icons"
     const val RAISED_BADGES = "dock_raised_badges"
+    const val RUNTIME_FRAMEWORK = "runtime_framework"
     const val RUNTIME_TIME = "runtime_time"
     const val RUNTIME_MODULE = "runtime_module"
     const val RUNTIME_HOST_VERSION = "runtime_host_version"
     const val RUNTIME_HOST_CODE = "runtime_host_code"
     const val RUNTIME_TOP = "runtime_top"
     const val RUNTIME_BOTTOM = "runtime_bottom"
+    const val FEED_LAYOUT_REPORT = "feed_layout_report"
     val defaultLabels = listOf("精选", "推荐", "关注", "朋友", "同城", "热点", "直播", "团购", "经验", "商城", "短剧", "听抖音")
     data class Appearance(val hideChannels: Boolean = false, val hiddenLabels: Set<String> = emptySet(),
         val diagnostics: Boolean = false, val topGlass: Boolean = true,
         val bottomGlass: Boolean = true, val immersiveNavigation: Boolean = true,
         val raisedLabels: Boolean = true, val raisedIcons: Boolean = true, val raisedBadges: Boolean = true,
         val options: Map<String, String> = emptyMap(), val dockArtwork: Bitmap? = null)
-    val uri: Uri = Uri.parse("content://io.github.cold577.sleepydouyin.settings")
+    val uri: Uri = Uri.parse("content://${BuildConfig.APPLICATION_ID}.settings")
     fun preferences(context: Context) = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+    /** Reset only user choices; retain discovered destinations and runtime reports. */
+    fun restoreDefaults(context: Context) {
+        SettingsHistory.checkpoint(context)
+        DockArtwork.removeCustomImage(context)
+        val edit = preferences(context).edit()
+        LayoutOptions.defaults.keys.forEach { edit.remove(it) }
+        listOf(HIDE_CHANNELS, HIDDEN_LABELS, DIAGNOSTICS, TOP_GLASS, BOTTOM_GLASS,
+            IMMERSIVE_NAVIGATION, RAISED_LABELS, RAISED_ICONS, RAISED_BADGES).forEach { edit.remove(it) }
+        // A fresh revision also invalidates a host that still holds the custom bitmap.
+        check(edit.putString("dock_icon_revision", java.util.UUID.randomUUID().toString()).commit()) {
+            "Unable to persist default settings"
+        }
+    }
     private var artworkRevision = "0"
     private var artwork: Bitmap? = null
+    private var artworkBytes: ByteArray? = null
+    /** Host-private recovery packet; a provider cold-start failure must not reset the user's appearance. */
+    private fun cachedPacket(context: Context): Bundle? = runCatching {
+        val file = android.util.AtomicFile(java.io.File(context.filesDir, "sleepy-appearance-cache"))
+        val bytes = file.readFully()
+        require(bytes.size <= 1_048_576)
+        val parcel = android.os.Parcel.obtain()
+        try {
+            parcel.unmarshall(bytes, 0, bytes.size); parcel.setDataPosition(0)
+            parcel.readBundle(ModuleSettings::class.java.classLoader)
+        } finally { parcel.recycle() }
+    }.getOrNull()
+    private fun savePacket(context: Context, packet: Bundle) {
+        runCatching {
+            val parcel = android.os.Parcel.obtain()
+            val bytes = try { parcel.writeBundle(Bundle(packet).apply {
+                artworkBytes?.let { putByteArray("dock_icon_png", it) }
+            }); parcel.marshall() } finally { parcel.recycle() }
+            val file = android.util.AtomicFile(java.io.File(context.filesDir, "sleepy-appearance-cache"))
+            val stream = file.startWrite()
+            try { stream.write(bytes); file.finishWrite(stream) } catch (failure: Exception) { file.failWrite(stream); throw failure }
+        }
+    }
     fun readForHost(context: Context): Appearance? = runCatching {
-        context.contentResolver.call(uri, "read", null, Bundle().apply {
+        val live = runCatching { context.contentResolver.call(uri, "read", null, Bundle().apply {
             putString("known_icon_revision", artworkRevision)
-        })?.let {
+        }) }.getOrNull()
+        (live ?: cachedPacket(context))?.let {
             val revision = it.getString("dock_icon_revision", "0")
             if (revision != artworkRevision) {
-                artwork = DockArtwork.decode(it.getByteArray("dock_icon_png"))
+                artworkBytes = it.getByteArray("dock_icon_png")
+                artwork = DockArtwork.decode(artworkBytes)
                 artworkRevision = revision
             }
+            if (live != null) savePacket(context, live)
             Appearance(hideChannels = it.getBoolean(HIDE_CHANNELS),
                 hiddenLabels = it.getStringArrayList(HIDDEN_LABELS).orEmpty().toSet(),
                 diagnostics = it.getBoolean(DIAGNOSTICS), topGlass = it.getBoolean(TOP_GLASS, true),
@@ -64,11 +105,17 @@ internal object ModuleSettings {
         runCatching { context.contentResolver.call(uri, "report_bottom", null,
             Bundle().apply { putStringArrayList(KNOWN_LABELS, ArrayList(labels)) }) }
     }
-    fun reportRuntime(context: Context, top: Boolean, bottom: Boolean) {
+    fun reportFeedLayout(context: Context, report: String) {
+        runCatching { context.contentResolver.call(uri, "report_feed_layout", null, Bundle().apply {
+            putString(FEED_LAYOUT_REPORT, report.take(6000))
+        }) }
+    }
+    fun reportRuntime(context: Context, top: Boolean, bottom: Boolean, framework: String) {
         runCatching {
             val host = context.packageManager.getPackageInfo(context.packageName, 0)
             context.contentResolver.call(uri, "report_runtime", null, Bundle().apply {
                 putString(RUNTIME_MODULE, BuildConfig.VERSION_NAME)
+                putString(RUNTIME_FRAMEWORK, framework.take(120))
                 putString(RUNTIME_HOST_VERSION, host.versionName)
                 putLong(RUNTIME_HOST_CODE, host.longVersionCode)
                 putBoolean(RUNTIME_TOP, top)
@@ -88,6 +135,12 @@ class SettingsProvider : ContentProvider() {
         if (caller != app.applicationInfo.uid && "com.ss.android.ugc.aweme" !in packages) {
             throw SecurityException("Settings are only available to the scoped host")
         }
+        if (method == "report_feed_layout") {
+            if ("com.ss.android.ugc.aweme" !in packages) throw SecurityException("Only the host reports feed layout")
+            val report = extras?.getString(ModuleSettings.FEED_LAYOUT_REPORT)?.take(6000) ?: return null
+            ModuleSettings.preferences(app).edit().putString(ModuleSettings.FEED_LAYOUT_REPORT, report).apply()
+            return Bundle.EMPTY
+        }
         if (method == "report_runtime") {
             if ("com.ss.android.ugc.aweme" !in packages) throw SecurityException("Only the host reports runtime state")
             val module = extras?.getString(ModuleSettings.RUNTIME_MODULE)?.take(64) ?: return null
@@ -97,6 +150,7 @@ class SettingsProvider : ContentProvider() {
             ModuleSettings.preferences(app).edit()
                 .putLong(ModuleSettings.RUNTIME_TIME, System.currentTimeMillis())
                 .putString(ModuleSettings.RUNTIME_MODULE, module)
+                .putString(ModuleSettings.RUNTIME_FRAMEWORK, extras.getString(ModuleSettings.RUNTIME_FRAMEWORK, "").take(120))
                 .putString(ModuleSettings.RUNTIME_HOST_VERSION, host)
                 .putLong(ModuleSettings.RUNTIME_HOST_CODE, code)
                 .putBoolean(ModuleSettings.RUNTIME_TOP, extras.getBoolean(ModuleSettings.RUNTIME_TOP))

@@ -1,8 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <queries><package android:name="com.ss.android.ugc.aweme" /></queries>
-    <application android:label="SleepyDYYT" android:icon="@drawable/ic_sleepydyyt" android:allowBackup="false"
+    <application android:label="SleepyLiquid" android:icon="@mipmap/ic_sleepyliquid" android:roundIcon="@mipmap/ic_sleepyliquid" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
-        <provider android:name=".SettingsProvider" android:authorities="io.github.cold577.sleepydouyin.settings"
+        <provider android:name=".SettingsProvider" android:authorities="${applicationId}.settings"
             android:exported="true" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>

@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -179,6 +180,9 @@ internal fun ModuleSleepyDock(
     foreground: DockForeground = DockForeground(),
     allowVerticalScroll: Boolean = false,
     platterStyle: LiquidGlassStyle? = null,
+    maxItemExtentDp: Float = FlClashDockPhysics.MAX_ITEM_EXTENT,
+    fitLensToItem: Boolean = false,
+    drawPlatter: Boolean = true,
 ) {
     if (items.isEmpty()) return
 
@@ -211,6 +215,10 @@ internal fun ModuleSleepyDock(
     var materialDark by remember(backdrop, dark, colorScheme, backdropAppearanceEnabled) { mutableStateOf(dark) }
     val ordinaryTint = if (sampledLuma == null) selectionColors.unselectedContent
         else if (materialDark) Color.White else Color.Black
+    val requestedSelectionTint = if (LayoutOptions.value(options, "selected_accent") == "true")
+        LayoutOptions.accent(options) else selectionColors.selectedContent
+    val selectedContentTint = if (platterStyle != null) readableHostAccent(requestedSelectionTint,
+        darkBackground = ordinaryTint.luminance() > .5f) else requestedSelectionTint
     val lumaObserver by rememberUpdatedState(LocalDockLumaObserver.current)
     // Retain only the actual sibling backing. The raised lens must include
     // its haze, continuous corners, border and fading selection, not a second
@@ -266,11 +274,11 @@ internal fun ModuleSleepyDock(
     // ── 尺寸与排版计算 ──
     val barHeightDp = heightDp.dp
     val barPaddingDp = FlClashDockPhysics.BAR_PADDING.dp
-    val maxExtentDp = FlClashDockPhysics.MAX_ITEM_EXTENT.dp
+    val maxExtentDp = maxItemExtentDp.coerceAtLeast(48f).dp
     val edgeMarginDp = edgeMargin.dp
     val totalWidthModifier = Modifier
         .padding(horizontal = edgeMarginDp)
-        .widthIn(max = maxExtentDp * count + barPaddingDp * 4)
+        .widthIn(max = if (fitLensToItem && count == 1) barHeightDp else maxExtentDp * count + barPaddingDp * 4)
         .fillMaxWidth()
 
     var barWidthPx by remember { mutableFloatStateOf(0f) }
@@ -279,9 +287,9 @@ internal fun ModuleSleepyDock(
     var lensCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val isLtr = layoutDirection == LayoutDirection.Ltr
 
-    val layout = remember(barWidthPx, density.density, count, heightDp) {
+    val layout = remember(barWidthPx, density.density, count, heightDp, fitLensToItem) {
         val spanDp = (barWidthPx / density.density) - FlClashDockPhysics.BAR_PADDING * 2f
-        if (heightDp < 50f && count > 1) {
+        if ((heightDp < 50f || fitLensToItem) && count > 1) {
             val padding = FlClashDockPhysics.BAR_PADDING
             val pitch = ((spanDp - padding * 2f) / count).coerceAtLeast(1f)
             FlClashDockPhysics.DockLayout(pitch, pitch + padding * 2f, padding)
@@ -625,23 +633,26 @@ internal fun ModuleSleepyDock(
                     .notifyBackdropDraw(platterSignal)
                     .layerBackdrop(platterBackdrop)
                     .shadow(
-                        elevation = (12 * shadowStrength).dp,
+                        elevation = (if (drawPlatter) 12 * shadowStrength else 0f).dp,
                         shape = platterShape,
                         clip = false,
                         ambientColor = colorScheme.scrim.copy(alpha = (if (dark) 0.25f else 0.16f) * shadowStrength),
                         spotColor = colorScheme.scrim.copy(alpha = (if (dark) 0.35f else 0.22f) * shadowStrength),
                     )
                     .background(
-                        color = platterStyle?.tint ?: colorScheme.surfaceContainer.copy(alpha = if (dark) 0.72f else 0.88f),
+                        // Optical glass already applies its tint once. The flat
+                        // fill is only a fallback when no backdrop is supplied.
+                        color = if (!drawPlatter || backdrop != null) Color.Transparent
+                            else platterStyle?.tint ?: colorScheme.surfaceContainer.copy(alpha = if (dark) 0.72f else 0.88f),
                         shape = platterShape,
                     )
-                    .then(if (baseMaterialProbe?.drawBorder != false && baseMaterialProbe?.disableRawEdges != true) Modifier.border(
+                    .then(if (drawPlatter && baseMaterialProbe?.drawBorder != false && baseMaterialProbe?.disableRawEdges != true) Modifier.border(
                         width = (if (platterStyle != null) .5f else 1f).dp,
                         color = if (dark) Color.White.copy(alpha = 0.12f) else Color(0x1F000000),
                         shape = platterShape,
                     ) else Modifier)
                     .then(
-                        if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        if (drawPlatter && backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             Modifier.drawPlainBackdrop(
                                 backdrop = backdrop,
                                 shape = { platterShape },
@@ -745,6 +756,7 @@ internal fun ModuleSleepyDock(
                         selectedIndex = semanticSelected,
                         onActivate = ::activateDestination,
                         foreground = foreground,
+                        selectedTint = selectedContentTint,
                     )
                 }
             }
@@ -1017,7 +1029,7 @@ internal fun ModuleSleepyDock(
                         DestinationsRow(
                             items = items,
                             layout = layout,
-                            tint = selectionColors.selectedContent,
+                            tint = selectedContentTint,
                             foreground = foreground,
                                 itemTransform = { computeInsideTransform(it) },
                         )
@@ -1029,7 +1041,7 @@ internal fun ModuleSleepyDock(
                 .clearAndSetSemantics {}) {
                 DestinationsRow(items, layout, ordinaryTint,
                     selectedIndex = semanticSelected, foreground = foreground, raisedLayer = true,
-                    selectedTint = if (LayoutOptions.value(options, "selected_accent") == "true") Color(0xFFFE2C55) else selectionColors.selectedContent)
+                    selectedTint = selectedContentTint)
             }
         }
     }
@@ -1111,7 +1123,7 @@ private fun DestinationsRow(
                     val itemTint = if (index == selectedIndex) selectedTint ?: tint else tint
                     if (item.icon >= 0) Box(modifier = Modifier.size(item.iconSize.dp)) {
                         if (foreground.iconsRaised == raisedLayer) {
-                            if (raisedLayer) ModuleIcon(item.icon, Color.Black.copy(alpha = .32f),
+                            if (raisedLayer && itemTint.luminance() > .5f) ModuleIcon(item.icon, Color.Black.copy(alpha = .32f),
                                 Modifier.size(item.iconSize.dp).offset(y = 1.dp))
                             ModuleIcon(item.icon, itemTint, Modifier.size(item.iconSize.dp))
                         }
@@ -1123,14 +1135,14 @@ private fun DestinationsRow(
                             else Box(Modifier.align(Alignment.TopEnd).size(7.dp).background(Color(0xFFE93451), CircleShape))
                         }
                     }
-                    if (item.icon >= 0 && item.showLabel) Spacer(Modifier.height(FlClashDockPhysics.LABEL_GAP.dp))
+                    if (item.icon >= 0 && item.showLabel) Spacer(Modifier.height(item.labelGap.dp))
                     if (item.showLabel) Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = item.label,
                         color = if (foreground.labelsRaised == raisedLayer) itemTint else Color.Transparent,
                         fontSize = item.labelSize?.sp ?: if (item.icon < 0) 13.sp else FlClashDockPhysics.LABEL_SIZE.sp,
                         fontWeight = if (index == selectedIndex) FontWeight.Bold else FontWeight.Medium,
-                        style = androidx.compose.ui.text.TextStyle(shadow = if (raisedLayer)
+                        style = androidx.compose.ui.text.TextStyle(shadow = if (raisedLayer && itemTint.luminance() > .5f)
                             Shadow(Color.Black.copy(alpha = .35f), Offset(0f, 1f), 2f) else null),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1158,11 +1170,29 @@ private data class DockLensClip(val left: Float, val top: Float, val width: Floa
 }
 
 internal data class ModuleDockItem(val label: String, val icon: Int, val badge: Boolean = false,
-    val badgeText: String? = null, val labelSize: Float? = null, val showLabel: Boolean = true, val iconSize: Float = 24f)
+    val badgeText: String? = null, val labelSize: Float? = null, val showLabel: Boolean = true, val iconSize: Float = 24f,
+    val labelGap: Float = FlClashDockPhysics.LABEL_GAP)
 
 internal data class DockForeground(val labelsRaised: Boolean = false, val iconsRaised: Boolean = false,
     val badgesRaised: Boolean = false) {
     val anyRaised get() = labelsRaised || iconsRaised || badgesRaised
+}
+
+/** Preserve the chosen hue while avoiding dark accents on dark glass and vice versa.
+ * The pane's CPU band classifier supplies the light/dark endpoint; no GPU readback. */
+private fun readableHostAccent(color: Color, darkBackground: Boolean): Color {
+    val backdropLuma = if (darkBackground) .035f else .92f
+    val target = if (darkBackground) Color.White else Color.Black
+    fun contrast(ink: Color): Float {
+        val luma = ink.luminance()
+        return (maxOf(luma, backdropLuma) + .05f) / (minOf(luma, backdropLuma) + .05f)
+    }
+    if (contrast(color) >= 4.5f) return color
+    for (step in 1..10) {
+        val candidate = lerp(color, target, step / 10f)
+        if (contrast(candidate) >= 4.5f) return candidate
+    }
+    return target
 }
 
 /** Material selection roles shared by segmented tabs and both floating Dock materials. */

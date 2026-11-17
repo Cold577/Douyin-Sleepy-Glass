@@ -12,6 +12,8 @@ internal fun GlassNavigation(backdrop: Backdrop, dark: Boolean, page: Int, onPag
     modifier: Modifier = Modifier) {
     val items = remember { listOf(ModuleDockItem("主页", 0), ModuleDockItem("设置", 1), ModuleDockItem("关于", 2)) }
     CompositionLocalProvider(LocalModuleDark provides dark) {
-        ModuleSleepyDock(items, page, onPage, modifier, backdrop)
+        ModuleSleepyDock(items, page, onPage, modifier, backdrop,
+            foreground = DockForeground(labelsRaised = true, iconsRaised = true),
+            fitLensToItem = true)
     }
 }
