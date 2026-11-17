@@ -1,10 +1,72 @@
-# SleepyDYYT0.3.29 current validation — 2026-11-16
+# SleepyLiquid 0.3.66 current build — 2026-11-17
 
-- `:douyin-module:assembleDebug` succeeded. No test suites added or run.
-- Code42 installed preserving preferences; preferences SHA-256 unchanged. Phone Download APK SHA-256 matches the build. Host explicitly launched. No complete UI acceptance claimed.
-- Drawer circle and channel capsule now meet at their optical edges. The round body shifts4dp inside its existing48dp touch target; the group has no inter-control layout gap. Separate circle and capsule geometry is retained, along with the existing click/selection callbacks.
-- Group width uses the smaller of the saved channel count and the currently unhidden native channel count, so hidden channels reserve no blank slots. Menu/search restore and shared bottom accessory capsule from0.3.28 are retained.
-- Pending: actual joined contour and seam on light/dark moving scenes; drawer/channel/accessory clicks; outside/Back dismissal; font/scale/count variants; prior comment, speed-press, live and photo performance scenarios. No stable60FPS claim.
+- `:douyin-module:assembleRelease --offline --no-configuration-cache --console=plain -x :douyin-module:lintVitalRelease` succeeded with JDK 17 and Android SDK 37. No automated tests or phone UI/performance tests were run, following the user's request to test personally.
+- Version `0.3.66-adapter` / code79; application ID `io.github.cold577.sleepyliquid`. APK v2 signature verified with the existing local certificate. Release debugging is disabled.
+- APK SHA-256 `5dbc1c1ba85676c9f48d8d65f2a622f3621adb4573ded02b0e626662fc29a48d`, size 26,330,690 bytes. Packaged shader matches the runtime source and Xposed metadata is present.
+- The latest composition scheduling, conservative opaque-layer selection and cancellable settling scans require user device validation. No measured speedup or stable 90 FPS claim is made.
+- Homepage group-purchase top/bottom black bands remain unresolved. Lint Vital is excluded because PrivateApiDetector crashes parsing the valid host DEX class `X.1E0b`; no lint success is claimed.
+- Full change and verification scope: [0.3.66 build record](douyin-module/docs/2026-11-17-0366-latest-frame-publication.md). Historical sections below describe earlier builds.
+
+---
+
+# SleepyDYYT 0.3.38 feed control placement — 2026-11-16
+
+- Integrated the supplied 0.3.37 source bundle. Saved 41.0.0 layout evidence shows the feed pager is hosted beside `bottom_space`; relying on the obfuscated `ABOVE` rule ID could skip the viewport and foreground adjustment.
+- The pager now anchors to its observed feed parent; caption/search/action foreground adjustment runs independently of the pager rule mutation. The progress bar has one absolute `ProSeekBarView / weu` placement path after the viewport pass, so a second incremental pass cannot overwrite it.
+- `:douyin-module:assembleDebug --offline --no-configuration-cache --console=plain` succeeded on Windows with JDK 17 and Android SDK 37.0.0.
+- Version 0.3.38-adapter / code51. APK size 33,827,569 bytes; SHA-256 `a2a3800e042f9d829cee26cfd90f38405251909e75d76d329c4c240dbcc2b203`.
+- V2 certificate SHA-256 matches the existing 0.3.29 debug APK: `9f498710716b1b47be509a80b24404f4c5ea08a3dd327a4607e4b6afac000f0c`.
+- No test suite run. ADB currently detects no phone; on-device progress placement, caption clearance and seek-touch acceptance remain pending.
+
+---
+
+# SleepyDYYT 0.3.37 stable progress placement — 2026-11-16
+
+- User reports the progress bar still jumps vertically. Changed seek placement from incremental correction based on clipped visible bounds to a stable absolute translation computed from the unshifted screen geometry each scan.
+- Exact target: `ProSeekBarView` resource `weu`, translated only as much as needed to keep its bottom 8dp above the Dock top. Original translation is retained for teardown; when Dock geometry changes, the stable target is recomputed without accumulating offsets.
+- Based on code46 report: seek bounds [0,2593][1280,2663], Dock [0,2572][1280,2744].
+- `:douyin-module:assembleDebug` succeeded on ARM64 Ubuntu with JDK 17 and Android SDK 37.0 / Build Tools 37.0.0; metadata confirms code50 / 0.3.37-adapter.
+- APK SHA-256: `2f74198a135535dc02ef4847bc9488c014b05b2b0a04aa13cb2fb7b152088e66`.
+- Device visual/touch verification pending.
+
+---
+
+# SleepyDYYT 0.3.33 overlay diagnostic build — 2026-11-16
+
+- Direct read-only screen inspection confirms Douyin's accessibility progress bar center at y=2628 in a root [0,0][1280,2800], while the bottom Dock occupies [0,2572][1280,2744]; the bar is within the Dock region. Focus-mode controls also appear at y=2714.
+- The progress widget was not included in the prior report because it may be hosted outside VideoViewHolderRootView. This build expands bottom-quarter geometry capture to the whole decor view hierarchy, including narrow classes with `progress`/`seek` in the type name.
+- `:douyin-module:assembleDebug` succeeded on ARM64 Ubuntu with JDK 17 and Android SDK 37.0 / Build Tools 37.0.0; metadata confirms code46 / 0.3.33-adapter. APK SHA-256: `9ad37b5349f2d4b87d8adac7e76627aa733bfcb91f775e0968ecfc37dd511c78`.
+- No content text, frames, captions or IDs are collected. Device install pending.
+
+---
+
+# SleepyDYYT 0.3.32 diagnostic build — 2026-11-16
+
+- User runtime report for code44 had exactly 32 candidates, matching the collector cap, and ended at y=2572 while root bottom was y=2800. This confirms the lowest screen region was omitted from the report.
+- `:douyin-module:assembleDebug` succeeded on ARM64 Ubuntu with JDK 17 and Android SDK 37.0 / Build Tools 37.0.0. Output metadata confirms versionCode 45 / versionName 0.3.32-adapter. No tests run.
+- Device install and expanded report capture pending.
+- Collector now focuses on the bottom quarter, allows up to 64 candidates, and includes the Dock bounds and per-candidate overlap flag. It records only view class/resource IDs/geometry/translation, not content text or pixels.
+- No visual fix is claimed until the actual seek/progress control is identified from the expanded report.
+
+---
+
+# SleepyDYYT 0.3.31 diagnostic build — 2026-11-16
+
+- User screenshots confirm module connection at 0.3.30/code43 and Douyin 41.0.0; the reported seek-bar offset was not effective.
+- `:douyin-module:assembleDebug` succeeded on ARM64 Ubuntu with JDK 17 and Android SDK 37.0 / Build Tools 37.0.0. No test suites added or run.
+- VersionCode 44 / versionName 0.3.31-adapter. Device install and layout report capture are pending.
+- This build adds an in-app report of lower-feed thin/wide view class names, resource IDs, screen bounds and translation only. It does not collect video frames, visible text, captions or content IDs. The report appears on SleepyDYYT Home after a video feed scan and can be copied for diagnosis.
+- No new visual offset is claimed; the previous guessed seek-track offset did not take effect and is retained only pending actual control identification.
+- Debug APK uses the same local debug signing key used by this phone build environment. Device install and report capture are not yet verified.
+
+---
+
+# SleepyDYYT 0.3.30 current validation — 2026-11-16
+
+- `:douyin-module:assembleDebug` succeeded on ARM64 Ubuntu with JDK 17 and Android SDK 37.0 / Build Tools 37.0.0. No test suites added or run.
+- VersionCode 43 / versionName 0.3.30-adapter. APK SHA-256: `eb467d7550060520b5197907a5de1bcadf7aea438bf0931d95dd059f6d53d986`.
+- The seek-control name-based offset did not take effect on the user's device; this approach was unverified and is superseded by runtime layout diagnosis.
+- Prior 0.3.29 drawer and Dock changes are retained. No stable60FPS claim.
 - Historical sections below refer to earlier versions.
 
 ---

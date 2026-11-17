@@ -1,8 +1,20 @@
-# SleepyDYYT
+# SleepyLiquid
 
-抖音独立液态玻璃模块。作者：**cold577 / Sleepy**。
+抖音独立液态玻璃模块。作者：**Cold577 / Lingion**。Lingion 是 Sleepy 的开发者，Cold577 负责抖音模块适配。
 
-使用 Compose 与 Sleepy 液态玻璃运行库；宿主适配独立编写，不包含 DYLT 的代码、接口或渲染模块。当前开发版 **0.3.29-adapter / code42**，包名 `io.github.cold577.sleepydouyin`。
+使用 Compose 与 Sleepy 液态玻璃运行库；宿主适配独立编写，不包含 DYLT 的代码、接口或渲染模块。当前开发版 **0.3.66-adapter / code79**，包名 `io.github.cold577.sleepyliquid`。
+
+0.3.66 调整抖音连续滑动的背景更新：每个采样显示周期合成一次最新输入，跳过被后续不透明背景完整覆盖的播放器，并取消上一轮滑动遗留的延迟扫描。手机效果由用户验证，首页团购内容的顶底黑带尚未确认消除。详见 [本次修改与构建记录](douyin-module/docs/2026-11-17-0366-latest-frame-publication.md)。
+
+0.3.64 针对滑杆端点反向拖动和设置页切换优化：设置滑杆的连续光学位置直接跟随输入，业务数值继续按刻度取整，松手保留 Sleepy 回弹；限制端点外累积距离。设置页仅保留一个实时玻璃页面，源背景录制后直接复用，页面底色改为缓存画刷直绘，保留全高滚动与 Dock 后方透明内容。交付同签名非调试 Release 包，实机提速幅度尚未测量。详见 [本次修改与构建记录](douyin-module/docs/2026-11-17-0364-slider-and-page-performance.md)。
+
+0.3.63 修正设置软件浮动 Dock 背后的整屏截断：滚动视口恢复全高，将 Dock 避让空间放入滚动内容末尾，内容可经过玻璃后方，最后一项仍可滚到 Dock 上方。详见 [本次修正记录](douyin-module/docs/2026-11-17-0363-settings-dock-viewport.md)。
+
+0.3.62 将输入遮挡判断限定为获得焦点且弹出键盘的编辑框，避免首页常驻私信回复框触发顶底栏隐藏。设置内容避让完整 Dock 区域，关于页操作按钮增加间距；桌面改用自适应图标。二级页与折叠分组参考 Sleepy 的 content / expand 动画；数值滑杆补充原值标记、刻度、端点轨道，并接入 Sleepy PR #442 的滑杆材质。构建、签名及包内容检查通过，手机效果与性能改善仍待用户实测。详见 [本次实现与构建记录](douyin-module/docs/2026-11-17-0362-shared-feed-layout-and-slider.md)。
+
+0.3.53 的安装包标识已改变。LSPosed 需要重新启用 SleepyLiquid 并选择抖音作用域；设置与头像已在当前连接设备上从旧包迁移。玻璃采样目标为 90Hz，并请求同分辨率的 90Hz 显示模式；实际刷新率由系统决定，采样次数不等于显示帧数。
+
+0.3.54 新增设置折叠分组、数值直接输入与范围限制、一步撤回、主页诊断开关和同页许可；调整快捷动作目标与连续换页重新发现。构建与包检查通过，新版实机复核待手机重新连接。详见 [本次改动与验证记录](douyin-module/docs/2026-11-16-settings-and-source-refresh.md)。
 
 ## 功能
 
@@ -15,6 +27,7 @@
 - 二级设置页使用独立标题和返回按钮，一级页底栏在二级页收起；玻璃选项有着色选中态。
 - 设置中的颜色模式、频道显示、图标显示样式和快捷动作统一使用 Sleepy Dock 选择组，共享托盘和滑动透镜，支持点击、水平拖动与键盘／无障碍选择；垂直手势交还页面滚动。
 - 底栏支持自定义按钮图片、将发布圆钮改为个人主页、当前作品快捷动作（点赞／评论／收藏／分享）与整页下移；高度和下边距支持滑块。图片存入模块私有目录，不上传。
+- 设置按玻璃与颜色、顶栏与抽屉、底栏与按钮、触感与沉浸、内容与入口、标签文字归类；设置最底部可恢复默认或撤回上一次修改。
 
 顶栏保留菜单与搜索，频道抽屉入口为独立圆按钮，与频道胶囊贴合并保留各自轮廓；抽屉为窄版双列轻描边选项，共用一块 Sleepy 玻璃背景。底部快捷动作与独立个人入口合用一个胶囊，保留各自点击目标。
 
@@ -24,9 +37,11 @@
 
 需要 JDK17、Android SDK37。设置 `JAVA_HOME` 与 `ANDROID_HOME`，在根目录运行：
 
-```powershell
-./gradlew.bat :douyin-module:assembleDebug --console=plain
+```sh
+./gradlew :douyin-module:assembleDebug --console=plain
 ```
+
+Windows PowerShell 使用 `./gradlew.bat :douyin-module:assembleDebug --console=plain`。
 
 产物：`douyin-module/build/outputs/apk/debug/douyin-module-debug.apk`。
 安装后在 LSPosed 启用模块，作用域选择抖音，然后重新启动抖音。
