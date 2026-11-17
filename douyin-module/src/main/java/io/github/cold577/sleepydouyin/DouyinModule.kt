@@ -26,10 +26,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 class DouyinModule : XposedModule() {
-    private val adapters = WeakHashMap<Activity, DouyinAdapter>()
+    private val adapters = WeakHashMap<Activity, HostGlassAdapter>()
     private val hookedCallbacks = ConcurrentHashMap.newKeySet<Method>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val playerEvents = AtomicInteger()
+    private val playerPostPending = AtomicBoolean()
+    private val sourceChangePending = AtomicBoolean()
 
     override fun onPackageReady(param: XposedModuleInterface.PackageReadyParam) {
         if (param.packageName != TARGET || !param.isFirstPackage || !installed.compareAndSet(false, true)) return
@@ -53,20 +55,48 @@ class DouyinModule : XposedModule() {
         runCatching { hookPlayerDispatchers(param.classLoader) }.onFailure {
             log(Log.WARN, TAG, "player event registration unavailable; initial samples only", it)
         }
+        runCatching {
+            val presenter = Class.forName("com.ss.android.ugc.aweme.feed.search_article.nativecard.LongArticleMiniAppCardPresenter", false, param.classLoader)
+            val getView = presenter.getMethod("getView")
+            // Both attachment paths and the bind lifecycle are present in the
+            // supplied APK. Observe their exact card owner after host behavior.
+            for (method in presenter.declaredMethods.filter { it.name in setOf("onBindSafe", "LLLJ", "LLLJIL", "unBindSafe") }) {
+                hook(method).intercept { chain ->
+                    val unbinding = method.name == "unBindSafe"
+                    val previousCard = if (unbinding) runCatching { getView.invoke(chain.thisObject) as? View }.getOrNull() else null
+                    val result = chain.proceed()
+                    runCatching {
+                        val card = previousCard ?: chain.thisObject?.let { getView.invoke(it) } as? View
+                        if (card != null) {
+                            fun register() {
+                                if (unbinding) ArticleCardSources.remove(card) else ArticleCardSources.register(card)
+                                adapters.values.forEach { it.pulse(changed = true) }
+                            }
+                            if (Looper.myLooper() == Looper.getMainLooper()) register() else mainHandler.post { register() }
+                        }
+                    }.onFailure { log(Log.WARN, TAG, "article card source observation failed", it) }
+                    result
+                }
+            }
+        }.onFailure { log(Log.WARN, TAG, "article card source registration unavailable", it) }
         hook(Activity::class.java.getDeclaredMethod("onResume")).intercept { chain ->
             val result = chain.proceed()
             val activity = chain.thisObject as? Activity
             if (activity != null && activity.javaClass.name in HOME_ACTIVITIES) {
                 runCatching {
                     if (activity.packageManager.getPackageInfo(TARGET, 0).versionName == "41.0.0") {
-                        adapters.getOrPut(activity) { DouyinAdapter(activity, resolver) { message -> log(Log.INFO, TAG, message) } }.resume()
+                        adapters.getOrPut(activity) {
+                            if (activity.javaClass.name == ArticleGlassAdapter.ACTIVITY) ArticleGlassAdapter(activity) { message -> log(Log.INFO, TAG, message) }
+                            else DouyinAdapter(activity, frameworkName, resolver) { message -> log(Log.INFO, TAG, message) }
+                        }.resume()
                     } else log(Log.WARN, TAG, "unrecognized target version; native UI retained")
                 }.onFailure { log(Log.ERROR, TAG, "adapter attach failed; native UI retained", it) }
                 val weak = WeakReference(activity)
                 for (delay in longArrayOf(700L, 2400L, 5500L)) {
                     Handler(Looper.getMainLooper()).postDelayed({
                         val current = weak.get()
-                        if (current != null && !current.isFinishing && !current.isDestroyed && current.hasWindowFocus()) {
+                        if (current != null && !current.isFinishing && !current.isDestroyed && current.hasWindowFocus() &&
+                            HostAppearanceReader.last?.options?.get("feed_layout_diagnostics") == "true") {
                             runCatching { dumpContract(current) }.onFailure {
                                 log(Log.ERROR, TAG, "contract scan failed", it)
                             }
@@ -129,9 +159,12 @@ class DouyinModule : XposedModule() {
                     val event = playerEvents.incrementAndGet()
                     if (event == 1 || event % 120 == 0) log(Log.INFO, TAG, "player event=$name count=$event")
                     // Never log content IDs or other business arguments.
-                    mainHandler.post {
+                    if (name in SOURCE_CHANGE_EVENTS) sourceChangePending.set(true)
+                    if (playerPostPending.compareAndSet(false, true)) mainHandler.post {
+                        playerPostPending.set(false)
+                        val changed = sourceChangePending.getAndSet(false)
                         for (adapter in adapters.values.toList()) runCatching {
-                            if (stop) adapter.stopBurst() else adapter.pulse(name in SOURCE_CHANGE_EVENTS)
+                            adapter.pulse(changed)
                         }.onFailure { log(Log.WARN, TAG, "source event handling failed", it) }
                     }
                     result
@@ -197,7 +230,7 @@ class DouyinModule : XposedModule() {
     companion object {
         const val TARGET = "com.ss.android.ugc.aweme"
         const val MAIN = "com.ss.android.ugc.aweme.main.MainActivity"
-        private val HOME_ACTIVITIES = setOf(MAIN, "com.ss.android.ugc.aweme.splash.SplashActivity")
+        private val HOME_ACTIVITIES = setOf(MAIN, "com.ss.android.ugc.aweme.splash.SplashActivity", ArticleGlassAdapter.ACTIVITY)
         const val TAG = "SleepyDouyin"
         private val installed = AtomicBoolean(false)
         private val FRAME_REQUEST_EVENTS = setOf("onPlayProgressChange", "onPlaying", "onResumePlay", "onRenderFirstFrame", "onRenderFirstFrameFromResume", "onSeekEnd")

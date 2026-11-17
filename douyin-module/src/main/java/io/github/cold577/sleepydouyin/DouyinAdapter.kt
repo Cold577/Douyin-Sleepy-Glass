@@ -19,24 +19,33 @@ import org.json.JSONObject
 import kotlin.math.abs
 
 /** Version-scoped host adapter, discovered from the supplied APK and the device's view contract. */
-internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurfaceResolver?, private val report: (String) -> Unit) {
+internal class DouyinAdapter(private val activity: Activity, private val framework: String, resolver: VideoSurfaceResolver?, private val report: (String) -> Unit) : HostGlassAdapter {
     private val root = activity.window.decorView
     private val presentation = HostPresentationGate(root)
     private val handler = Handler(Looper.getMainLooper())
-    private val sampler = VideoSampler(root, ::saveStatus, resolver)
+    private val sampler = VideoSampler(root, ::saveStatus, resolver, ::watchSources)
     private val edgeLayout = FeedEdgeLayout { mutation -> if (touchHeld) traceInteraction(mutation) }
+    private val feedSuggestions = FeedSuggestionVisibility()
     private val systemNavigation = SystemNavigationLayout(activity.window)
     private val topLayout = TopBarLayout()
     private val drawer = ChannelDrawer(activity) { scheduleScan(0); sampler.request() }
     private val diagnostics = RenderDiagnostics(activity.filesDir)
     private val frameMetrics = HostFrameMetrics(activity.window)
-    private var appearance = ModuleSettings.Appearance()
+    private val glassFrameRate = GlassFrameRate(activity.window)
+    private var appearance = HostAppearanceReader.last ?: ModuleSettings.Appearance()
+    private var settingsReady = HostAppearanceReader.last != null
+    private var settingsEpoch = 0
     private var reportedLabels: Set<String> = emptySet()
     private var lastRuntimeReportAt = 0L
     private var reportedRuntime: Pair<Boolean, Boolean>? = null
+    private var lastFeedLayoutReportAt = 0L
+    private var lastFeedLayoutReport = ""
     private var bottom: GlassPane? = null
     private var bottomBinding: HostDockBinding? = null
     private var channelBinding: HostDockBinding? = null
+    private var actionScene: View? = null
+    // All three top parts follow host channel chrome, never their individual media crops.
+    private val topAppearance = PaneAppearance(sampleMedia = false)
     private val topPanes = linkedMapOf<String, GlassPane>()
     private val top: GlassPane? get() = topPanes.values.firstOrNull()
     private var active = false
@@ -53,10 +62,14 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
     private val interactionTrace = org.json.JSONArray()
     private var lastInteractionGeometry = ""
     private var scanDue = Long.MAX_VALUE
+    private var watchedPagers: List<ViewGroup> = emptyList()
+    private var pagerGeometry = 0L
+    private var settleUntil = 0L
     private var lastScanAt = 0L
     private var scanCount = 0
     private var scanCostNs = 0L
     private var scanMaxNs = 0L
+    private val settleScan = Runnable { scheduleScan(0) }
     private val scan = Runnable {
         scanDue = Long.MAX_VALUE
         if (active) {
@@ -81,12 +94,14 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
         }
         bottomBinding?.refresh()
         channelBinding?.refresh()
+        if (topPanes.isNotEmpty()) topLayout.updateForeground(topIsDark())
         topPanes.values.forEach { it.syncPlacement() }
         bottom?.syncPlacement()
         drawer.pane?.syncPlacement()
-        topPanes.values.forEach { it.refreshNativeFills() }
+        // The three top panes share one native container. Clear it once per draw.
+        top?.refreshNativeFills()
         bottom?.refreshNativeFills()
-        if (sampler.needsSourceDiscovery()) scheduleScan(0)
+        watchSources()
         sampler.onHostDraw()
         true
     }
@@ -95,12 +110,50 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
     }
     init { root.viewTreeObserver.addOnWindowFocusChangeListener(focusListener) }
 
-    fun resume() {
-        if (closed) return
+    // Also called from sampling ticks: video Surface updates need not invalidate the host view tree.
+    private fun watchSources() {
+        var geometry = 17L
+        fun mix(value: Int) { geometry = geometry * 31 + value }
+        for (pager in watchedPagers) {
+            mix(System.identityHashCode(pager)); mix(pager.scrollY); mix(pager.scrollX)
+            mix(pager.translationY.toInt()); mix(pager.translationX.toInt()); mix(pager.childCount)
+            for (index in 0 until pager.childCount) {
+                val child = pager.getChildAt(index)
+                mix(System.identityHashCode(child)); mix(child.top); mix(child.left)
+                mix(child.translationY.toInt()); mix(child.translationX.toInt()); mix(child.visibility)
+            }
+        }
+        val now = SystemClock.uptimeMillis()
+        if (geometry != pagerGeometry) {
+            pagerGeometry = geometry
+            settleUntil = now + 400
+            // Geometry follows every host frame in VideoSampler. Full discovery
+            // traverses thousands of host views and should not compete at 30Hz.
+            scheduleScan((80 - (now - lastScanAt)).coerceAtLeast(0))
+        } else if (sampler.needsSourceDiscovery() && now - lastScanAt >= 48 || now < settleUntil && now - lastScanAt >= 64 ||
+            now - lastScanAt >= 750) scheduleScan(0)
+    }
+
+    private fun topIsDark(): Boolean = topAppearance.dark.value
+
+    override fun resume() {
+        if (closed || active) return
         if (touchHeld) traceInteraction("resume focus=${root.hasWindowFocus()}")
         active = true
         lastRuntimeReportAt = 0L
-        ModuleSettings.readForHost(activity)?.let { appearance = it }
+        val epoch = ++settingsEpoch
+        fun loadSettings(attempt: Int) {
+            HostAppearanceReader.load(activity) { value ->
+                if (closed || !active || epoch != settingsEpoch) return@load
+                if (value != null) { appearance = value; settingsReady = true; scheduleScan(0) }
+                if (value == null && attempt < 3) handler.postDelayed({
+                    if (active && !closed && epoch == settingsEpoch) loadSettings(attempt + 1)
+                }, longArrayOf(250, 1000, 2500)[attempt])
+                if (appearance.topGlass || appearance.bottomGlass) glassFrameRate.apply() else glassFrameRate.restore()
+            }
+        }
+        loadSettings(0)
+        if (appearance.topGlass || appearance.bottomGlass) glassFrameRate.apply() else glassFrameRate.restore()
         sampler.resume()
         frameMetrics.resume()
         topPanes.values.forEach { it.resumePane() }
@@ -114,11 +167,14 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
         scheduleScan(if (bottom == null) 200 else 0)
     }
 
-    fun pause() {
+    override fun pause() {
+        if (!active) return
         if (touchHeld) traceInteraction("pause focus=${root.hasWindowFocus()}")
         active = false
-        drawer.close()
+        topLayout.cancelPress()
+        drawer.close(immediate = true)
         handler.removeCallbacks(scan)
+        handler.removeCallbacks(settleScan)
         scanDue = Long.MAX_VALUE
         sampler.pause()
         frameMetrics.pause()
@@ -135,12 +191,14 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
         layoutObserver = null
     }
 
-    fun close() {
+    override fun close() {
         if (closed) return
         pause()
         closed = true
+        actionScene = null
         if (root.viewTreeObserver.isAlive) root.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener)
         sampler.configure(null, emptyList())
+        feedSuggestions.restore()
         edgeLayout.restore()
         systemNavigation.restore()
         topLayout.restore()
@@ -152,9 +210,10 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
         bottom = null
         diagnostics.close()
         frameMetrics.close()
+        glassFrameRate.restore()
     }
 
-    fun pulse(changed: Boolean = false) {
+    override fun pulse(changed: Boolean) {
         if (Looper.myLooper() != Looper.getMainLooper()) { handler.post { pulse(changed) }; return }
         if (active) {
             if (changed) sampler.sourceChanged()
@@ -162,11 +221,15 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
             sampler.pulse()
         }
     }
-    fun stopBurst() { sampler.stopBurst() }
+    override fun stopBurst() { sampler.stopBurst() }
 
-    fun touch(event: MotionEvent) {
+    override fun touch(event: MotionEvent) {
+        topLayout.touch(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                // A new gesture supersedes the previous gesture's settling probes.
+                // Reusing one cancellable task prevents rapid swipes stacking scans.
+                handler.removeCallbacks(settleScan)
                 touchHeld = true
                 interactionStarted = SystemClock.uptimeMillis()
                 while (interactionTrace.length() > 0) interactionTrace.remove(0)
@@ -185,6 +248,7 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
                 val dx = abs(event.rawX - touchX)
                 val dy = abs(event.rawY - touchY)
                 if (dy > dx * 1.3f && dy > 12 * root.resources.displayMetrics.density) {
+                    if (!verticalGesture) sampler.feedMotion(true)
                     verticalGesture = true
                     scheduleScan((50 - (SystemClock.uptimeMillis() - lastScanAt)).coerceAtLeast(0))
                 }
@@ -204,7 +268,13 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
                 }
                 touchHeld = false
                 if (carouselGesture) { sampler.carouselMotion(false); scheduleScan(32) }
-                if (verticalGesture) { scheduleScan(0); handler.postDelayed({ scheduleScan(0) }, 80) }
+                if (verticalGesture) {
+                    sampler.feedMotion(false)
+                    settleUntil = SystemClock.uptimeMillis() + 650
+                    scheduleScan(0)
+                    handler.removeCallbacks(settleScan)
+                    for (delay in longArrayOf(80, 180, 360, 650)) handler.postDelayed(settleScan, delay)
+                }
                 carouselGesture = false; gestureEligible = false
                 verticalGesture = false
             }
@@ -245,22 +315,34 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
     }
 
     private fun discover() {
-        if (!root.hasWindowFocus() || activity.isDestroyed) return
+        if (!settingsReady || !root.hasWindowFocus() || activity.isDestroyed) return
         val nodes = ArrayList<View>()
+        val sourceNodes = ArrayList<View>()
         val visibleBounds = Rect()
-        fun visit(node: View) {
-            // Parent traversal already guarantees ancestor visibility and alpha.
-            if (nodes.size >= 6000 || node.visibility != View.VISIBLE || node.alpha <= 0f ||
+        fun visit(node: View, parentVisible: Boolean = true) {
+            if (sourceNodes.size >= 6000 || node.visibility != View.VISIBLE || node.alpha <= 0f ||
                 node.tag?.toString()?.startsWith("sleepy-independent-pane-") == true) return
-            if (!node.getGlobalVisibleRect(visibleBounds)) return
-            nodes.add(node)
-            if (node is ViewGroup) for (i in 0 until node.childCount) visit(node.getChildAt(i))
+            // Retain attached incoming feed sources even while clipped offscreen.
+            // Only visible nodes participate in host layout/navigation discovery.
+            sourceNodes.add(node)
+            val visible = parentVisible && node.getGlobalVisibleRect(visibleBounds)
+            if (visible) nodes.add(node)
+            if (node is ViewGroup) for (i in 0 until node.childCount) visit(node.getChildAt(i), visible)
         }
         visit(root)
+        watchedPagers = nodes.filterIsInstance<ViewGroup>().filter {
+            it.javaClass.name == "com.ss.android.ugc.aweme.common.widget.RTViewPager" ||
+                it.javaClass.name == "com.ss.android.ugc.aweme.homepage.perfopt.switchsmooth.ui.RTMainFlippableViewPager"
+        }
         presentation.update(nodes)
+        if (!touchHeld) feedSuggestions.update(nodes, appearance.flag("hide_feed_suggestions"), appearance.flag("hide_feed_collections"))
+        if (!appearance.flag("top_drawer") || !appearance.topGlass || appearance.topMode == "hidden") drawer.close()
         (topPanes.values + listOfNotNull(bottom)).forEach { it.setPresentationVisible(!presentation.hidden) }
         if (presentation.hidden) {
             drawer.close()
+            // The host owns the comment transition. Keep the established feed
+            // viewport throughout opening/closing; restoring it here changes the
+            // animation's coordinate space and forces a second resize on return.
             scheduleScan(160)
             return
         }
@@ -316,7 +398,8 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
             for ((name, region) in regions) {
                 val pane = topPanes.getOrPut(name) {
                     paneChanged = true
-                    GlassPane(topContainer, activity, name, separate = true)
+                    GlassPane(topContainer, activity, name, separate = true, appearance = topAppearance,
+                        nativePress = topLayout.motion(name))
                 }
                 pane.place(region)
                 pane.setAppearance(appearance)
@@ -348,13 +431,14 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
                         left += opticalInset
                         right = left + (40 * pane.container.resources.displayMetrics.density).toInt()
                     }
-                    drawer.toggle(anchor, channelBinding?.drawerItems().orEmpty(), appearance)
+                    drawer.toggle(anchor, channelBinding?.drawerItems().orEmpty(), appearance, topAppearance)
                 }) {
                     scheduleScan(0); sampler.pulse()
                 }
             }
             channelBinding?.update(appearance, force = true)
         } }
+        if (topPanes.isNotEmpty()) topLayout.updateForeground(topIsDark())
         // Only the currently visible channel branch supplies pixels. Other channels
         // can retain live SurfaceViews while being covered by the active page.
         val channelPager = nodes.firstOrNull {
@@ -372,6 +456,9 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
             it.childCount > 0 && bottomBar?.parent?.let { parent -> it.parent === parent } == true }
         val sceneRoot = channelPage ?: destination
         val sceneNodes = if (sceneRoot == null) emptyList() else nodes.filter {
+            it === channelPager || within(it, sceneRoot)
+        }
+        val sceneSources = if (sceneRoot == null) emptyList() else sourceNodes.filter {
             it === channelPager || within(it, sceneRoot)
         }
         // Prefer a large, currently visible video surface. Preloaded off-screen holders are excluded.
@@ -398,30 +485,88 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
         }.maxByOrNull { image -> Rect().let { image.getGlobalVisibleRect(it); it.width().toLong() * it.height() } }
         val content = photo ?: texture ?: surface
         if (appearance.bottomGlass && bottomBar != null && bottomContainer != null && !freezeLayout) {
-            edgeLayout.apply(nodes, bottomBar, bottomContainer, systemNavigation.bottomInset, appearance.flag("control_drop"))
+            val seekInset = edgeLayout.seekForegroundInset(nodes, bottomBar)
+            edgeLayout.apply(nodes, bottomBar, bottomContainer, systemNavigation.bottomInset,
+                appearance.flag("control_drop"), seekInset)
         } else if (!appearance.bottomGlass) edgeLayout.restore()
+        // Run the exact native seek-control correction after the viewport pass. This
+        // keeps it above the Dock during touch freezes and prevents any general feed
+        // geometry pass from overwriting its absolute target translation.
+        if (appearance.bottomGlass && bottomBar != null) {
+            edgeLayout.applySeekBar(nodes, bottomBar)
+        }
         if (presentation.layoutFrozen) scheduleScan(160)
         val runtime = topPanes.isNotEmpty() to (bottom != null)
         val now = SystemClock.elapsedRealtime()
         if (runtime != reportedRuntime || now - lastRuntimeReportAt >= 10_000 || lastRuntimeReportAt == 0L) {
             reportedRuntime = runtime
             lastRuntimeReportAt = now
-            ModuleSettings.reportRuntime(activity, runtime.first, runtime.second)
+            ModuleSettings.reportRuntime(activity, runtime.first, runtime.second, framework)
         }
         val ancestors = generateSequence(content) { it.parent as? View }.toSet()
         val item = ancestors.firstOrNull { (it.parent as? View)?.javaClass?.name == "com.ss.android.ugc.aweme.common.widget.RTViewPager" }
             ?: ancestors.firstOrNull { it.javaClass.name == "com.ss.android.ugc.aweme.ad.feed.VideoViewHolderRootView" }
-        bottomBinding?.setShortcut(if (appearance.flag("shortcut_enabled"))
-            NativeFeedActions.resolve(item ?: sceneRoot, appearance.option("shortcut_action")) {
+        // Capture only technical geometry for thin, wide views near the lower feed
+        // region. Never persist TextView.text, descriptions, content IDs or pixels.
+        // This lets the module screen report real host class/resource IDs so the
+        // seek control can be targeted instead of guessed from its name.
+        if (appearance.flag("feed_layout_diagnostics") && item != null && now - lastFeedLayoutReportAt >= 1800L) {
+            lastFeedLayoutReportAt = now
+            val rootBounds = Rect()
+            root.getGlobalVisibleRect(rootBounds)
+            val density = root.resources.displayMetrics.density
+            val minWidth = (root.width * .14f).toInt()
+            val maxHeight = (56 * density).toInt().coerceAtLeast(1)
+            // Bias the sample to the last quarter of the screen; the prior 32-row
+            // cap filled with captions/actions and excluded the lowest seek controls.
+            val minY = rootBounds.top + (rootBounds.height() * .75f).toInt()
+            val dockBounds = Rect().takeIf { bottomBar?.getGlobalVisibleRect(it) == true }
+            // Player controls may live in an activity-level overlay rather than in
+            // the feed item. Scan the whole visible decor tree; keep narrow explicit
+            // progress widgets as well as wide thin tracks in the bottom quarter.
+            val candidates = nodes.filter { candidate ->
+                val type = candidate.javaClass.name.lowercase()
+                val seekWidget = type.contains("progress") || type.contains("seek")
+                generateSequence(candidate as View?) { it.parent as? View }.any { it === root } &&
+                    candidate.height in 1..maxHeight &&
+                    (candidate.width >= minWidth || seekWidget) &&
+                    Rect().let { bounds -> candidate.getGlobalVisibleRect(bounds) &&
+                        bounds.bottom > minY && bounds.bottom <= rootBounds.bottom }
+            }.sortedBy { candidate -> Rect().let { candidate.getGlobalVisibleRect(it); it.top } }
+                .take(64)
+            val layoutReport = buildString {
+                append("feed-page=").append(item.javaClass.simpleName)
+                append("; root=").append(rootBounds.toShortString())
+                append("; dock=").append(dockBounds?.toShortString() ?: "-")
+                append("; candidates=").append(candidates.size)
+                for (candidate in candidates) {
+                    val bounds = Rect()
+                    candidate.getGlobalVisibleRect(bounds)
+                    val resource = runCatching { candidate.resources.getResourceEntryName(candidate.id) }.getOrNull() ?: "-"
+                    val parentName = (candidate.parent as? View)?.javaClass?.simpleName ?: "-"
+                    append('\n').append(candidate.javaClass.simpleName)
+                        .append(" id=").append(resource)
+                        .append(" bounds=").append(bounds.toShortString())
+                        .append(" transY=").append("%.1f".format(candidate.translationY))
+                        .append(" dockOverlap=").append(dockBounds?.let { Rect.intersects(bounds, it) } ?: false)
+                        .append(" parent=").append(parentName)
+                }
+            }.take(5500)
+            if (layoutReport != lastFeedLayoutReport) {
+                lastFeedLayoutReport = layoutReport
+                ModuleSettings.reportFeedLayout(activity, layoutReport)
+            }
+        }
+        actionScene = sceneRoot
+        bottomBinding?.setShortcut(if (appearance.flag("shortcut_enabled") && bottomBinding?.isHomeDestination() == true)
+            NativeFeedActions.resolve({ actionScene?.takeIf { active && bottomBinding?.isHomeDestination() == true } }, appearance.option("shortcut_action")) {
                 scheduleScan(0); sampler.pulse()
             } else null)
         val currentPanes = topPanes.values.toList() + listOfNotNull(bottom, drawer.pane)
         val paneBounds = currentPanes.associateWith { it.bounds() }
         fun outsideBars(node: View): Boolean = (title == null || !within(node, title)) &&
             (bottomBar == null || !within(node, bottomBar)) && node.id != 2131415589
-        fun touchesPane(node: View): Boolean = Rect().let { visible -> node.getGlobalVisibleRect(visible) &&
-            paneBounds.values.filterNotNull().any { Rect.intersects(visible, it) } }
-        val mediaNodes = sceneNodes.filter { (it is SurfaceView || it is TextureView) && outsideBars(it) &&
+        val mediaNodes = sceneSources.filter { (it is SurfaceView || it is TextureView) && outsideBars(it) &&
             it.width > root.width * .55f }
         // Each bar has its own producer. In a live list the bottom may intersect a
         // different visible player than the top; the largest global player is insufficient.
@@ -431,22 +576,22 @@ internal class DouyinAdapter(private val activity: Activity, resolver: VideoSurf
                 node.getGlobalVisibleRect(it) && Rect.intersects(it, bounds)
             } }
         }
-        val contentRoots = sceneNodes.filter {
-            it.javaClass.name in setOf("com.ss.android.ugc.aweme.o.c2feed.core.ui.C2FeedRecyclerView",
+        val contentRoots = sceneSources.filter {
+            ArticleCardSources.contains(it) || it.javaClass.name in setOf("com.ss.android.ugc.aweme.o.c2feed.core.ui.C2FeedRecyclerView",
                 "com.bytedance.locallife.groupon.guesslike.contain.GuessLikeRecyclerView",
                 "com.bytedance.android.ec.hybrid.list.view.ECHybridRecyclerView",
                 "com.ss.android.ugc.aweme.im.sdk.module.session.rips.list.SessionListCheckDrawRV",
                 "com.ss.android.ugc.aweme.profile.ui.widget.FpsRecyclerViewTouchLog",
-                "com.ss.android.ugc.aweme.c2page.impl.temp.C2RecommendBgMask") && touchesPane(it)
+                "com.ss.android.ugc.aweme.c2page.impl.temp.C2RecommendBgMask")
         }.toSet()
-        val backgroundLayers = sceneNodes.filter { node ->
+        val backgroundLayers = sceneSources.filter { node ->
             if (!outsideBars(node)) false else if (node in mediaNodes || node in contentRoots) true
             else if (contentRoots.any { within(node, it) }) false else {
                 val backgroundOnly = node.background != null &&
                     (title == null || !within(title, node)) && (bottomBar == null || !within(bottomBar, node))
                 // Include actual page artwork and gradients even when they are siblings
                 // of a retained video. Draw leaves/backgrounds only, never their subtree.
-                (node is ImageView || backgroundOnly) && node.width > root.width * .8f && touchesPane(node)
+                (node is ImageView || backgroundOnly) && node.width > root.width * .8f
             }
         }
         val photoPage = photo != null || sceneNodes.any { it.javaClass.name.startsWith("com.bytedance.ies.ugc.aweme.photos.") }

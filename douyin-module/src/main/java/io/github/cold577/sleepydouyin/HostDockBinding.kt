@@ -8,7 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal data class ChannelAction(val label: String, val selected: Boolean, val click: () -> Unit)
-internal data class DockAction(val label: String, val icon: Int, val click: () -> Unit)
+internal data class DockAction(val label: String, val icon: Int, val enabled: Boolean = true, val click: () -> Unit)
 internal data class PaneDockSpec(
     val items: List<ModuleDockItem>, val selected: Int, val compact: Boolean,
     val foreground: DockForeground, val onSelect: (Int) -> Unit, val onPublish: (() -> Unit)? = null,
@@ -30,6 +30,7 @@ internal class HostDockBinding(val native: View, private val pane: GlassPane, pr
     private var reported = emptySet<String>()
     private var publisher: View? = null
     private var quickAction: DockAction? = null
+    private var quickPresentation: DockAction? = null
     private data class BadgeState(var seenAt: Long, var zeros: Int, var text: String?)
     private val unread = java.util.WeakHashMap<View, BadgeState>()
     private var settings = ModuleSettings.Appearance()
@@ -47,7 +48,17 @@ internal class HostDockBinding(val native: View, private val pane: GlassPane, pr
     fun update(appearance: ModuleSettings.Appearance, force: Boolean = false) {
         settings = appearance; pane.setAppearance(appearance); refresh(force)
     }
-    fun setShortcut(action: DockAction?) { quickAction = action }
+    fun setShortcut(action: DockAction?) {
+        quickAction = action
+        val previous = quickPresentation
+        if (action == null) quickPresentation = null
+        else if (quickPresentation?.let { it.label == action.label && it.icon == action.icon && it.enabled == action.enabled } != true) {
+            // Keep the presentation callback stable while the native target changes.
+            quickPresentation = DockAction(action.label, action.icon, action.enabled) { quickAction?.click?.invoke() }
+        }
+        if (previous !== quickPresentation) refresh(force = true)
+    }
+    fun isHomeDestination(): Boolean = description.optString("selected") == "首页"
     fun drawerItems(): List<ChannelAction> {
         val order = LayoutOptions.ordered(settings.options, "drawer_order")
         return catalog.filter { it.second !in settings.hiddenLabels && it.first.isEnabled }
@@ -126,20 +137,22 @@ internal class HostDockBinding(val native: View, private val pane: GlassPane, pr
                 if (label == "消息") null else count,
                 labelSize = if (compact) 12.5f else if (style == "both") 10f else 14f,
                 showLabel = compact || style == "text" || style == "both",
-                iconSize = if (style == "both") 22f else 26f)
+                iconSize = if (style == "both") 19f else 20f,
+                labelGap = if (compact) 2f else 1f)
         }
         pane.appearance.followForeground(window.map { it.third })
         native.alpha = 0f; decoration?.alpha = 0f
         native.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         pane.setDock(PaneDockSpec(items, window.indexOfFirst { it.first === current }, compact,
             if (compact) DockForeground(labelsRaised = true) else DockForeground(settings.raisedLabels, settings.raisedIcons, settings.raisedBadges),
-            select, if (publisher != null) publish else null, if (compact) openDrawer else null, settings,
+            select, if (publisher != null) publish else null, if (compact && settings.flag("top_drawer")) openDrawer else null, settings,
             detachedIndex = if (compact) -1 else window.indexOfFirst { it.second == "我" },
             publishLabel = if (profileButton) "个人主页" else "发布",
             publishSelected = profileButton && current === profile,
-            shortcut = if (!compact && settings.flag("shortcut_enabled")) quickAction else null))
+            shortcut = if (!compact && settings.flag("shortcut_enabled")) quickPresentation else null))
         description.put("state", "dock").put("selected", selected.single().second)
             .put("window", JSONArray(window.map { it.second })).put("mode", if (compact) settings.topMode else style)
+            .put("shortcut", quickPresentation?.label).put("shortcutEnabled", quickPresentation?.enabled ?: false)
     }
     fun describe(): JSONObject = description
     private fun readBadge(target: View, now: Long): BadgeState? {

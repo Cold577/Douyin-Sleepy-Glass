@@ -8,6 +8,7 @@ import android.view.PixelCopy
 import android.view.SurfaceView
 import android.view.TextureView
 import android.view.View
+import android.view.Surface
 import java.util.WeakHashMap
 import kotlin.math.roundToInt
 
@@ -21,7 +22,8 @@ internal class SceneMediaReader(private val resolver: VideoSurfaceResolver?, pri
             obsolete.forEach { buffers.remove(it)?.recycle() }
         }
     }
-    data class Result(val pixels: Bitmap?, val failed: Boolean)
+    data class Result(val pixels: Bitmap?, val failed: Boolean, val stale: Boolean = false,
+        val producer: Surface? = null)
     private data class Retry(var failures: Int = 0, var after: Long = 0)
     private val retries = WeakHashMap<View, Retry>()
     private val handler = Handler(Looper.getMainLooper())
@@ -30,6 +32,16 @@ internal class SceneMediaReader(private val resolver: VideoSurfaceResolver?, pri
 
     fun sourceChanged() { retries.clear() }
     fun retryDelay(view: View): Long = ((retries[view]?.after ?: 0) - SystemClock.uptimeMillis()).coerceAtLeast(0)
+    fun stillBound(view: View, producer: Surface?): Boolean {
+        if (!view.isAttachedToWindow) return false
+        if (view !is SurfaceView) return view is TextureView && view.isAvailable
+        if (producer?.isValid != true) return false
+        return runCatching {
+            if (view.javaClass.name == LIVE) resolver?.liveCandidates(view)?.any { it.surface === producer }
+                ?: (view.holder.surface === producer)
+            else (if (resolver == null) view.holder.surface else resolver.resolve(view)) === producer
+        }.getOrDefault(false)
+    }
 
     fun read(view: View, slot: Slot, valid: () -> Boolean, done: (Result) -> Unit) {
         val retry = retries.getOrPut(view) { Retry() }
@@ -44,14 +56,14 @@ internal class SceneMediaReader(private val resolver: VideoSurfaceResolver?, pri
             slot.buffers[view] = bitmap
         }
         val scratch = bitmap
-        fun finish(success: Boolean) {
+        fun finish(success: Boolean, producer: Surface? = null) {
             if (success) { retry.failures = 0; retry.after = 0 } else {
                 retry.failures++
                 // First frames commonly arrive shortly after the view is attached.
                 // Retry promptly, then bound idle/empty-producer polling to 2Hz.
                 retry.after = SystemClock.uptimeMillis() + minOf(500L, 16L shl (retry.failures - 1).coerceAtMost(5))
             }
-            done(Result(if (success) scratch else null, !success))
+            done(Result(if (success) scratch else null, !success, producer = producer))
         }
         requested++
         if (view is TextureView) {
@@ -72,9 +84,11 @@ internal class SceneMediaReader(private val resolver: VideoSurfaceResolver?, pri
             try {
                 val candidate = candidates[index]
                 PixelCopy.request(candidate.surface, scratch, { code ->
-                    if (!valid()) { done(Result(null, false)); return@request }
+                    if (!valid() || !stillBound(view, candidate.surface)) {
+                        done(Result(null, false, stale = true)); return@request
+                    }
                     if (code == PixelCopy.SUCCESS) {
-                        finish(true)
+                        finish(true, candidate.surface)
                     } else {
                         errors.add("${candidate.label}:$code")
                         if (index + 1 < candidates.size) copy(index + 1) else {

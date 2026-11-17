@@ -3,6 +3,7 @@ package io.github.cold577.sleepydouyin
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.View
+import android.view.WindowInsets
 import android.widget.EditText
 
 /** Hide home-only controls while native input/sheets cover the retained home row.
@@ -22,7 +23,11 @@ internal class HostPresentationGate(private val root: View) {
             node.javaClass.name == "com.ss.android.ugc.aweme.comment.widget.CommentNestedLayout" &&
                 Rect().let { node.getGlobalVisibleRect(it) && it.height() >= node.height * .25f && node.alpha >= .05f }
         }
-        val input = nodes.any { node -> node is EditText &&
+        // Shared videos keep an inline reply editor on the feed even at rest.
+        // Its presence must not hide the home glass. The actual IME and focused
+        // editor together identify text entry; comment sheets have their own gate.
+        val imeVisible = root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
+        val input = imeVisible && nodes.any { node -> node is EditText && node.isFocused &&
             Rect().let { node.getGlobalVisibleRect(it) && it.bottom > rootBounds.top + rootBounds.height() / 2 } }
         if (sheet) sheetSeenAt = now
         if (input) inputSeenAt = now

@@ -6,25 +6,27 @@ import android.os.SystemClock
 import android.widget.TextView
 import androidx.compose.runtime.mutableStateOf
 
-/** Match the host foreground first. Media luminance alone must not flip white navigation text. */
-internal class PaneAppearance {
+/** Native text seeds the first frame; the composed local background then owns contrast. */
+internal class PaneAppearance(private val sampleMedia: Boolean = true) {
     val dark = mutableStateOf(true)
     var labels: List<TextView> = emptyList()
     private var lastRead = 0L
     private var hasForeground = false
     private var lastSample = 0L
+    private var prioritySample = 0L
     val baseColor: Int get() = if (dark.value) Color.BLACK else Color.WHITE
     private var ownedForeground = false
 
     fun followForeground(nativeLabels: List<TextView>) {
         ownedForeground = nativeLabels.isNotEmpty()
+        if (SystemClock.uptimeMillis() - lastSample < 1200 && lastSample != 0L) return
         val values = nativeLabels.filter { Color.alpha(it.currentTextColor) >= 80 }
             .map { Color.luminance(it.currentTextColor) }.sorted()
         if (values.isNotEmpty()) { hasForeground = true; dark.value = values[values.size / 2] > .45f }
     }
 
     fun refresh(force: Boolean = false) {
-        if (ownedForeground) return
+        if (ownedForeground || lastSample != 0L && SystemClock.uptimeMillis() - lastSample < 1200) return
         val now = SystemClock.uptimeMillis()
         if (!force && now - lastRead < 200) return
         lastRead = now
@@ -34,18 +36,24 @@ internal class PaneAppearance {
         if (hasForeground) dark.value = luminances[luminances.size / 2] > .45f
     }
 
-    fun sample(bitmap: Bitmap) {
+    fun sample(bitmap: Bitmap, priority: Boolean = false, bodyHeightFraction: Float = 1f) {
         val now = SystemClock.uptimeMillis()
-        if (hasForeground || now - lastSample < 250) return
+        // Shared top panes use the channel region as their authoritative sample.
+        // Input is LocalBackdrop's final band, including page/letterbox backgrounds.
+        if (!sampleMedia && !priority && prioritySample != 0L && now - prioritySample < 1200) return
+        if (now - lastSample < 32 && !(priority && prioritySample == 0L)) return
+        if (priority) prioritySample = now
         lastSample = now
         var luminance = 0f
         // Sparse, fixed-cost fallback. Hysteresis avoids flipping on every changing video frame.
+        val bodyFraction = bodyHeightFraction.coerceIn(.05f, 1f)
         for (y in 0..3) for (x in 0..7) {
             luminance += Color.luminance(bitmap.getPixel(
-                ((x + .5f) * bitmap.width / 8).toInt().coerceAtMost(bitmap.width - 1),
-                ((y + .5f) * bitmap.height / 4).toInt().coerceAtMost(bitmap.height - 1)))
+                ((.08f + (x + .5f) * .84f / 8) * bitmap.width).toInt().coerceAtMost(bitmap.width - 1),
+                ((.5f + ((y + .5f) / 4 - .5f) * bodyFraction) * bitmap.height)
+                    .toInt().coerceIn(0, bitmap.height - 1)))
         }
         luminance /= 32
-        if (luminance < .3f) dark.value = true else if (luminance > .65f) dark.value = false
+        if (luminance < .17f) dark.value = true else if (luminance > .19f) dark.value = false
     }
 }

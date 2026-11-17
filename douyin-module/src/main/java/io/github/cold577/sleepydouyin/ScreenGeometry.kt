@@ -7,6 +7,19 @@ import android.view.View
 
 /** Local content to screen coordinates, including the host sidebar's scale/translation. */
 internal object ScreenGeometry {
+    /** A source batch shares one window-to-screen correction. Views keep their own transforms. */
+    class Frame(root: View) {
+        private val offset: FloatArray = floatArrayOf(0f, 0f).also { origin ->
+            Matrix().also { root.transformMatrixToGlobal(it) }.mapPoints(origin)
+            val screen = IntArray(2).also { root.getLocationOnScreen(it) }
+            origin[0] = screen[0] - origin[0]
+            origin[1] = screen[1] - origin[1]
+        }
+        fun matrix(view: View): Matrix = Matrix().also {
+            view.transformMatrixToGlobal(it)
+            it.postTranslate(offset[0], offset[1])
+        }
+    }
     fun matrix(view: View): Matrix = Matrix().also { matrix ->
         view.transformMatrixToGlobal(matrix)
         val origin = floatArrayOf(0f, 0f)

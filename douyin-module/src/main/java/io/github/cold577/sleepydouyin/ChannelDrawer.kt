@@ -3,28 +3,62 @@ package io.github.cold577.sleepydouyin
 import android.app.Activity
 import android.graphics.Rect
 import android.view.MotionEvent
+import android.view.Choreographer
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import kotlin.math.roundToInt
+import com.lingion.sleepy.ui.component.liquidglass.SpringState
+import com.lingion.sleepy.ui.component.liquidglass.SpringDescription
 
 /** Same-window drawer: no focus-stealing PopupWindow and no stretched top-bar bitmap. */
 internal class ChannelDrawer(private val activity: Activity, private val changed: () -> Unit) {
     companion object {
-        const val WIDTH_DP = 144
+        const val WIDTH_DP = 176
         const val ITEM_HEIGHT_DP = 48
         const val PADDING_DP = 8
     }
     private var overlay: FrameLayout? = null
+    private var panel: FrameLayout? = null
+    private val reveal = SpringState(0f)
+    private var closing = false
+    private var lastFrame = 0L
+    private var durationScale = 1f
+    private val choreographer = Choreographer.getInstance()
+    private val frame = object : Choreographer.FrameCallback {
+        override fun doFrame(time: Long) {
+            val scale = durationScale
+            if (scale <= 0f) reveal.jumpTo(if (closing) 0f else 1f)
+            else reveal.tickDelta(if (lastFrame == 0L) 1.0 / 60 else ((time - lastFrame) / 1_000_000_000.0).coerceIn(0.0, .032) / scale)
+            lastFrame = time
+            panel?.apply {
+                alpha = reveal.value.coerceIn(0f, 1f)
+                scaleX = .94f + .06f * reveal.value; scaleY = scaleX
+                translationY = -8f * resources.displayMetrics.density * (1f - reveal.value)
+            }
+            if (reveal.isRunning) choreographer.postFrameCallback(this)
+            else if (closing) close(immediate = true)
+        }
+    }
+    private fun animate(open: Boolean) {
+        durationScale = android.provider.Settings.Global.getFloat(activity.contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        closing = !open
+        lastFrame = 0
+        reveal.springTo(if (open) 1f else 0f, SpringDescription.withDampingRatio(
+            mass = 1.0, stiffness = if (open) 427.0 else 570.0, ratio = if (open) .625 else .78))
+        choreographer.removeFrameCallback(frame); choreographer.postFrameCallback(frame)
+    }
     var pane: GlassPane? = null
         private set
     private val back = OnBackInvokedCallback { close() }
     private var backRegistered = false
 
-    fun toggle(anchor: Rect, items: List<ChannelAction>, settings: ModuleSettings.Appearance) {
-        if (overlay != null) { close(); return }
+    fun toggle(anchor: Rect, items: List<ChannelAction>, settings: ModuleSettings.Appearance,
+        appearance: PaneAppearance = PaneAppearance()) {
+        if (overlay != null) { if (closing) animate(open = true) else close(); return }
         val decor = activity.window.decorView as FrameLayout
         val density = decor.resources.displayMetrics.density
         val edge = (12 * density).roundToInt()
@@ -44,9 +78,13 @@ internal class ChannelDrawer(private val activity: Activity, private val changed
                 View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
             panel.layout(x, y, x + width, y + height)
             overlay = surface
-            pane = GlassPane(panel, activity, "channel-drawer", separate = true).also { glass ->
+            this.panel = panel
+            panel.pivotX = (anchor.centerX() - origin[0] - x).toFloat().coerceIn(0f, width.toFloat())
+            panel.pivotY = 0f
+            panel.alpha = 0f
+            pane = GlassPane(panel, activity, "channel-drawer", separate = true, appearance = appearance).also { glass ->
                 glass.setAppearance(settings)
-                glass.setDrawer(items.map { item -> item.copy(click = { close(); item.click() }) })
+                glass.setDrawer(items.map { item -> item.copy(click = { item.click(); close() }) })
             }
             surface.setOnTouchListener { _, event ->
                 if (event.actionMasked == MotionEvent.ACTION_DOWN &&
@@ -55,21 +93,28 @@ internal class ChannelDrawer(private val activity: Activity, private val changed
             }
             activity.onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, back)
             backRegistered = true
+            reveal.jumpTo(0f); animate(open = true)
             changed()
         } catch (failure: Throwable) {
+            choreographer.removeFrameCallback(frame)
+            if (backRegistered) activity.onBackInvokedDispatcher.unregisterOnBackInvokedCallback(back)
+            backRegistered = false; this.panel = null
             pane?.close(); pane = null
             (surface.parent as? ViewGroup)?.removeView(surface); overlay = null
             throw failure
         }
     }
 
-    fun close() {
+    fun close(immediate: Boolean = false) {
         if (overlay == null) return
+        if (!immediate) { if (!closing) animate(open = false); return }
+        choreographer.removeFrameCallback(frame)
         if (backRegistered) activity.onBackInvokedDispatcher.unregisterOnBackInvokedCallback(back)
         backRegistered = false
         pane?.close(); pane = null
         (overlay?.parent as? ViewGroup)?.removeView(overlay)
         overlay = null
+        panel = null; closing = false
         changed()
     }
 }

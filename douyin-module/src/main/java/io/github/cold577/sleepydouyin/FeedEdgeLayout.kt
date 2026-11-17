@@ -1,5 +1,6 @@
 package io.github.cold577.sleepydouyin
 
+import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.view.View
@@ -8,10 +9,7 @@ import android.widget.FrameLayout
 import android.widget.RelativeLayout
 import java.util.WeakHashMap
 
-/** 41.0.0 native contract: feed pager is ABOVE bottom_space, while media and UI
- * are independent layers. Extend media below the bar; retain the UI's old bottom inset.
- * No player options, buffer geometry or touch callbacks are changed.
- */
+/** Extend the home feed behind the Dock while retaining native rules for restoration. */
 internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
     private val fills = WeakHashMap<View, Drawable>()
     private val alphas = WeakHashMap<View, Float>()
@@ -20,12 +18,55 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
     private val appliedMargins = WeakHashMap<View, Int>()
     private val reservedMargins = WeakHashMap<View, Int>()
     private val headerTranslations = WeakHashMap<View, Float>()
+    private val playerControlTranslations = WeakHashMap<View, Float>()
     private data class Padding(val left: Int, val top: Int, val right: Int, val bottom: Int)
     private val paddings = WeakHashMap<View, Padding>()
     private val clipping = WeakHashMap<ViewGroup, Boolean>()
 
+    private fun isFeedSeek(candidate: View, bottom: FrameLayout): Boolean =
+        candidate.javaClass.simpleName == "ProSeekBarView" &&
+            runCatching { candidate.resources.getResourceEntryName(candidate.id) == "weu" }.getOrDefault(false) &&
+            candidate.width >= bottom.width / 2 && candidate.isShown &&
+            Rect().let { candidate.getGlobalVisibleRect(it) }
+
+    /** Reserve space for the seek control as well as its gaps in the feed foreground. */
+    fun seekForegroundInset(nodes: List<View>, bottom: FrameLayout): Int {
+        if (bottom.height <= 0) return 0
+        val seek = nodes.firstOrNull { isFeedSeek(it, bottom) } ?: return 0
+        val gap = (16 * bottom.resources.displayMetrics.density).toInt()
+        return seek.height + 2 * gap
+    }
+
+    /** Keep the native seek control clear of the replacement Dock even during player
+     * touch/animation frames, when the broader feed viewport mutation is frozen. */
+    fun applySeekBar(nodes: List<View>, bottom: FrameLayout) {
+        if (bottom.height <= 0) return
+        // Douyin 41.0.0 exposes ProSeekBarView (id weu) as a feed overlay; the
+        // diagnostic confirms it can be outside the bottom-tab host's child tree even
+        // though its screen bounds overlap the Dock. Match by its exact class/resource
+        // identity and actual screen geometry, not by ancestry to MainBottomTabContainer.
+        val bottomLocation = IntArray(2).also(bottom::getLocationOnScreen)
+        val seekGap = (16 * bottom.resources.displayMetrics.density).toInt()
+        for (seek in nodes.filter { isFeedSeek(it, bottom) }) {
+            val original = playerControlTranslations.getOrPut(seek) { seek.translationY }
+            // Compute from the unshifted geometry and always assign an absolute target.
+            // Incrementing from the already translated/clipped visible rect each scan
+            // caused oscillation when the host re-laid out or clipped the seek view.
+            val location = IntArray(2)
+            seek.getLocationOnScreen(location)
+            val unshiftedBottom = location[1] + seek.height - (seek.translationY - original).toInt()
+            val targetBottom = bottomLocation[1] - seekGap
+            val requiredOffset = minOf(0, targetBottom - unshiftedBottom)
+            val expected = original + requiredOffset
+            if (kotlin.math.abs(seek.translationY - expected) >= 0.5f) {
+                audit("seek weu baseBottom=$unshiftedBottom targetBottom=$targetBottom translation ${seek.translationY} -> $expected")
+                seek.translationY = expected
+            }
+        }
+    }
+
     fun apply(nodes: List<View>, bottom: FrameLayout, container: FrameLayout, navigationInset: Int = 0,
-        controlDrop: Boolean = false) {
+        controlDrop: Boolean = false, seekInset: Int = 0) {
         var ancestor: View? = container
         while (ancestor != null) {
             ancestor.background?.takeIf { it is ColorDrawable }?.let {
@@ -87,10 +128,12 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
                 allowContentInPadding(list)
             }
         }
-        // Profile already fills the screen, but its grid clips the last 172px.
+        // The profile fills the screen. Reserve the floating Dock at the end
+        // of its list so the footer can scroll above it, while retaining edge coverage.
         for (list in nodes.filter { it.javaClass.name == "com.ss.android.ugc.aweme.profile.ui.widget.FpsRecyclerViewTouchLog" }) {
             val padding = paddings.getOrPut(list) { Padding(list.paddingLeft, list.paddingTop, list.paddingRight, list.paddingBottom) }
-            setPadding(list, padding.left, padding.top, padding.right, padding.bottom + navigationInset)
+            val gap = (12 * list.resources.displayMetrics.density).toInt()
+            setPadding(list, padding.left, padding.top, padding.right, padding.bottom + height + navigationInset + gap)
             allowContentInPadding(list)
         }
         // Groupon uses another page host with the same reserved bottom inset.
@@ -114,23 +157,20 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
         }
         for (pager in nodes.filter { it.javaClass.name == "com.ss.android.ugc.aweme.common.widget.RTViewPager" }) {
             val parent = pager.parent as? ViewGroup ?: continue
-            if (parent.id != 2131416447 || parent.findViewById<View>(2131364845) == null) continue
+            if (parent.id != 2131416447) continue
+            if (parent.findViewById<View>(2131364845) == null) continue
             val params = pager.layoutParams as? RelativeLayout.LayoutParams ?: continue
-            if (params.getRule(RelativeLayout.ABOVE) == 2131364845) {
-                audit("pager rule above bottom-space -> align bottom")
-                rules.putIfAbsent(pager, params.getRule(RelativeLayout.ABOVE) to params.getRule(RelativeLayout.ALIGN_PARENT_BOTTOM))
+            val above = params.getRule(RelativeLayout.ABOVE)
+            val alignBottom = params.getRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
+            if (above != 0 || alignBottom == 0) {
+                rules.putIfAbsent(pager, above to alignBottom)
                 params.removeRule(RelativeLayout.ABOVE)
                 params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
                 pager.layoutParams = params
             }
-            if (!rules.containsKey(pager)) continue
-            // The caption, related search and action column share this foreground root.
-            // Photo content belongs to a different sibling and keeps the extended viewport.
             for (foreground in nodes.filter { it.id == 2131362267 && within(it, pager) }) {
-                insetForeground(foreground, if (controlDrop) navigationInset else height + navigationInset)
+                insetForeground(foreground, if (controlDrop) navigationInset else height + navigationInset + seekInset)
             }
-            // Live preview uses a separate Tetris caption slot instead of feed i6.
-            // Restore the space lost when extending the pager under the bottom bar.
             for (caption in nodes.filter { it.id == 2131389590 && within(it, pager) }) {
                 val liveItem = generateSequence(caption.parent as? View) { it.parent as? View }
                     .firstOrNull { it.javaClass.name == "com.ss.android.ugc.aweme.feed.ui.LivePreviewFrameLayout" }
@@ -183,9 +223,11 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
         audit("restoreMedia rules=${rules.size} margins=${margins.size}")
         for ((view, original) in rules) {
             val params = view.layoutParams as? RelativeLayout.LayoutParams ?: continue
-            if (params.getRule(RelativeLayout.ABOVE) == 0 && params.getRule(RelativeLayout.ALIGN_PARENT_BOTTOM) != 0) {
-                params.addRule(RelativeLayout.ABOVE, original.first)
-                params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM, original.second)
+            if (params.getRule(RelativeLayout.ABOVE) == 0 || params.getRule(RelativeLayout.ALIGN_PARENT_BOTTOM) != original.second) {
+                params.removeRule(RelativeLayout.ABOVE)
+                params.removeRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
+                if (original.first != 0) params.addRule(RelativeLayout.ABOVE, original.first)
+                if (original.second != 0) params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM, original.second)
                 view.layoutParams = params
             }
         }
@@ -199,10 +241,18 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
         rules.clear(); margins.clear(); appliedMargins.clear()
     }
 
+    private fun restorePlayerControls() {
+        for ((view, translation) in playerControlTranslations) {
+            if (view.translationY != translation) view.translationY = translation
+        }
+        playerControlTranslations.clear()
+    }
+
     fun restore() {
         for ((view, fill) in fills) if (view.background == null) view.background = fill
         for ((view, alpha) in alphas) if (view.alpha == 0f) view.alpha = alpha
         restoreMedia()
+        restorePlayerControls()
         for ((view, margin) in reservedMargins) {
             val params = view.layoutParams as? ViewGroup.MarginLayoutParams ?: continue
             params.bottomMargin = margin
