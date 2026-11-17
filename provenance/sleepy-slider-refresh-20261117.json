@@ -1,0 +1,32 @@
+{
+  "repository": "https://github.com/lingion/sleepy",
+  "pullRequest": 442,
+  "sourceCommit": "5f3ea867ed173520c80515c5482263efe1c21433",
+  "appliedOn": "2026-11-17",
+  "method": "Exact upstream PR runtime diff applied with git apply --check, preserving the existing standalone base",
+  "localAdapters": [
+    "ModuleGlassSlider.kt: full-width rail and smooth endpoint support derived from PR442 SliderVisuals; fixed density ticks and default-value ghost derived from PR427",
+    "ModuleScreens.kt / CustomizationScreens.kt: SleepyMotion and SleepyMaterialTransition content/expand families at PR427 final head 4bfe0d0d8f35cc740a154d40b2399ad4f1e14614"
+  ],
+  "shaderDeviceValidation": false,
+  "files": [
+    {
+      "source": "libraries/liquid-glass/runtime/src/androidMain/assets/shaders/liquid_glass.agsl",
+      "target": "runtime/src/androidMain/assets/shaders/liquid_glass.agsl",
+      "upstreamBlobSha": "597485974ed5015f11fbf3f22603f4855a86d8bb",
+      "localSha256": "980c0ac14ade9649fe8feba189d599ce9d3e5e9780ae45d50d5a57ddcd3e0b8a"
+    },
+    {
+      "source": "libraries/liquid-glass/runtime/src/androidMain/kotlin/com/lingion/sleepy/ui/component/liquidglass/LiquidGlassShader.kt",
+      "target": "runtime/src/androidMain/kotlin/com/lingion/sleepy/ui/component/liquidglass/LiquidGlassShader.kt",
+      "upstreamBlobSha": "390ce8d3f8678f8dd7ed6eccc06eefdf3b5adf60",
+      "localSha256": "664e2e100205eb97676030ca4ad3fc751f849bf68574b9d997e31dd0b28d6bab"
+    },
+    {
+      "source": "libraries/liquid-glass/runtime/src/androidMain/kotlin/com/lingion/sleepy/ui/component/liquidglass/LiquidGlassStyle.kt",
+      "target": "runtime/src/androidMain/kotlin/com/lingion/sleepy/ui/component/liquidglass/LiquidGlassStyle.kt",
+      "upstreamBlobSha": "4e1c70313c711b005ce6fa05ea3ca1b9b9f962ce",
+      "localSha256": "aaf9a5e15569e2204a8f86647a03e1e5a7616f759ba295b63cf4694524c9abe9"
+    }
+  ]
+}

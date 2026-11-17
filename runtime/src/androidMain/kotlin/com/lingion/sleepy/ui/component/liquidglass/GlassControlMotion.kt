@@ -64,6 +64,9 @@ class GlassControlMotion(
     initialPosition: Float,
     private val spec: GlassControlMotionSpec = GlassControlMotionSpec.Dock,
     travelDistanceDp: Float = 0f,
+    // Host policy: a held slider can track the input directly while keeping
+    // Sleepy's lift/deformation and release springs. Other controls retain follow.
+    private val directDragPosition: Boolean = false,
 ) {
     val position = SpringState(initialPosition)
     val elevation = SpringState(0f)
@@ -143,7 +146,9 @@ class GlassControlMotion(
             dropping = coalescedTap
             if (!coalescedTap) elevation.springTo(0f, spec.fall)
         }
-        if (position.target != visualTarget || this.dragging != dragging && position.isRunning) {
+        if (dragging && directDragPosition) {
+            position.jumpTo(visualTarget)
+        } else if (position.target != visualTarget || this.dragging != dragging && position.isRunning) {
             position.springTo(visualTarget, if (dragging) FlClashSprings.FollowSpring else FlClashSprings.TravelSpring)
         }
         this.pressed = pressed
@@ -209,8 +214,9 @@ class TimedGlassControlMotion(
     spec: GlassControlMotionSpec,
     travelDistanceDp: Float = 0f,
     initiallyEnabled: Boolean = true,
+    directDragPosition: Boolean = false,
 ) {
-    val motion = GlassControlMotion(initialPosition, spec, travelDistanceDp)
+    val motion = GlassControlMotion(initialPosition, spec, travelDistanceDp, directDragPosition)
     private sealed interface Input {
         data class Begin(val epoch: Long, val target: Float, val pressed: Boolean, val dragging: Boolean) : Input
         data class Move(val epoch: Long, val target: Float, val dragging: Boolean, val visualTarget: Float = target) : Input
@@ -364,8 +370,11 @@ fun rememberTimedGlassControlMotion(
     spec: GlassControlMotionSpec,
     travelDistanceDp: Float = 0f,
     animateExternalChanges: Boolean = false,
+    directDragPosition: Boolean = false,
 ): TimedGlassControlMotion {
-    val driver = remember(spec) { TimedGlassControlMotion(target, spec, travelDistanceDp, enabled) }
+    val driver = remember(spec, directDragPosition) {
+        TimedGlassControlMotion(target, spec, travelDistanceDp, enabled, directDragPosition)
+    }
     val inputTimeNanos by rememberUpdatedState(LocalDockInputTimeNanos.current)
     // Reading the revision schedules confirmation even when a parent rejects a
     // callback without changing its controlled value. An older composition is

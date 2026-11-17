@@ -5,6 +5,7 @@ package com.kyant.backdrop.backdrops
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
@@ -13,15 +14,18 @@ import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
 import com.kyant.backdrop.internal.recordLayer
 
-fun Modifier.layerBackdrop(backdrop: LayerBackdrop): Modifier =
-    this then LayerBackdropElement(backdrop)
+// Opt in only for ordinary, pane-free source recordings whose onDraw is the
+// screen content itself. Custom sampling-only sources retain the original path.
+fun Modifier.layerBackdrop(backdrop: LayerBackdrop, drawRecordedContent: Boolean = false): Modifier =
+    this then LayerBackdropElement(backdrop, drawRecordedContent)
 
 private class LayerBackdropElement(
-    val backdrop: LayerBackdrop
+    val backdrop: LayerBackdrop,
+    val drawRecordedContent: Boolean,
 ) : ModifierNodeElement<LayerBackdropNode>() {
 
     override fun create(): LayerBackdropNode {
-        return LayerBackdropNode(backdrop)
+        return LayerBackdropNode(backdrop, drawRecordedContent)
     }
 
     override fun update(node: LayerBackdropNode) {
@@ -29,12 +33,14 @@ private class LayerBackdropElement(
             node.backdrop.layerCoordinates = null
             node.backdrop = backdrop
         }
+        node.drawRecordedContent = drawRecordedContent
         node.invalidateDraw()
     }
 
     override fun InspectorInfo.inspectableProperties() {
         name = "layerBackdrop"
         properties["backdrop"] = backdrop
+        properties["drawRecordedContent"] = drawRecordedContent
     }
 
     override fun equals(other: Any?): Boolean {
@@ -42,23 +48,26 @@ private class LayerBackdropElement(
         if (other !is LayerBackdropElement) return false
 
         if (backdrop != other.backdrop) return false
+        if (drawRecordedContent != other.drawRecordedContent) return false
 
         return true
     }
 
     override fun hashCode(): Int {
-        return backdrop.hashCode()
+        return 31 * backdrop.hashCode() + drawRecordedContent.hashCode()
     }
 }
 
 private class LayerBackdropNode(
-    var backdrop: LayerBackdrop
+    var backdrop: LayerBackdrop,
+    var drawRecordedContent: Boolean,
 ) : DrawModifierNode, GlobalPositionAwareModifierNode, Modifier.Node() {
 
     override fun ContentDrawScope.draw() {
-        drawContent()
+        if (!drawRecordedContent) drawContent()
         recordLayer(backdrop.graphicsLayer) { backdrop.onDraw(this@draw) }
         backdrop.notifyRecorded()
+        if (drawRecordedContent) drawLayer(backdrop.graphicsLayer)
     }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {

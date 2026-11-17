@@ -1,0 +1,14 @@
+{
+  "version": "0.3.64-adapter",
+  "date": "2026-11-17",
+  "kind": "local host adaptation; not an upstream Sleepy update",
+  "changes": [
+    "GlassControlMotion: opt-in directDragPosition; existing native lift/deformation/release profiles retained",
+    "ModuleGlassSlider: continuous optical fraction independent of snapped business value; bounded incremental endpoint input",
+    "LayerBackdropModifier: opt-in record-once visible source reuse; custom source default unchanged",
+    "ModuleScreens: single live page with Sleepy fastSpatial entrance; cached ordinary background brushes"
+  ],
+  "pr442OpticalRuntimeChanged": false,
+  "devicePerformanceMeasured": false,
+  "claimedPerformancePercentage": null
+}
