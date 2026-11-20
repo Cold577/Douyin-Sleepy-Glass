@@ -14,15 +14,25 @@ class MainActivity : ComponentActivity() {
     }
     override fun onResume() {
         super.onResume()
+        ModuleSettings.exposeSettingsToHost(this)
+        FrameworkSettingsPublisher.start(application)
+        FrameworkSettingsPublisher.refresh()
         window.decorView.post {
-            if (!isDestroyed) {
+            if (!isDestroyed && hasWindowFocus()) {
                 glassFrameRate.apply()
-                if (android.os.Build.VERSION.SDK_INT >= 35) window.decorView.setRequestedFrameRate(90f)
             }
         }
     }
     override fun onDestroy() {
         glassFrameRate.restore()
         super.onDestroy()
+    }
+    override fun onPause() {
+        glassFrameRate.restore()
+        super.onPause()
+    }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) glassFrameRate.apply() else glassFrameRate.restore()
     }
 }

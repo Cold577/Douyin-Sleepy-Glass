@@ -10,15 +10,26 @@ android {
         applicationId = "io.github.cold577.sleepyliquid"
         minSdk = 33
         targetSdk = 35
-        versionCode = 79
-        versionName = "0.3.66-adapter"
+        versionCode = 99
+        versionName = "0.3.85"
     }
     buildFeatures { compose = true; buildConfig = true }
+    val releaseStorePath = System.getenv("SLEEPYLIQUID_SIGNING_STORE")
+    val releaseStorePassword = System.getenv("SLEEPYLIQUID_SIGNING_PASSWORD")
+    val releaseKeyPassword = System.getenv("SLEEPYLIQUID_SIGNING_KEY_PASSWORD")
+    signingConfigs {
+        create("publication") {
+            if (!releaseStorePath.isNullOrBlank()) {
+                storeFile = file(releaseStorePath)
+            }
+            storePassword = releaseStorePassword
+            keyAlias = "sleepyliquid"
+            keyPassword = releaseKeyPassword
+        }
+    }
     buildTypes {
         getByName("release") {
-            // Same local certificate permits an in-place update. Disable app
-            // debugging overhead without renaming Xposed/reflection entry points.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("publication")
             isDebuggable = false
             isMinifyEnabled = false
         }
@@ -34,4 +45,5 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.compose.foundation:foundation:1.12.1")
     compileOnly("io.github.libxposed:api:102.0.0")
+    implementation("io.github.libxposed:service:102.0.0")
 }

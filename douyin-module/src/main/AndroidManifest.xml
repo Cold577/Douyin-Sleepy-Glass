@@ -1,9 +1,24 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <queries><package android:name="com.ss.android.ugc.aweme" /></queries>
-    <application android:label="SleepyLiquid" android:icon="@mipmap/ic_sleepyliquid" android:roundIcon="@mipmap/ic_sleepyliquid" android:allowBackup="false"
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <queries>
+        <package android:name="com.ss.android.ugc.aweme" />
+        <package android:name="com.ss.android.ugc.aweme.lite" />
+        <package android:name="io.github.xzdw.dylt" />
+    </queries>
+    <application android:name=".ModuleApplication" android:label="SleepyLiquid" android:icon="@mipmap/ic_sleepyliquid" android:roundIcon="@mipmap/ic_sleepyliquid" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <provider android:name="io.github.libxposed.service.XposedProvider" tools:node="remove" />
+        <provider android:name=".FrameworkServiceProvider" android:authorities="${applicationId}.XposedService"
+            android:directBootAware="true" android:exported="true" />
         <provider android:name=".SettingsProvider" android:authorities="${applicationId}.settings"
-            android:exported="true" />
+            android:exported="true">
+            <grant-uri-permission android:path="/host-settings" />
+        </provider>
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.diagnostics"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/diagnostic_export_paths" />
+        </provider>
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

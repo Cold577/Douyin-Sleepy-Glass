@@ -148,13 +148,17 @@ internal class LocalBackdrop(val layers: List<View>, val contentRoots: Set<View>
     companion object {
         /** Observed 41.0.0 source leaves only. The i=d container owns the two
          * native letterbox images; never capture its siblings or foreground subtree. */
-        fun isImageLayer(view: View): Boolean = view is ImageView && (
-            view.id == 2131378108 ||
-                (view.id == 2131402316 && view.javaClass.name == "com.ss.android.ugc.aweme.base.ui.RemoteImageView") ||
-                (view.id in intArrayOf(2131386885, 2131386879) &&
+        fun isImageLayer(view: View): Boolean {
+            if (view !is ImageView) return false
+            val hostIds = HostResources.ids(view.resources)
+            return (
+            view.id == hostIds.letterboxImage ||
+                (view.id == hostIds.feedImage && view.javaClass.name == "com.ss.android.ugc.aweme.base.ui.RemoteImageView") ||
+                (view.id in intArrayOf(hostIds.liveImage2, hostIds.liveImage1) &&
                     view.javaClass.name == "com.bytedance.android.live.core.widget.HSImageView") ||
-                (view.id == View.NO_ID && (view.parent as? View)?.id == 2131378092 &&
+                (view.id == View.NO_ID && (view.parent as? View)?.id == hostIds.letterboxContainer &&
                     view.javaClass.name == "android.widget.ImageView")
             )
+        }
     }
 }

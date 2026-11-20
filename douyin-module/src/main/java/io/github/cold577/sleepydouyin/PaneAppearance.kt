@@ -42,18 +42,24 @@ internal class PaneAppearance(private val sampleMedia: Boolean = true) {
         // Input is LocalBackdrop's final band, including page/letterbox backgrounds.
         if (!sampleMedia && !priority && prioritySample != 0L && now - prioritySample < 1200) return
         if (now - lastSample < 32 && !(priority && prioritySample == 0L)) return
-        if (priority) prioritySample = now
-        lastSample = now
         var luminance = 0f
+        var samples = 0
         // Sparse, fixed-cost fallback. Hysteresis avoids flipping on every changing video frame.
         val bodyFraction = bodyHeightFraction.coerceIn(.05f, 1f)
         for (y in 0..3) for (x in 0..7) {
-            luminance += Color.luminance(bitmap.getPixel(
+            val pixel = bitmap.getPixel(
                 ((.08f + (x + .5f) * .84f / 8) * bitmap.width).toInt().coerceAtMost(bitmap.width - 1),
                 ((.5f + ((y + .5f) / 4 - .5f) * bodyFraction) * bitmap.height)
-                    .toInt().coerceIn(0, bitmap.height - 1)))
+                    .toInt().coerceIn(0, bitmap.height - 1))
+            // Pixels outside a live producer's bounds reveal the host, whose color is unknown.
+            if (Color.alpha(pixel) < 192) continue
+            luminance += Color.luminance(pixel)
+            samples++
         }
-        luminance /= 32
+        if (samples < 16) return
+        if (priority) prioritySample = now
+        lastSample = now
+        luminance /= samples
         if (luminance < .17f) dark.value = true else if (luminance > .19f) dark.value = false
     }
 }

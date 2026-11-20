@@ -20,11 +20,13 @@ internal object LayoutOptions {
         "drawer_order" to "", "bottom_style" to "both", "bottom_height" to "60", "bottom_offset" to "0",
         "hidden_bottom" to "", "label_overrides" to "{}", "material_mode" to "auto",
         "material_blur" to "-1", "material_refraction" to "100", "dock_haptics" to "true",
+        "render_swipe_saver" to "false", "render_translucent_only" to "false",
         "publish_button" to "true", "selected_accent" to "false", "accent_color" to "FE2C55",
         "control_drop" to "false", "publish_as_profile" to "false", "dock_icon_revision" to "0",
         "shortcut_enabled" to "false", "shortcut_action" to "share",
         "hide_feed_suggestions" to "true",
         "hide_feed_collections" to "false", "feed_layout_diagnostics" to "false",
+        "hide_avatar_daily" to "false", "hide_feed_listen" to "false",
     )
     val numericRanges = mapOf("top_count" to 1..4, "top_width" to -20..20,
         "top_scale" to 85..110, "top_offset" to -15..15, "bottom_height" to 45..76,

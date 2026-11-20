@@ -19,7 +19,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.kyant.backdrop.drawPlainBackdrop
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassStyle
 import com.lingion.sleepy.ui.component.liquidglass.liquidGlass
 
@@ -31,6 +30,7 @@ internal fun ModuleGlassTextField(value: String, onValueChange: (String) -> Unit
     keyboardActions: KeyboardActions = KeyboardActions.Default) {
     val context = LocalContext.current
     val backdrop = LocalSettingsControlBackdrop.current
+    val lightweight = LocalLightweightGlass.current
     val colors = MaterialTheme.colorScheme
     val dark = LocalModuleDark.current
     val options = LocalGlassOptions.current
@@ -48,7 +48,7 @@ internal fun ModuleGlassTextField(value: String, onValueChange: (String) -> Unit
             cursorBrush = SolidColor(colors.primary),
             modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
                 .semantics { contentDescription = label }
-                .drawPlainBackdrop(backdrop, { shape }, effects = {
+                .moduleGlass(lightweight, translucentTint(dark, .46f), backdrop, { shape }, effects = {
                     liquidGlass(context, style.copy(rim = style.rim + focus * .06))
                 })
                 .border((.5f + focus * .5f).dp,

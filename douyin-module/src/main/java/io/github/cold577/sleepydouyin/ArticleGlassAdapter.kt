@@ -20,6 +20,7 @@ import java.util.IdentityHashMap
 internal class ArticleGlassAdapter(private val activity: Activity, private val report: (String) -> Unit) : HostGlassAdapter {
     companion object { const val ACTIVITY = "com.ss.android.ugc.aweme.searcharticle.detail.ArticleDetailActivity" }
     private val root = activity.window.decorView
+    private val hostIds = HostResources.ids(root.resources)
     private val handler = Handler(Looper.getMainLooper())
     private val panes = IdentityHashMap<View, GlassPane>()
     private val alphas = IdentityHashMap<View, Float>()
@@ -28,6 +29,11 @@ internal class ArticleGlassAdapter(private val activity: Activity, private val r
     private var active = false
     private var closed = false
     private var observer: ViewTreeObserver? = null
+    private val settingsObserver: () -> Unit = {
+        HostAppearanceReader.load(activity) { next ->
+            if (active && !closed && next != null) { settings = next; handler.post(scan) }
+        }
+    }
     private val scan = Runnable { if (active && settings != null) discover() }
     private val layout = ViewTreeObserver.OnGlobalLayoutListener {
         if (!handler.hasCallbacks(scan)) handler.postDelayed(scan, 160)
@@ -38,6 +44,7 @@ internal class ArticleGlassAdapter(private val activity: Activity, private val r
     override fun resume() {
         if (closed || active) return
         active = true
+        HostAppearanceReader.observe(settingsObserver)
         observer = root.viewTreeObserver.also { it.addOnGlobalLayoutListener(layout); it.addOnPreDrawListener(draw) }
         panes.values.forEach { it.resumePane() }; sampler.resume()
         HostAppearanceReader.load(activity) { next ->
@@ -48,12 +55,14 @@ internal class ArticleGlassAdapter(private val activity: Activity, private val r
     override fun pause() {
         if (!active) return
         active = false; handler.removeCallbacks(scan); sampler.pause()
+        HostAppearanceReader.unobserve(settingsObserver)
         panes.values.forEach { it.suspendPane() }
         observer?.takeIf { it.isAlive }?.let { it.removeOnGlobalLayoutListener(layout); it.removeOnPreDrawListener(draw) }
         observer = null
     }
     private fun discover() {
         val appearance = settings ?: return
+        sampler.setRenderingOptions(appearance)
         val nodes = ArrayList<View>()
         fun visit(node: View) {
             if (node.visibility != View.VISIBLE || node.tag?.toString()?.startsWith("sleepy-independent-pane-") == true) return
@@ -64,12 +73,12 @@ internal class ArticleGlassAdapter(private val activity: Activity, private val r
         visit(root)
         val masks = if (appearance.topGlass) nodes.filter {
             it.javaClass.name == "com.ss.android.ugc.aweme.feed.search_article.detail.topbar.LongArticleTopBarGlassView" &&
-                it.id in setOf(2131378218, 2131378224) && it.width > 0 && it.height > 0
+                it.id in setOf(hostIds.articleLeftMask, hostIds.articleRightMask) && it.width > 0 && it.height > 0
         } else emptyList()
         for (removed in panes.keys.filter { it !in masks }) {
             panes.remove(removed)?.close(); alphas.remove(removed)?.let { removed.alpha = it }
         }
-        val bar = nodes.firstOrNull { it.id == 2131378226 }
+        val bar = nodes.firstOrNull { it.id == hostIds.articleTopBar }
         val pageColor = ((bar?.background as? ColorDrawable)?.color)?.takeIf { Color.alpha(it) > 220 }
         for (mask in masks) {
             val container = generateSequence(mask.parent as? View) { it.parent as? View }.filterIsInstance<FrameLayout>().firstOrNull() ?: continue

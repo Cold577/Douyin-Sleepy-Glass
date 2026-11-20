@@ -32,7 +32,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.*
-import com.kyant.backdrop.drawPlainBackdrop
+
 import com.lingion.sleepy.ui.component.liquidglass.*
 import kotlinx.coroutines.launch
 
@@ -63,6 +63,7 @@ internal fun SleepyDialog(title: String, onDismiss: () -> Unit, confirmLabel: St
     text: String? = null, content: (@Composable ColumnScope.() -> Unit)? = null) {
     val context = LocalContext.current
     val source = LocalSettingsOverlayBackdrop.current ?: LocalSettingsBackdrop.current
+    val lightweight = LocalLightweightGlass.current
     val dark = LocalModuleDark.current
     val colors = MaterialTheme.colorScheme
     val options = LocalGlassOptions.current
@@ -84,6 +85,20 @@ internal fun SleepyDialog(title: String, onDismiss: () -> Unit, confirmLabel: St
     LaunchedEffect(Unit) { progress.animateTo(1f, spring(dampingRatio = .625f, stiffness = 427f)) }
     Dialog(onDismissRequest = { close(onDismiss) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        val frameRate = remember(window) { window?.let { GlassFrameRate(it) } }
+        DisposableEffect(window, frameRate) {
+            val decor = window?.decorView
+            val observer = decor?.viewTreeObserver
+            val focusListener = android.view.ViewTreeObserver.OnWindowFocusChangeListener { focused ->
+                if (focused) frameRate?.apply() else frameRate?.restore()
+            }
+            observer?.addOnWindowFocusChangeListener(focusListener)
+            if (decor?.hasWindowFocus() == true) frameRate?.apply()
+            onDispose {
+                observer?.takeIf { it.isAlive }?.removeOnWindowFocusChangeListener(focusListener)
+                frameRate?.restore()
+            }
+        }
         DisposableEffect(window, dark) {
             val previous = window?.attributes?.dimAmount
             window?.setDimAmount(if (dark) .48f else .20f)
@@ -101,8 +116,8 @@ internal fun SleepyDialog(title: String, onDismiss: () -> Unit, confirmLabel: St
                 translationY = 10.dp.toPx() * (1f - progress.value)
             }) {
             // Record the material sibling alone; controls must never sample their own output.
-            Box(Modifier.matchParentSize().notifyBackdropDraw(signal).layerBackdrop(pane)
-                .drawPlainBackdrop(source, { RoundedCornerShape(34.dp) }, effects = {
+            Box(Modifier.matchParentSize().then(if (lightweight) Modifier else Modifier.notifyBackdropDraw(signal).layerBackdrop(pane))
+                .moduleGlass(lightweight, translucentTint(dark, .78f), source, { RoundedCornerShape(34.dp) }, effects = {
                     liquidGlass(context, style, rim = LiquidGlassRim.alert(dark))
                 }))
             Column(Modifier.fillMaxWidth().heightIn(max = 560.dp)) {

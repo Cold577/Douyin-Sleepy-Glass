@@ -133,7 +133,8 @@ internal fun SleepyToggle(
     // The solid thumb fades on the same lift clock as its glass geometry.
     // The glass is always drawn behind this fill, so an almost-flat optical
     // layer cannot hide the returning solid thumb during the last release frames.
-    val solidAlpha = 1f - lift
+    val lightweight = LocalLightweightGlass.current
+    val solidAlpha = 1f - lift * (if (lightweight) .26f else 1f)
     val scheme = androidx.compose.material3.MaterialTheme.colorScheme
     // Track fill follows the sliding position, including intermediate drag frames.
     val trackColor = if (enabled) lerp(colors.uncheckedTrackColor, colors.checkedTrackColor, on)
@@ -160,7 +161,7 @@ internal fun SleepyToggle(
     // （GlassSwitchTest.minimumTarget 断言, iOS 实测热区仅 51×31, 平台兼容取大者）。
     Box(modifier.then(input).size(68.dp, 48.dp), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.size(63.dp, 28.dp).notifyBackdropDraw(trackSignal).layerBackdrop(track)
+            Modifier.size(63.dp, 28.dp).then(if (lightweight) Modifier else Modifier.notifyBackdropDraw(trackSignal).layerBackdrop(track))
                 .background(trackColor, CircleShape)
                 .then(if (focused) Modifier.border(2.dp, scheme.primary, CircleShape) else Modifier),
         )
@@ -169,7 +170,7 @@ internal fun SleepyToggle(
                 IntOffset(((if (rtl) .5f - motion.position.value else motion.position.value - .5f) * travel).roundToInt(), 0)
             }
                 .requiredSize(thumbWidth.dp, thumbHeight.dp)
-                .then(if (lift > 0f) Modifier.drawBackdrop(
+                .then(if (!lightweight && lift > 0f) Modifier.drawBackdrop(
                         backdrop = trackBackdrop,
                         shape = { thumbShape },
                         effects = { liquidGlass(context = context, style = lensStyle) },

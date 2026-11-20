@@ -1,4 +1,76 @@
-# SleepyLiquid 0.3.66 current build — 2026-11-17
+# SleepyLiquid 0.3.85 — 2026-11-20
+
+- Signed release 0.3.85 / code 99 assembled, passed APK signature and Xposed metadata checks, and was installed as an in-place update. The installed APK SHA-256 matched `9a4336244f78bf2f0aaa37451090ada65c484c32f8d359c87fe2d47d520b6899`.
+- Tests did not measure the new rendering modes on a device. Visual behavior during vertical feed swipes and horizontal Dock drags, frame pacing, and power use still require device observation.
+
+---
+
+# SleepyLiquid 0.3.73 — 2026-11-19
+
+- Added one-tap diagnostic ZIP sharing from Home → Diagnostics, with basic reporting available without Root. See the [diagnostic export and device findings](douyin-module/docs/2026-11-19-0373-diagnostic-export.md).
+- Release 0.3.73 / code 87 assembled and matched the existing signing certificate. 16 KiB ZIP alignment verified. APK SHA-256: `330e7f8667216c88a65410c3b592508ca6510a2e11edf6b2df24e46a05644f7d`. The new export flow was not exercised on a phone in this turn.
+
+---
+
+# SleepyLiquid 0.3.72 — 2026-11-19
+
+- Added structural resource and player bindings for the supplied Douyin 41.2.0 / 410201 APK. All 54 role matches have direct ID declarations in paired compiled XML. Resource profiles for 41.0.0 and 41.1.0 remain available.
+- Release assembly succeeded. Delivery APK: 0.3.72 / code 86, 26,363,450 bytes, SHA-256 `4de65665cc3372ebf4b60599ca5414dd8def491d12568580aac64f1b5e2c6f6f`. APK Signature Scheme v2, official signer continuity, and 16 KiB ZIP alignment verified.
+- No device installation or runtime checks in this turn. DYLT's two listed standard-package builds are mapped; the two Lite builds still require matching APKs. [Compatibility evidence](douyin-module/docs/2026-11-19-0372-douyin-4120.md).
+
+---
+
+# SleepyLiquid 0.3.71 — 2026-11-19
+
+- Added two independent, default-off switches under Settings → Content and entries → Home videos: hide the author's daily-story marker/ring, and hide the bottom-right Listen to Douyin entry.
+- Decompiled the supplied 41.1.0 avatar-ring and listen-entry presenters and compared compiled XML with 41.0.0. Five verified semantic roles extend the existing map to 54; unknown resource tables still resolve to zero. The controller uses the existing feed scan and refreshes only tracked targets before draw. No shader, player or sampling changes.
+- Release assembly succeeded in 29s; version `0.3.71` / code85. APK v2 signature matches official 0.3.70; 16 KiB ZIP alignment passed. Package is `io.github.cold577.sleepyliquid`, non-debuggable.
+- Delivery APK: 26,363,450 bytes; SHA-256 `d6ac5c03828f101fc8db0a841c099f457b83706863364adc1b1e9d1cdab96ed4`. Delivery and build hashes match. ADB covering installation returned `Success`; no settings were cleared.
+- No tests or phone UI actions were performed. User acceptance of visibility, rebind and restoration remains pending. The existing Lint Vital exclusion is retained. [Implementation and evidence](douyin-module/docs/2026-11-19-0371-feed-entry-switches.md).
+
+---
+
+# SleepyLiquid 0.3.70 build — 2026-11-18
+
+- Read-only device logs confirm 0.3.69 injected and selected the 41.1.0 feed Surface binding, but both navigation panes were missing and no samples completed. Device view IDs show that the same-name resource migration selected unrelated controls. No phone UI actions were performed.
+- Replaced lookup with 49 role mappings from compiled-layout correspondences, with three resource-table identity anchors. Recommendation/collection hiding, the seek bar and chat markers now use the same versioned map. Unrecognized tables do not reuse old IDs.
+- Final release assembly succeeded in 15s. Version `0.3.70` / code84, package `io.github.cold577.sleepyliquid`. APK v2 signature and 16 KiB alignment passed; certificate matches official 0.3.68/69 (`44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`).
+- Delivery APK: 26,363,450 bytes; SHA-256 `e3f1706480e59b823a3cdf2683296f411d8a5aae8bfe6e687980002580a3b13b`. Copied artifact hash matches the build. ADB covering installation returned `Success`; settings were not cleared. Xposed scope/entry metadata and the shader hash match the source.
+- After the user reopened the host, read-only diagnostics report the 41.1.0 table with `resolved=49/49`, both panes visible, all three top parts present, and 3,602 completed producer samples in the retained snapshot. Top and bottom content revisions are nonzero, with zero visible resets. Logs show continuous successful reads. This confirms restored attachment and input publication on this phone; it does not establish visual acceptance, frame-rate guarantees, or every scene.
+- No tests were added or run. The existing Lint Vital exclusion remains; no lint success is claimed. Other 41.x channel packages and remaining lag/black-band reports are not established fixed. [Details](douyin-module/docs/2026-11-18-0370-resource-roles.md).
+
+---
+
+# SleepyLiquid 0.3.69 build — 2026-11-18
+
+> Device feedback disproved the same-name resource migration below. This build did not mount either pane on the user's 41.1.0 phone; use the 0.3.70 role correspondence above.
+
+- Inspected the supplied Douyin 41.1.0 / 410101 APK (SHA-256 `ac3291eae4f8f4f218bc657afd93576e2fb31b6334e37b1c63f29ccc3cfb853c`). Both APKs retain the 42 resource entry names used by the adapter; 39 numeric IDs differ. All host-ID references now resolve names with cached integer fields. Updated feed and live Surface binding candidates use inspected classes with type/signature checks.
+- Release assembly passed; version `0.3.69` / code83, application ID `io.github.cold577.sleepyliquid`, non-debuggable. V2 signature matches the dedicated official 0.3.68 certificate (`44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`). ZIP alignment, Xposed metadata and shader checks passed. Delivery copy hash matches the build.
+- APK SHA-256 `02456dfcaa716ceede383447576a1df32764aa64d6ff25ed365f710ac5a98c9c`; 26,347,070 bytes. No tests or device UI operations were run. The existing Lint Vital exclusion remains.
+- 41.1.0 runtime acceptance is pending. The other-device 41.0.0 / 410001 APK and injection logs remain unavailable; this build does not establish a fix for that report or support for all 41.x builds. Existing group-purchase black bands and intermittent Dock lag remain unconfirmed. [Details](douyin-module/docs/2026-11-18-0369-douyin-4110.md).
+
+---
+
+# SleepyLiquid 0.3.68 build — 2026-11-18
+
+- The user's 0.3.67 screenshot shows the Dock still obscures the chat input. A read-only hierarchy inspection of the current chat shows `EditText / msg_et` inside `mxl` and `mwq`; the implementation now recognizes that visible input and also observes `RipsChatRoomFragment` start/stop. Input contents were not read into the report.
+- Release assembly and v2 signature verification passed. Version `0.3.68-adapter` / code81 was installed on the connected phone. APK SHA-256 `0963e23c3e86feaa814d877fcc0e97bacb78f420f4933ed24aa659edde3e214b`; size 26,347,074 bytes. Lint Vital retains the earlier exclusion.
+- The user will restart Douyin and validate visibility and return behavior. No automated tests or interactive device tests were run. [Details](douyin-module/docs/2026-11-18-0368-chat-dock.md).
+
+---
+
+# SleepyLiquid 0.3.67 build — 2026-11-18
+
+- Release assembly succeeded; version `0.3.67-adapter` / code80, application ID `io.github.cold577.sleepyliquid`. No tests or phone UI operations were run.
+- Chat input-panel recognition hides retained homepage glass and its Dock touch carrier, and pauses sampling while covered. Device acceptance is pending.
+- Douyin windows, module settings and settings dialogs request 60–120 Hz using supported modes at the current resolution, with a public-API fallback when min/max fields are inaccessible. Sampling follows actual display cadence. Actual rendering FPS is not guaranteed or measured.
+- Non-debuggable APK; v2 signature verified with the existing certificate. SHA-256 `c71e3dbc9838b50e93e2ae7551a95c3f051169f4ac6340495210283fe7bdc38a`, size 26,330,690 bytes. Copied APK matches build; shader and Xposed metadata checks passed.
+- ADB has no connected device; not installed. Existing Lint Vital exclusion and unresolved group-purchase black bands remain. [Full build record](douyin-module/docs/2026-11-18-0367-chat-and-refresh-range.md).
+
+---
+
+# SleepyLiquid 0.3.66 build — 2026-11-17
 
 - `:douyin-module:assembleRelease --offline --no-configuration-cache --console=plain -x :douyin-module:lintVitalRelease` succeeded with JDK 17 and Android SDK 37. No automated tests or phone UI/performance tests were run, following the user's request to test personally.
 - Version `0.3.66-adapter` / code79; application ID `io.github.cold577.sleepyliquid`. APK v2 signature verified with the existing local certificate. Release debugging is disabled.

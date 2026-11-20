@@ -3,6 +3,7 @@ package io.github.cold577.sleepydouyin
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import android.os.Binder
@@ -27,14 +28,27 @@ internal object ModuleSettings {
     const val RUNTIME_HOST_CODE = "runtime_host_code"
     const val RUNTIME_TOP = "runtime_top"
     const val RUNTIME_BOTTOM = "runtime_bottom"
+    const val RUNTIME_SAMPLES = "runtime_samples"
     const val FEED_LAYOUT_REPORT = "feed_layout_report"
+    const val DIAGNOSTIC_ATTACH = "diagnostic_attach"
     val defaultLabels = listOf("精选", "推荐", "关注", "朋友", "同城", "热点", "直播", "团购", "经验", "商城", "短剧", "听抖音")
     data class Appearance(val hideChannels: Boolean = false, val hiddenLabels: Set<String> = emptySet(),
         val diagnostics: Boolean = false, val topGlass: Boolean = true,
         val bottomGlass: Boolean = true, val immersiveNavigation: Boolean = true,
         val raisedLabels: Boolean = true, val raisedIcons: Boolean = true, val raisedBadges: Boolean = true,
         val options: Map<String, String> = emptyMap(), val dockArtwork: Bitmap? = null)
-    val uri: Uri = Uri.parse("content://${BuildConfig.APPLICATION_ID}.settings")
+    private val uri: Uri = Uri.parse("content://${BuildConfig.APPLICATION_ID}.settings/host-settings")
+    @Volatile var hostSettingsGrant: String = "not_attempted"
+        private set
+
+    /** Expose just this provider to the scoped host using Android's URI grant API. */
+    fun exposeSettingsToHost(context: Context) {
+        if (context.packageName != BuildConfig.APPLICATION_ID) return
+        hostSettingsGrant = runCatching {
+            context.grantUriPermission(HOST_PACKAGE, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            "requested"
+        }.getOrElse { it.javaClass.simpleName }
+    }
     fun preferences(context: Context) = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
     /** Reset only user choices; retain discovered destinations and runtime reports. */
     fun restoreDefaults(context: Context) {
@@ -74,18 +88,28 @@ internal object ModuleSettings {
             try { stream.write(bytes); file.finishWrite(stream) } catch (failure: Exception) { file.failWrite(stream); throw failure }
         }
     }
-    fun readForHost(context: Context): Appearance? = runCatching {
+    fun readForHost(context: Context, frameworkPacket: (() -> String?)?, diagnose: (String) -> Unit): Appearance? = runCatching {
         val live = runCatching { context.contentResolver.call(uri, "read", null, Bundle().apply {
             putString("known_icon_revision", artworkRevision)
-        }) }.getOrNull()
-        (live ?: cachedPacket(context))?.let {
+        }) }.onFailure { diagnose("provider_read=${providerFailure(it)}") }.getOrNull()
+        val remote = if (live != null) null else runCatching {
+            frameworkPacket?.invoke()?.let(FrameworkSettingsPacket::decode)
+        }.onFailure { diagnose("framework_settings=${it.javaClass.simpleName}") }.getOrNull()
+        val packet = live ?: remote ?: cachedPacket(context)
+        diagnose("settings_source=${when {
+            live != null -> "provider"
+            remote != null -> "framework"
+            packet != null -> "cache"
+            else -> "missing"
+        }}")
+        packet?.let {
             val revision = it.getString("dock_icon_revision", "0")
             if (revision != artworkRevision) {
                 artworkBytes = it.getByteArray("dock_icon_png")
                 artwork = DockArtwork.decode(artworkBytes)
                 artworkRevision = revision
             }
-            if (live != null) savePacket(context, live)
+            if (live != null || remote != null) savePacket(context, it)
             Appearance(hideChannels = it.getBoolean(HIDE_CHANNELS),
                 hiddenLabels = it.getStringArrayList(HIDDEN_LABELS).orEmpty().toSet(),
                 diagnostics = it.getBoolean(DIAGNOSTICS), topGlass = it.getBoolean(TOP_GLASS, true),
@@ -96,7 +120,7 @@ internal object ModuleSettings {
                 options = LayoutOptions.defaults.mapValues { (key, default) -> it.getString(key, default) ?: default },
                 dockArtwork = artwork)
         }
-    }.getOrNull()
+    }.onFailure { diagnose("settings_decode=${it.javaClass.simpleName}") }.getOrNull()
     fun reportLabels(context: Context, labels: Set<String>) {
         runCatching { context.contentResolver.call(uri, "report_channels", null,
             Bundle().apply { putStringArrayList(KNOWN_LABELS, ArrayList(labels)) }) }
@@ -110,8 +134,21 @@ internal object ModuleSettings {
             putString(FEED_LAYOUT_REPORT, report.take(6000))
         }) }
     }
-    fun reportRuntime(context: Context, top: Boolean, bottom: Boolean, framework: String) {
-        runCatching {
+    fun reportAttach(context: Context, host: android.content.pm.PackageInfo, profile: String, accepted: Boolean,
+                     framework: String, surface: String): String =
+        providerOutcome {
+            context.contentResolver.call(uri, "report_attach", null, Bundle().apply {
+                putString("module", BuildConfig.VERSION_NAME)
+                putString("host", host.versionName)
+                putLong("code", host.longVersionCode)
+                putString("profile", profile)
+                putBoolean("accepted", accepted)
+                putString("framework", framework)
+                putString("surface", surface)
+            })
+        }
+    fun reportRuntime(context: Context, top: Boolean, bottom: Boolean, framework: String, completedSamples: Long): String =
+        providerOutcome {
             val host = context.packageManager.getPackageInfo(context.packageName, 0)
             context.contentResolver.call(uri, "report_runtime", null, Bundle().apply {
                 putString(RUNTIME_MODULE, BuildConfig.VERSION_NAME)
@@ -120,8 +157,17 @@ internal object ModuleSettings {
                 putLong(RUNTIME_HOST_CODE, host.longVersionCode)
                 putBoolean(RUNTIME_TOP, top)
                 putBoolean(RUNTIME_BOTTOM, bottom)
+                putLong(RUNTIME_SAMPLES, completedSamples)
             })
         }
+
+    private inline fun providerOutcome(call: () -> Bundle?): String = runCatching {
+        if (call() == null) "null_reply" else "ok"
+    }.getOrElse(::providerFailure)
+
+    private fun providerFailure(failure: Throwable): String = when {
+        failure is IllegalArgumentException && failure.message == "Unknown authority ${uri.authority}" -> "unknown_authority"
+        else -> failure.javaClass.simpleName
     }
 }
 
@@ -141,6 +187,17 @@ class SettingsProvider : ContentProvider() {
             ModuleSettings.preferences(app).edit().putString(ModuleSettings.FEED_LAYOUT_REPORT, report).apply()
             return Bundle.EMPTY
         }
+        if (method == "report_attach") {
+            if (HOST_PACKAGE !in packages) throw SecurityException("Only the host reports adapter decisions")
+            val data = extras ?: return null
+            val report = org.json.JSONObject().put("timeMs", System.currentTimeMillis())
+                .put("hostCode", data.getLong("code")).put("profileAccepted", data.getBoolean("accepted"))
+            for (key in listOf("module", "host", "profile", "framework", "surface")) {
+                report.put(key, data.getString(key).orEmpty().take(220))
+            }
+            ModuleSettings.preferences(app).edit().putString(ModuleSettings.DIAGNOSTIC_ATTACH, report.toString()).apply()
+            return Bundle.EMPTY
+        }
         if (method == "report_runtime") {
             if ("com.ss.android.ugc.aweme" !in packages) throw SecurityException("Only the host reports runtime state")
             val module = extras?.getString(ModuleSettings.RUNTIME_MODULE)?.take(64) ?: return null
@@ -154,7 +211,8 @@ class SettingsProvider : ContentProvider() {
                 .putString(ModuleSettings.RUNTIME_HOST_VERSION, host)
                 .putLong(ModuleSettings.RUNTIME_HOST_CODE, code)
                 .putBoolean(ModuleSettings.RUNTIME_TOP, extras.getBoolean(ModuleSettings.RUNTIME_TOP))
-                .putBoolean(ModuleSettings.RUNTIME_BOTTOM, extras.getBoolean(ModuleSettings.RUNTIME_BOTTOM)).apply()
+                .putBoolean(ModuleSettings.RUNTIME_BOTTOM, extras.getBoolean(ModuleSettings.RUNTIME_BOTTOM))
+                .putLong(ModuleSettings.RUNTIME_SAMPLES, extras.getLong(ModuleSettings.RUNTIME_SAMPLES, -1)).apply()
             return Bundle.EMPTY
         }
         if (method == "report_channels" || method == "report_bottom") {

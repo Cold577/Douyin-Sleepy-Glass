@@ -14,9 +14,10 @@ internal class FeedSuggestionVisibility {
             if (!row.isAttachedToWindow || !shouldHide(row)) restoreRow(row)
         }
         for (node in nodes) {
-            if (resource(node) != "csw") continue
+            val hostIds = HostResources.ids(node.resources)
+            if (hostIds.suggestionRow == 0 || node.id != hostIds.suggestionRow) continue
             val parent = node.parent as? View ?: continue
-            if (resource(parent) != "cmv" || parent.parent !is View ||
+            if (parent.id != hostIds.suggestionHost || parent.parent !is View ||
                 (parent.parent as View).javaClass.name != "com.ss.android.ugc.aweme.feed.ui.PenetrateTouchRelativeLayout") continue
             if (node.visibility == View.VISIBLE && shouldHide(node)) {
                 hidden.putIfAbsent(node, node.visibility)
@@ -28,16 +29,12 @@ internal class FeedSuggestionVisibility {
     private fun hasCollection(row: View): Boolean {
         fun visit(view: View): Boolean {
             if (view !== row && view.visibility != View.VISIBLE) return false
-            if (resource(view) == "fiw" && view is android.widget.LinearLayout && view.height > 0) return true
+            if (view.id == HostResources.ids(view.resources).collectionRow && view is android.widget.LinearLayout && view.height > 0) return true
             if (view is ViewGroup) for (i in 0 until view.childCount) if (visit(view.getChildAt(i))) return true
             return false
         }
         return visit(row)
     }
-
-    private fun resource(view: View): String? = runCatching {
-        view.resources.getResourceEntryName(view.id)
-    }.getOrNull()
 
     private fun restoreRow(view: View) {
         val visibility = hidden.remove(view) ?: return

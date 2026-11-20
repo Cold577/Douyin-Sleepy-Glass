@@ -45,7 +45,7 @@ internal class TopBarLayout {
     private val frame = object : Choreographer.FrameCallback {
         override fun doFrame(time: Long) {
             framePending = false
-            val dt = if (frameTime == 0L) 1.0 / 90 else ((time - frameTime) / 1_000_000_000.0).coerceIn(0.0, .032)
+            val dt = if (frameTime == 0L) 1.0 / 120 else ((time - frameTime) / 1_000_000_000.0).coerceIn(0.0, .032)
             frameTime = time
             val scale = android.animation.ValueAnimator.getDurationScale()
             presses.values.forEach { if (scale <= 0f) it.finish() else it.tick(dt / scale) }
@@ -96,11 +96,12 @@ internal class TopBarLayout {
         private set
 
     fun apply(title: ViewGroup, container: FrameLayout, settings: ModuleSettings.Appearance): Map<String, Rect> {
-        val channels = title.findViewById<View>(2131382361) ?: return emptyMap()
+        val hostIds = HostResources.ids(title.resources)
+        val channels = title.findViewById<View>(hostIds.topChannels) ?: return emptyMap()
         val items = ArrayList<Pair<View, String>>()
         fun visit(node: View) {
             if (node.javaClass.simpleName == "HomeTopTabItemViewNew") {
-                val label = node.findViewById<TextView>(2131414234)?.text?.toString()?.trim().orEmpty()
+                val label = node.findViewById<TextView>(hostIds.topLabel)?.text?.toString()?.trim().orEmpty()
                 if (label.isNotEmpty()) items.add(node to label)
             } else if (node is ViewGroup) for (i in 0 until node.childCount) visit(node.getChildAt(i))
         }
@@ -114,12 +115,12 @@ internal class TopBarLayout {
         }
         items.forEach { (view, label) -> hide(view, label in settings.hiddenLabels, View.GONE) }
         hide(channels, settings.topMode == "hidden")
-        title.findViewById<View>(2131416236)?.let { hide(it, true) }
-        title.findViewById<View>(2131416399)?.let { hide(it, true) }
-        val leftHost = title.findViewById<ViewGroup>(2131410002) ?: return emptyMap()
-        val rightHost = title.findViewById<ViewGroup>(2131410050) ?: return emptyMap()
-        val left = leftHost.findViewById<View>(2131409944) ?: return emptyMap()
-        val right = rightHost.findViewById<View>(2131409944) ?: return emptyMap()
+        title.findViewById<View>(hostIds.topDecoration)?.let { hide(it, true) }
+        title.findViewById<View>(hostIds.topIndicator)?.let { hide(it, true) }
+        val leftHost = title.findViewById<ViewGroup>(hostIds.topLeftHost) ?: return emptyMap()
+        val rightHost = title.findViewById<ViewGroup>(hostIds.topRightHost) ?: return emptyMap()
+        val left = leftHost.findViewById<View>(hostIds.topIcon) ?: return emptyMap()
+        val right = rightHost.findViewById<View>(hostIds.topIcon) ?: return emptyMap()
         // Only the title branch may overflow. No feed/player/window layout rules change.
         var branch: ViewGroup? = container
         while (branch != null) {

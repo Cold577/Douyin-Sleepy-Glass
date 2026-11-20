@@ -25,7 +25,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
 
     private fun isFeedSeek(candidate: View, bottom: FrameLayout): Boolean =
         candidate.javaClass.simpleName == "ProSeekBarView" &&
-            runCatching { candidate.resources.getResourceEntryName(candidate.id) == "weu" }.getOrDefault(false) &&
+            candidate.id == HostResources.ids(candidate.resources).feedSeek &&
             candidate.width >= bottom.width / 2 && candidate.isShown &&
             Rect().let { candidate.getGlobalVisibleRect(it) }
 
@@ -67,6 +67,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
 
     fun apply(nodes: List<View>, bottom: FrameLayout, container: FrameLayout, navigationInset: Int = 0,
         controlDrop: Boolean = false, seekInset: Int = 0) {
+        val hostIds = HostResources.ids(bottom.resources)
         var ancestor: View? = container
         while (ancestor != null) {
             ancestor.background?.takeIf { it is ColorDrawable }?.let {
@@ -77,9 +78,9 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
             ancestor = ancestor.parent as? View
         }
         // This exact image is the native bottom backdrop, not a navigation icon.
-        container.findViewById<View>(2131366965)?.let { hide(it) }
+        container.findViewById<View>(hostIds.bottomBackdrop)?.let { hide(it) }
         // Separate host-owned bottom mask/divider live outside the backdrop image.
-        for (mask in nodes.filter { it.id == 2131415589 || it.id == 2131391918 }) hide(mask)
+        for (mask in nodes.filter { it.id == hostIds.bottomMask || it.id == hostIds.bottomDivider }) hide(mask)
         val height = bottom.height
         if (height <= 0) return
         // C2's refresh host reserves opaque bands outside the RecyclerView. Move
@@ -97,7 +98,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
             if (refresh.javaClass.name == "com.bytedance.ies.ugc.aweme.hangout.feed.widget.CustomSwipeRefreshLayout") {
                 // The experience search header is a sibling of the list. Keep its
                 // original visual/touch position while the list gains edge coverage.
-                for (header in nodes.filter { it.id == 2131365481 && within(it, refresh) }) {
+                for (header in nodes.filter { it.id == hostIds.experienceHeader && within(it, refresh) }) {
                     val translation = headerTranslations.getOrPut(header) { header.translationY }
                     val expected = translation + padding.top
                     if (header.translationY != expected) header.translationY = expected
@@ -112,9 +113,9 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
         // Restrict the edit to the two observed 41.0.0 contracts. Move the inset to
         // the scrolling content so its final row remains reachable above the bar.
         for (host in nodes) {
-            val mall = host.id == 2131370603 && (host.parent as? View)?.id == 2131402701
+            val mall = host.id == hostIds.mallPage && (host.parent as? View)?.id == hostIds.mallHost
             val inbox = host.id == View.NO_ID && host is FrameLayout &&
-                (host.parent as? View)?.id == 2131389136
+                (host.parent as? View)?.id == hostIds.inboxHost
             if (!mall && !inbox) continue
             val params = host.layoutParams as? ViewGroup.MarginLayoutParams ?: continue
             val inset = reservedMargins.getOrPut(host) { params.bottomMargin }
@@ -137,10 +138,10 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
             allowContentInPadding(list)
         }
         // Groupon uses another page host with the same reserved bottom inset.
-        for (page in nodes.filter { it.id == 2131370423 &&
+        for (page in nodes.filter { it.id == hostIds.grouponPage &&
             it.javaClass.name == "com.bytedance.locallife.groupon.container.ui.NearbyFragmentTouchEventLayout" }) {
             val host = page.parent as? FrameLayout ?: continue
-            if ((host.parent as? View)?.id != 2131379164) continue
+            if ((host.parent as? View)?.id != hostIds.grouponHost) continue
             val original = paddings.getOrPut(host) { Padding(host.paddingLeft, host.paddingTop, host.paddingRight, host.paddingBottom) }
             if (original.bottom !in 1..height * 2) continue
             setPadding(host, original.left, original.top, original.right, 0)
@@ -153,12 +154,12 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
                     if (it.clipToPadding) it.clipToPadding = false
                 }
             }
-            for (coupon in nodes.filter { it.id == 2131368693 && within(it, page) }) insetForeground(coupon, original.bottom + navigationInset)
+            for (coupon in nodes.filter { it.id == hostIds.grouponCoupon && within(it, page) }) insetForeground(coupon, original.bottom + navigationInset)
         }
         for (pager in nodes.filter { it.javaClass.name == "com.ss.android.ugc.aweme.common.widget.RTViewPager" }) {
             val parent = pager.parent as? ViewGroup ?: continue
-            if (parent.id != 2131416447) continue
-            if (parent.findViewById<View>(2131364845) == null) continue
+            if (parent.id != hostIds.feedPagerParent) continue
+            if (parent.findViewById<View>(hostIds.bottomSpace) == null) continue
             val params = pager.layoutParams as? RelativeLayout.LayoutParams ?: continue
             val above = params.getRule(RelativeLayout.ABOVE)
             val alignBottom = params.getRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
@@ -168,10 +169,10 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
                 params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
                 pager.layoutParams = params
             }
-            for (foreground in nodes.filter { it.id == 2131362267 && within(it, pager) }) {
+            for (foreground in nodes.filter { it.id == hostIds.feedForeground && within(it, pager) }) {
                 insetForeground(foreground, if (controlDrop) navigationInset else height + navigationInset + seekInset)
             }
-            for (caption in nodes.filter { it.id == 2131389590 && within(it, pager) }) {
+            for (caption in nodes.filter { it.id == hostIds.liveCaption && within(it, pager) }) {
                 val liveItem = generateSequence(caption.parent as? View) { it.parent as? View }
                     .firstOrNull { it.javaClass.name == "com.ss.android.ugc.aweme.feed.ui.LivePreviewFrameLayout" }
                     ?: continue
@@ -183,7 +184,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
                 val child = parent.getChildAt(i)
                 val childParams = child.layoutParams as? RelativeLayout.LayoutParams ?: continue
                 if (child.id == View.NO_ID && child.width in 1..32 && child.height in 1..32 &&
-                    childParams.getRule(RelativeLayout.ABOVE) == 2131364845) hide(child)
+                    childParams.getRule(RelativeLayout.ABOVE) == hostIds.bottomSpace) hide(child)
             }
         }
     }

@@ -9,17 +9,17 @@ import android.graphics.Rect
 internal object NativeFeedActions {
     fun resolve(scene: () -> View?, action: String, afterAction: () -> Unit): DockAction? {
         val (id, label, icon) = when (action) {
-            "like" -> Triple(2131374294, "点赞", 12)
-            "comment" -> Triple(2131371246, "评论", 5)
-            "collect" -> Triple(2131370062, "收藏", 13)
-            "share" -> Triple(2131401927, "分享", 14)
+            "like" -> Triple("gv8", "点赞", 12)
+            "comment" -> Triple("comment_container", "评论", 5)
+            "collect" -> Triple("d_k", "收藏", 13)
+            "share" -> Triple("share_container", "分享", 14)
             else -> return null
         }
-        fun find(node: View): View? {
+        fun find(node: View, targetId: Int): View? {
             if (!node.isAttachedToWindow || node.visibility != View.VISIBLE || node.alpha <= 0f ||
                 !node.getGlobalVisibleRect(Rect())) return null
-            if (node.id == id && node.isClickable && node.isEnabled) return node
-            if (node is ViewGroup) for (i in node.childCount - 1 downTo 0) find(node.getChildAt(i))?.let { return it }
+            if (node.id == targetId && node.isClickable && node.isEnabled) return node
+            if (node is ViewGroup) for (i in node.childCount - 1 downTo 0) find(node.getChildAt(i), targetId)?.let { return it }
             return null
         }
         fun target(): View? {
@@ -43,7 +43,8 @@ internal object NativeFeedActions {
                         if (child.getGlobalVisibleRect(bounds)) bounds.width().toLong() * bounds.height() else 0L
                     } }
             } ?: root
-            return find(activeItem)
+            val targetId = root.hostId(id)
+            return if (targetId != 0) find(activeItem, targetId) else null
         }
         // Keep the home shortcut tappable through a holder rebind. Resolve the
         // current native control now; never capture a feed item or cache a miss.

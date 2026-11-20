@@ -207,7 +207,8 @@ internal fun ModuleSleepyDock(
     // Native 26.5 retains different appearances for the same gray on the rise
     // and return paths. These midpoint thresholds and five source taps are an
     // explicit engineering candidate; they are not measured UIKit constants.
-    val backdropAppearanceEnabled = LocalDockBackdropAppearanceEnabled.current
+    val lightweight = LocalLightweightGlass.current
+    val backdropAppearanceEnabled = !lightweight && LocalDockBackdropAppearanceEnabled.current
     val appearance = remember(backdrop, dark, colorScheme, backdropAppearanceEnabled) {
         BackdropAppearanceHysteresis(dark, 223.5f / 255f, 153.5f / 255f)
     }
@@ -401,24 +402,16 @@ internal fun ModuleSleepyDock(
             style = android.graphics.Paint.Style.FILL
         }
     }
-    val lensShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            try {
-                android.graphics.RuntimeShader(LiquidGlassShader.shaderSource(context))
-            } catch (_: Throwable) {
-                null
-            }
-        } else null
-    }
-    val contentShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            try {
-                android.graphics.RuntimeShader(LiquidGlassShader.shaderSource(context))
-            } catch (_: Throwable) {
-                null
-            }
-        } else null
-    }
+    // Reuse compiled shaders across short vertical feed transitions; never allocate
+    // them for a Dock that starts and stays in lightweight mode.
+    fun newLensShader(): android.graphics.RuntimeShader? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+            runCatching { android.graphics.RuntimeShader(LiquidGlassShader.shaderSource(context)) }.getOrNull()
+        else null
+    val lensShaderCache = remember(context) { lazy { newLensShader() } }
+    val contentShaderCache = remember(context) { lazy { newLensShader() } }
+    val lensShader = if (lightweight) null else lensShaderCache.value
+    val contentShader = if (lightweight) null else contentShaderCache.value
     fun computeInsideTransform(index: Int): DestinationTransform {
         val lift = liftSpring.value
         val centerMag = 1f + FlClashDockPhysics.LENS_MAGNIFY * lift
@@ -630,8 +623,7 @@ internal fun ModuleSleepyDock(
                             },
                         )
                     } else Modifier)
-                    .notifyBackdropDraw(platterSignal)
-                    .layerBackdrop(platterBackdrop)
+                    .then(if (lightweight) Modifier else Modifier.notifyBackdropDraw(platterSignal).layerBackdrop(platterBackdrop))
                     .shadow(
                         elevation = (if (drawPlatter) 12 * shadowStrength else 0f).dp,
                         shape = platterShape,
@@ -642,7 +634,9 @@ internal fun ModuleSleepyDock(
                     .background(
                         // Optical glass already applies its tint once. The flat
                         // fill is only a fallback when no backdrop is supplied.
-                        color = if (!drawPlatter || backdrop != null) Color.Transparent
+                        color = if (!drawPlatter) Color.Transparent
+                            else if (lightweight) translucentTint(dark, if (platterStyle == null) .52f else .28f)
+                            else if (backdrop != null) Color.Transparent
                             else platterStyle?.tint ?: colorScheme.surfaceContainer.copy(alpha = if (dark) 0.72f else 0.88f),
                         shape = platterShape,
                     )
@@ -652,7 +646,7 @@ internal fun ModuleSleepyDock(
                         shape = platterShape,
                     ) else Modifier)
                     .then(
-                        if (drawPlatter && backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        if (!lightweight && drawPlatter && backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             Modifier.drawPlainBackdrop(
                                 backdrop = backdrop,
                                 shape = { platterShape },
@@ -887,7 +881,7 @@ internal fun ModuleSleepyDock(
                         val lift = liftSpring.value
                         if (lift > 0.001f) {
                             val coords = lensCoordinates
-                            if (coords != null) {
+                            if (!lightweight && coords != null) {
                                 with(lensBackdrop) {
                                     drawBackdrop(density, coords, null)
                                 }

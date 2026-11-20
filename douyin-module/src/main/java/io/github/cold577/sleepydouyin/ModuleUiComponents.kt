@@ -22,7 +22,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.drawPlainBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
@@ -43,6 +42,7 @@ internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     val context = LocalContext.current
     val backdrop = LocalSettingsBackdrop.current
     val dark = LocalModuleDark.current
+    val lightweight = LocalLightweightGlass.current
     // Mirror the current Sleepy application Sheet wrapper: light body radius10,
     // panel-only lateral source field, and the separate directional shine rim.
     val options = LocalGlassOptions.current
@@ -54,8 +54,9 @@ internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     val controls = rememberCombinedBackdrop(backdrop, sampledBody)
     Box(Modifier.fillMaxWidth()) {
         // Record only the material. Child text and lenses cannot feed back into it.
-        Box(Modifier.matchParentSize().graphicsLayer().notifyBackdropDraw(signal).layerBackdrop(body, drawRecordedContent = true)
-            .drawPlainBackdrop(backdrop, { RoundedCornerShape(24.dp) }, effects = {
+        Box(Modifier.matchParentSize().then(if (lightweight) Modifier else Modifier.graphicsLayer()
+            .notifyBackdropDraw(signal).layerBackdrop(body, drawRecordedContent = true))
+            .moduleGlass(lightweight, translucentTint(dark, .52f), backdrop, { RoundedCornerShape(24.dp) }, effects = {
                 liquidGlass(context, style, rim = rim,
                     inputBlurPx = if (!dark) androidBlurRadiusToSigma(style.blur.toFloat() * density) else null)
             }))

@@ -50,6 +50,7 @@ internal val LocalSettingsPageScroll = staticCompositionLocalOf<androidx.compose
 @Composable
 internal fun SleepyModuleApp() {
     val state = rememberModuleAppState()
+    val lightweight = state.option("render_translucent_only") == "true"
     val dark = when (state.option("material_mode")) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val colors = remember(dark) {
         if (dark) darkColorScheme(
@@ -90,13 +91,13 @@ internal fun SleepyModuleApp() {
         CompositionLocalProvider(LocalSettingsBackdrop provides sampledBase,
             LocalSettingsOverlayBackdrop provides overlayScene,
             LocalSettingsControlBackdrop provides sampledBase,
-            LocalModuleDark provides dark, LocalGlassOptions provides state.options) {
+            LocalModuleDark provides dark, LocalGlassOptions provides state.options, LocalLightweightGlass provides lightweight) {
             Box(Modifier.fillMaxSize()) {
                 // The source contains the page, but never its navigation consumer.
-                Box(Modifier.fillMaxSize().graphicsLayer().notifyBackdropDraw(sceneSignal)
-                    .layerBackdrop(scene, drawRecordedContent = true)
-                    .onGloballyPositioned { overlayScene.sourceCoordinates = it }) {
-                    Box(Modifier.fillMaxSize().graphicsLayer().notifyBackdropDraw(baseSignal)
+                Box(Modifier.fillMaxSize().then(if (lightweight) Modifier else Modifier.graphicsLayer()
+                    .notifyBackdropDraw(sceneSignal).layerBackdrop(scene, drawRecordedContent = true)
+                    .onGloballyPositioned { overlayScene.sourceCoordinates = it })) {
+                    if (!lightweight) Box(Modifier.fillMaxSize().graphicsLayer().notifyBackdropDraw(baseSignal)
                         .layerBackdrop(base, drawRecordedContent = true)
                         .settingsPageBackground(colors.background, dark))
                     val target = Triple(page, settingsRoute, showNotices)
@@ -110,7 +111,7 @@ internal fun SleepyModuleApp() {
                         val pageScroll = rememberSaveable(target, saver = androidx.compose.foundation.ScrollState.Saver) {
                             androidx.compose.foundation.ScrollState(0)
                         }
-                        LaunchedEffect(pageScroll, pageEntrance) {
+                        if (!lightweight) LaunchedEffect(pageScroll, pageEntrance) {
                             snapshotFlow { Triple(pageScroll.value, pageScroll.maxValue, pageEntrance.value) }
                                 .collect { sceneSignal.notifyContentChanged() }
                         }
@@ -188,6 +189,7 @@ private fun ColumnScope.HomeScreen(state: ModuleAppState) {
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     var restarting by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
     var rootMessage by remember { mutableStateOf<String?>(null) }
     SettingsCard {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -209,7 +211,10 @@ private fun ColumnScope.HomeScreen(state: ModuleAppState) {
             ModuleGlassButton(modifier = Modifier.weight(1f), onClick = {
                 val launch = context.packageManager.getLaunchIntentForPackage(HOST_PACKAGE)
                 if (launch == null) Toast.makeText(context, "无法打开抖音，请手动打开。", Toast.LENGTH_SHORT).show()
-                else startIntent(context, launch)
+                else {
+                    ModuleSettings.exposeSettingsToHost(context)
+                    startIntent(context, launch)
+                }
             }) { Text("打开抖音") }
             ModuleGlassButton(modifier = Modifier.weight(1f), enabled = !restarting, onClick = {
                 restarting = true
@@ -223,7 +228,10 @@ private fun ColumnScope.HomeScreen(state: ModuleAppState) {
                         check(process.exitValue() == 0) { "未获得 Root 权限，请在 Root 管理器中授权；不授权时请自行退出并重新打开抖音。" }
                     } }
                     restarting = false
-                    if (result.isSuccess) context.packageManager.getLaunchIntentForPackage(HOST_PACKAGE)?.let { startIntent(context, it) }
+                    if (result.isSuccess) context.packageManager.getLaunchIntentForPackage(HOST_PACKAGE)?.let {
+                        ModuleSettings.exposeSettingsToHost(context)
+                        startIntent(context, it)
+                    }
                     else rootMessage = result.exceptionOrNull()?.message ?: "无法获取 Root 权限，请自行退出并重新打开抖音。"
                 }
             }) { Text(if (restarting) "正在重启…" else "重启抖音") }
@@ -237,6 +245,27 @@ private fun ColumnScope.HomeScreen(state: ModuleAppState) {
     }
     SectionHeading("诊断")
     SettingsCard {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("遇到问题后回到这里导出。诊断包包含版本、模块接入和渲染记录。有 Root 授权时还会附上相关 LSPosed 日志。",
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            ModuleGlassButton(enabled = !exporting, onClick = {
+                exporting = true
+                scope.launch {
+                    try {
+                        val archive = withContext(Dispatchers.IO) { DiagnosticExport.create(context.applicationContext) }
+                        DiagnosticExport.share(context, archive)
+                        if (!archive.hasRoot) Toast.makeText(context, "已打包基础诊断，未取得完整 Root 日志。", Toast.LENGTH_LONG).show()
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        Toast.makeText(context, "无法导出诊断包，请检查存储空间后重试。", Toast.LENGTH_LONG).show()
+                    } finally {
+                        exporting = false
+                    }
+                }
+            }) { Text(if (exporting) "正在打包…" else "导出诊断包") }
+        }
+        SettingsDivider()
         SettingSwitch("视频底部控件诊断", "默认关闭；开启后采集控件类型、资源 ID 和坐标。关闭即停止采集。",
             state.option("feed_layout_diagnostics") == "true") { state.setOption("feed_layout_diagnostics", it.toString()) }
         SettingsDivider()
@@ -269,8 +298,13 @@ private fun ColumnScope.HomeScreen(state: ModuleAppState) {
             val host = state.host
             Text(if (host == null) "未安装" else "${host.name}  (${host.code})",
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            StatusBadge(if (host?.code == 410000L) "对应当前适配版本" else if (host == null) "待安装" else "此版本尚未确认",
-                host?.code == 410000L)
+            StatusBadge(DouyinCompatibility.status(host, state.confirmed), state.confirmed)
+            Text("已适配：${DouyinCompatibility.adaptedBuilds.joinToString("、") { it.name }}（正式版）",
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            if (host != null && DouyinCompatibility.supports(host.name) && !state.confirmed) {
+                Text("同一版本号的渠道包可能不同；请以抖音进程的接入报告和实际效果为准。",
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
         }
     }
     SectionHeading("玻璃与布局")
@@ -308,6 +342,22 @@ private fun ColumnScope.AboutScreen(onNotices: () -> Unit) {
                 ModuleGlassButton({ openSource(context, "https://github.com/Cold577") }, Modifier.weight(1f)) { Text("Cold577 · GitHub") }
                 ModuleGlassButton({ openSource(context, "https://github.com/lingion") }, Modifier.weight(1f)) { Text("Lingion · GitHub") }
             }
+        }
+    }
+    SectionHeading("抖音适配版本")
+    SettingsCard {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("抖音正式版", style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+            DouyinCompatibility.adaptedBuilds.forEach { build ->
+                SettingsDivider()
+                Text("${build.name} · 版本码 ${build.code}", style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                Text(build.note, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            SettingsDivider()
+            Text("极速版未适配。同版本的渠道包也可能不同，实际接入以主页报告为准。",
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }
     SectionHeading("使用与来源")

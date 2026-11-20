@@ -26,7 +26,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.drawPlainBackdrop
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassStyle
 import com.lingion.sleepy.ui.component.liquidglass.liquidGlass
 
@@ -41,6 +40,7 @@ internal fun HostDockActionGroup(actions: List<HostDockAccessory>, height: Float
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val dark = LocalModuleDark.current
+    val lightweight = LocalLightweightGlass.current
     val options = LocalGlassOptions.current
     val material = remember(colors, dark, options) { hostBottomGlassStyle(colors, dark).configured(options) }
     val bodyHeight = height.coerceAtLeast(48f)
@@ -55,7 +55,7 @@ internal fun HostDockActionGroup(actions: List<HostDockAccessory>, height: Float
             val lift = presses.maxOf { it.second.lift.value }
             val growth = 4.dp.toPx() / size.minDimension.coerceAtLeast(1f)
             scaleX = 1f + lift * growth; scaleY = scaleX
-        }.drawPlainBackdrop(backdrop, { CircleShape }, effects = {
+        }.moduleGlass(lightweight, translucentTint(dark, .28f), backdrop, { CircleShape }, effects = {
             liquidGlass(context, material.copy(rim = material.rim + presses.maxOf { it.second.lift.value } * .06))
         }))
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {

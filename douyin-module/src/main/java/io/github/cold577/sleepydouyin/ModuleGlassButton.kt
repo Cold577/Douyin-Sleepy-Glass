@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
-import com.kyant.backdrop.drawPlainBackdrop
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassStyle
 import com.lingion.sleepy.ui.component.liquidglass.liquidGlass
 
@@ -42,6 +41,7 @@ internal fun ModuleGlassButton(onClick: () -> Unit, modifier: Modifier = Modifie
     }
     val context = LocalContext.current
     val backdrop = LocalSettingsControlBackdrop.current
+    val lightweight = LocalLightweightGlass.current
     val dark = LocalModuleDark.current
     val colors = MaterialTheme.colorScheme
     val options = LocalGlassOptions.current
@@ -62,7 +62,7 @@ internal fun ModuleGlassButton(onClick: () -> Unit, modifier: Modifier = Modifie
         Row(Modifier.then(if (bodySize != null) Modifier.size(bodySize.dp)
             else if (fillBody) Modifier.fillMaxWidth() else Modifier)
             .defaultMinSize(minHeight = 34.dp).offset(x = bodyOffsetX.dp)
-            .drawPlainBackdrop(backdrop, { CircleShape }, effects = {
+            .moduleGlass(lightweight, translucentTint(dark, .28f), backdrop, { CircleShape }, effects = {
             liquidGlass(context, material.copy(rim = material.rim + motion.lift.value * .06))
         }, layerBlock = {
             // Share the transform with the optical sampler so the background

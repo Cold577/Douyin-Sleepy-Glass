@@ -10,6 +10,7 @@ import android.view.SurfaceView
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewConfiguration
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -21,20 +22,50 @@ import kotlin.math.abs
 /** Version-scoped host adapter, discovered from the supplied APK and the device's view contract. */
 internal class DouyinAdapter(private val activity: Activity, private val framework: String, resolver: VideoSurfaceResolver?, private val report: (String) -> Unit) : HostGlassAdapter {
     private val root = activity.window.decorView
+    private val hostIds = HostResources.ids(root.resources)
+    private val hostPackage = activity.packageManager.getPackageInfo(DouyinModule.TARGET, 0)
     private val presentation = HostPresentationGate(root)
     private val handler = Handler(Looper.getMainLooper())
     private val sampler = VideoSampler(root, ::saveStatus, resolver, ::watchSources)
     private val edgeLayout = FeedEdgeLayout { mutation -> if (touchHeld) traceInteraction(mutation) }
     private val feedSuggestions = FeedSuggestionVisibility()
+    private val feedEntries = FeedEntryVisibility(hostIds)
     private val systemNavigation = SystemNavigationLayout(activity.window)
     private val topLayout = TopBarLayout()
     private val drawer = ChannelDrawer(activity) { scheduleScan(0); sampler.request() }
     private val diagnostics = RenderDiagnostics(activity.filesDir)
     private val frameMetrics = HostFrameMetrics(activity.window)
-    private val glassFrameRate = GlassFrameRate(activity.window)
     private var appearance = HostAppearanceReader.last ?: ModuleSettings.Appearance()
     private var settingsReady = HostAppearanceReader.last != null
     private var settingsEpoch = 0
+    private var settingsLoadPending = false
+    private var settingsReloadRequested = false
+    private val retrySettings = Runnable { loadSettings() }
+    private val settingsObserver: () -> Unit = { loadSettings() }
+    private fun loadSettings() {
+        if (!active || closed) return
+        if (settingsLoadPending) { settingsReloadRequested = true; return }
+        handler.removeCallbacks(retrySettings)
+        settingsLoadPending = true
+        val epoch = settingsEpoch
+        HostAppearanceReader.load(activity, { message -> handler.post { traceStartup(message) } }) { value ->
+            settingsLoadPending = false
+            if (closed || !active) return@load
+            if (epoch != settingsEpoch) { loadSettings(); return@load }
+            if (value != null) {
+                appearance = value
+                settingsReady = true
+                scheduleScan(0)
+            } else {
+                handler.postDelayed(retrySettings, 5000)
+            }
+            if (settingsReloadRequested) { settingsReloadRequested = false; loadSettings() }
+        }
+    }
+    private val startupStages = HashSet<String>()
+    private fun traceStartup(message: String) {
+        if (startupStages.size < 24 && startupStages.add(message)) report("startup $message")
+    }
     private var reportedLabels: Set<String> = emptySet()
     private var lastRuntimeReportAt = 0L
     private var reportedRuntime: Pair<Boolean, Boolean>? = null
@@ -56,6 +87,8 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     private var carouselGesture = false
     private var gestureEligible = false
     private var verticalGesture = false
+    private var horizontalGesture = false
+    private var verticalFromFeed = false
     private var touchHeld = false
     private var interactionStarted = 0L
     private var lastInteractionFrame = 0L
@@ -82,8 +115,15 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             }
         }
     }
-    private val layoutListener = ViewTreeObserver.OnGlobalLayoutListener { scheduleScan(180) }
+    private val layoutListener = ViewTreeObserver.OnGlobalLayoutListener {
+        presentation.onHostLayout()
+        updatePresentation()
+        scheduleScan(180)
+    }
     private val drawListener = ViewTreeObserver.OnPreDrawListener {
+        feedEntries.refresh()
+        presentation.refreshChatVisibility()
+        updatePresentation()
         if (appearance.diagnostics && touchHeld && SystemClock.uptimeMillis() - lastInteractionFrame >= 80) {
             lastInteractionFrame = SystemClock.uptimeMillis()
             val geometry = interactionGeometry()
@@ -102,11 +142,20 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         top?.refreshNativeFills()
         bottom?.refreshNativeFills()
         watchSources()
-        sampler.onHostDraw()
+        if (!presentation.hidden) sampler.onHostDraw()
         true
     }
+    private var stationaryFeedTouch = false
+    private var holdingPlayback = false
+    private val holdPlayback = Runnable {
+        if (active && stationaryFeedTouch) {
+            holdingPlayback = true
+            sampler.holdPlaybackBackdrop(true)
+        }
+    }
+    private val reconcileFocus = Runnable { if (!root.hasWindowFocus() && !stationaryFeedTouch) pause() }
     private val focusListener = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
-        if (focused) resume() else pause()
+        onWindowFocus(focused)
     }
     init { root.viewTreeObserver.addOnWindowFocusChangeListener(focusListener) }
 
@@ -136,25 +185,56 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
 
     private fun topIsDark(): Boolean = topAppearance.dark.value
 
+    private fun updatePresentation() {
+        val shown = !presentation.hidden
+        topPanes.values.forEach { it.setPresentationVisible(shown) }
+        bottom?.setPresentationVisible(shown)
+        if (shown) sampler.resume() else {
+            drawer.close(immediate = true)
+            sampler.pause()
+        }
+    }
+
+    override fun setChatVisible(visible: Boolean) {
+        presentation.setChatVisible(visible)
+        if (active && !closed) {
+            updatePresentation()
+            if (!visible) scheduleScan(0)
+        }
+    }
+
+    override fun onWindowFocus(focused: Boolean) {
+        handler.removeCallbacks(reconcileFocus)
+        if (focused) { resume(); sampler.request() }
+        else if (!stationaryFeedTouch) pause()
+    }
+
+    private fun endPlaybackHold() {
+        if (!stationaryFeedTouch && !holdingPlayback) return
+        stationaryFeedTouch = false
+        handler.removeCallbacks(holdPlayback)
+        if (holdingPlayback) {
+            holdingPlayback = false
+            sampler.holdPlaybackBackdrop(false)
+            scheduleScan(0)
+        }
+        if (!root.hasWindowFocus()) {
+            handler.removeCallbacks(reconcileFocus)
+            handler.postDelayed(reconcileFocus, 160L)
+        }
+    }
+
     override fun resume() {
         if (closed || active) return
         if (touchHeld) traceInteraction("resume focus=${root.hasWindowFocus()}")
         active = true
         lastRuntimeReportAt = 0L
-        val epoch = ++settingsEpoch
-        fun loadSettings(attempt: Int) {
-            HostAppearanceReader.load(activity) { value ->
-                if (closed || !active || epoch != settingsEpoch) return@load
-                if (value != null) { appearance = value; settingsReady = true; scheduleScan(0) }
-                if (value == null && attempt < 3) handler.postDelayed({
-                    if (active && !closed && epoch == settingsEpoch) loadSettings(attempt + 1)
-                }, longArrayOf(250, 1000, 2500)[attempt])
-                if (appearance.topGlass || appearance.bottomGlass) glassFrameRate.apply() else glassFrameRate.restore()
-            }
-        }
-        loadSettings(0)
-        if (appearance.topGlass || appearance.bottomGlass) glassFrameRate.apply() else glassFrameRate.restore()
+        ++settingsEpoch
+        HostAppearanceReader.observe(settingsObserver)
+        loadSettings()
+        presentation.onHostLayout()
         sampler.resume()
+        updatePresentation()
         frameMetrics.resume()
         topPanes.values.forEach { it.resumePane() }
         bottom?.resumePane()
@@ -171,6 +251,14 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         if (!active) return
         if (touchHeld) traceInteraction("pause focus=${root.hasWindowFocus()}")
         active = false
+        stationaryFeedTouch = false
+        holdingPlayback = false
+        touchHeld = false
+        handler.removeCallbacks(holdPlayback)
+        handler.removeCallbacks(reconcileFocus)
+        sampler.holdPlaybackBackdrop(false)
+        HostAppearanceReader.unobserve(settingsObserver)
+        handler.removeCallbacks(retrySettings)
         topLayout.cancelPress()
         drawer.close(immediate = true)
         handler.removeCallbacks(scan)
@@ -199,6 +287,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         if (root.viewTreeObserver.isAlive) root.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener)
         sampler.configure(null, emptyList())
         feedSuggestions.restore()
+        feedEntries.restore()
         edgeLayout.restore()
         systemNavigation.restore()
         topLayout.restore()
@@ -210,7 +299,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         bottom = null
         diagnostics.close()
         frameMetrics.close()
-        glassFrameRate.restore()
     }
 
     override fun pulse(changed: Boolean) {
@@ -230,6 +318,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 // A new gesture supersedes the previous gesture's settling probes.
                 // Reusing one cancellable task prevents rapid swipes stacking scans.
                 handler.removeCallbacks(settleScan)
+                endPlaybackHold()
                 touchHeld = true
                 interactionStarted = SystemClock.uptimeMillis()
                 while (interactionTrace.length() > 0) interactionTrace.remove(0)
@@ -240,15 +329,27 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 touchX = event.rawX; touchY = event.rawY
                 carouselGesture = false
                 verticalGesture = false
+                horizontalGesture = false
                 val topEdge = top?.bounds()?.bottom ?: 0
                 val bottomEdge = bottom?.bounds()?.top ?: root.height
                 gestureEligible = sampler.isPhotoPage() && touchY > topEdge && touchY < bottomEdge
+                verticalFromFeed = !presentation.hidden && bottomBinding?.isHomeDestination() != false &&
+                    sampler.hasFeedMedia() && touchY > topEdge && touchY < bottomEdge &&
+                    bottom?.containsDockTouch(touchX, touchY) != true
+                stationaryFeedTouch = !sampler.isPhotoPage() && !presentation.hidden &&
+                    bottomBinding?.isHomeDestination() == true && touchY > topEdge && touchY < bottomEdge
+                if (stationaryFeedTouch) handler.postDelayed(holdPlayback,
+                    (ViewConfiguration.getLongPressTimeout().toLong() - 32L).coerceAtLeast(0L))
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = abs(event.rawX - touchX)
                 val dy = abs(event.rawY - touchY)
-                if (dy > dx * 1.3f && dy > 12 * root.resources.displayMetrics.density) {
-                    if (!verticalGesture) sampler.feedMotion(true)
+                if (stationaryFeedTouch && maxOf(dx, dy) > ViewConfiguration.get(root.context).scaledTouchSlop)
+                    endPlaybackHold()
+                val directionThreshold = 12 * root.resources.displayMetrics.density
+                if (!verticalGesture && dx > directionThreshold && dx > dy * 1.3f) horizontalGesture = true
+                if (!horizontalGesture && dy > dx * 1.3f && dy > directionThreshold) {
+                    if (!verticalGesture) sampler.feedMotion(true, inFeed = verticalFromFeed)
                     verticalGesture = true
                     scheduleScan((50 - (SystemClock.uptimeMillis() - lastScanAt)).coerceAtLeast(0))
                 }
@@ -260,7 +361,9 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 }
                 }
             }
+            MotionEvent.ACTION_POINTER_DOWN -> endPlaybackHold()
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                endPlaybackHold()
                 if (appearance.diagnostics) traceInteraction("release action=${event.actionMasked} geometry=${interactionGeometry()}")
                 if (appearance.diagnostics && SystemClock.uptimeMillis() - interactionStarted > 450) runCatching {
                     File(activity.filesDir, "sleepy-longpress-layout.json").writeText(JSONObject()
@@ -315,7 +418,14 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     }
 
     private fun discover() {
-        if (!settingsReady || !root.hasWindowFocus() || activity.isDestroyed) return
+        // Keep the existing pane and pixels through the native long-press layout transition.
+        if (holdingPlayback) return
+        if (!settingsReady || !root.hasWindowFocus() || activity.isDestroyed) {
+            traceStartup("discover_wait settings=$settingsReady focused=${root.hasWindowFocus()} destroyed=${activity.isDestroyed}")
+            return
+        }
+        sampler.setRenderingOptions(appearance)
+        traceStartup("discover_entered")
         val nodes = ArrayList<View>()
         val sourceNodes = ArrayList<View>()
         val visibleBounds = Rect()
@@ -335,10 +445,14 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 it.javaClass.name == "com.ss.android.ugc.aweme.homepage.perfopt.switchsmooth.ui.RTMainFlippableViewPager"
         }
         presentation.update(nodes)
-        if (!touchHeld) feedSuggestions.update(nodes, appearance.flag("hide_feed_suggestions"), appearance.flag("hide_feed_collections"))
+        if (!touchHeld) {
+            feedSuggestions.update(nodes, appearance.flag("hide_feed_suggestions"), appearance.flag("hide_feed_collections"))
+            feedEntries.update(nodes, appearance.flag("hide_avatar_daily"), appearance.flag("hide_feed_listen"))
+        }
         if (!appearance.flag("top_drawer") || !appearance.topGlass || appearance.topMode == "hidden") drawer.close()
-        (topPanes.values + listOfNotNull(bottom)).forEach { it.setPresentationVisible(!presentation.hidden) }
+        updatePresentation()
         if (presentation.hidden) {
+            traceStartup("discover_hidden_by_presentation")
             drawer.close()
             // The host owns the comment transition. Keep the established feed
             // viewport throughout opening/closing; restoring it here changes the
@@ -352,9 +466,9 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         else if (!appearance.immersiveNavigation) systemNavigation.restore()
         // APK 41.0.0: a9= contains cfd (native backdrop) then cu9 (native controls).
         // Mount above cfd so host background updates cannot cover our material.
-        val bottomContainer = bottomBar?.findViewById<FrameLayout>(2131364961)
+        val bottomContainer = bottomBar?.findViewById<FrameLayout>(hostIds.bottomContainer)
             ?: bottom?.container?.takeIf { it.isAttachedToWindow }
-        val bottomControls = bottomContainer?.findViewById<View>(2131367699)
+        val bottomControls = bottomContainer?.findViewById<View>(hostIds.bottomControls)
         // Speed press temporarily fades native bars. Retain their attached owners;
         // an invisible animation frame is not a page removal or a settings change.
         val title = (nodes.firstOrNull { it.javaClass.name == TITLE } ?: top?.container?.takeIf { it.isAttachedToWindow }
@@ -367,7 +481,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             }
             return false
         }
-        val topContainer = title?.findViewById<FrameLayout>(2131410086) ?: (if (title == null) null else nodes.filterIsInstance<FrameLayout>().lastOrNull { candidate ->
+        val topContainer = title?.findViewById<FrameLayout>(hostIds.topContainer) ?: (if (title == null) null else nodes.filterIsInstance<FrameLayout>().lastOrNull { candidate ->
             within(candidate, title) && candidate.width > root.width * 0.8 && candidate.height < root.height / 4 &&
                 nodes.filterIsInstance<TextView>().count { it.text.toString() in DouyinModule.NAV_LABELS && within(it, candidate) } >= 3
         })
@@ -411,7 +525,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         }
         for (pane in topPanes.values + listOfNotNull(bottom)) {
             pane.appearance.labels = nodes.filterIsInstance<TextView>().filter {
-                within(it, pane.container) && (it.id == 2131414234 || it.text.toString() in DouyinModule.NAV_LABELS)
+                within(it, pane.container) && (it.id == hostIds.topLabel || it.text.toString() in DouyinModule.NAV_LABELS)
             }
             pane.appearance.refresh(force = true)
         }
@@ -422,10 +536,10 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             }
             bottomBinding?.update(appearance, force = true)
         } }
-        topPanes["top-channels"]?.let { pane -> title?.findViewById<View>(2131382361)?.let { native ->
+        topPanes["top-channels"]?.let { pane -> title?.findViewById<View>(hostIds.topChannels)?.let { native ->
             if (channelBinding?.native !== native) {
                 channelBinding?.close()
-                channelBinding = HostDockBinding(native, pane, true, title.findViewById(2131416399), openDrawer = {
+                channelBinding = HostDockBinding(native, pane, true, title.findViewById(hostIds.topIndicator), openDrawer = {
                     val anchor = pane.bodyBounds().apply {
                         val opticalInset = (8 * pane.container.resources.displayMetrics.density).toInt()
                         left += opticalInset
@@ -452,19 +566,28 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         }
         // Bottom destinations mount under the native fragment content host, outside
         // the home channel pager. Scope to that host when no channel is displayed.
-        val destination = nodes.firstOrNull { it.id == 2131408165 && it is ViewGroup &&
+        val destination = nodes.firstOrNull { it.id == hostIds.dockDestination && it is ViewGroup &&
             it.childCount > 0 && bottomBar?.parent?.let { parent -> it.parent === parent } == true }
         val sceneRoot = channelPage ?: destination
-        val sceneNodes = if (sceneRoot == null) emptyList() else nodes.filter {
-            it === channelPager || within(it, sceneRoot)
-        }
-        val sceneSources = if (sceneRoot == null) emptyList() else sourceNodes.filter {
-            it === channelPager || within(it, sceneRoot)
-        }
+        fun inScene(view: View): Boolean = sceneRoot != null && (view === channelPager || within(view, sceneRoot))
+        val visibleScene = nodes.filter(::inScene)
+        // Preloaded live items can remain shown during a swipe. In the vertical
+        // feed, use only the child owning the viewport center, including its artwork.
+        val livePager = visibleScene.asSequence().filterIsInstance<SurfaceView>()
+            .filter { it.javaClass.name == SceneMediaReader.LIVE && it.width > root.width * .55f }
+            .mapNotNull { live -> generateSequence(live.parent as? View) { it.parent as? View }
+                .filterIsInstance<ViewGroup>()
+                .firstOrNull { it.javaClass.name == "com.ss.android.ugc.aweme.common.widget.RTViewPager" && inScene(it) } }
+            .firstOrNull()
+        val liveFeedPage = livePager?.let(::centeredFeedPage)
+        fun inActiveItem(view: View): Boolean = livePager == null || !within(view, livePager) ||
+            view === livePager || (liveFeedPage != null && within(view, liveFeedPage))
+        val sceneNodes = visibleScene.filter(::inActiveItem)
+        val sceneSources = sourceNodes.filter { inScene(it) && inActiveItem(it) }
         // Prefer a large, currently visible video surface. Preloaded off-screen holders are excluded.
         val surface = sceneNodes.filterIsInstance<SurfaceView>().filter {
             val visible = Rect()
-            it.holder.surface.isValid && it.getGlobalVisibleRect(visible) &&
+            (it.javaClass.name == SceneMediaReader.LIVE || it.holder.surface.isValid) && it.getGlobalVisibleRect(visible) &&
                 visible.width() > root.width * 0.55 && visible.height() > root.height * 0.12
         }.maxWithOrNull(compareBy<SurfaceView> {
             val visible = Rect()
@@ -474,8 +597,8 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         // 41.0.0's photo feed retains a valid but empty video holder behind its image.
         // Select only the observed content leaf, never avatars, covers or the window.
         val photo = sceneNodes.filterIsInstance<ImageView>().filter {
-            ((it.id == 2131383512 && it.javaClass.name == PHOTO) ||
-                (it.id == 2131389837 && it.javaClass.name == "com.bytedance.lighten.loader.SmartImageView")) &&
+            ((it.id == hostIds.photoScale && it.javaClass.name == PHOTO) ||
+                (it.id == hostIds.photoImage && it.javaClass.name == "com.bytedance.lighten.loader.SmartImageView")) &&
                 Rect().let { bounds -> it.getGlobalVisibleRect(bounds) &&
                     bounds.width() > root.width * 0.55 && bounds.height() > root.height * 0.15 }
         }.maxByOrNull { image -> Rect().let { image.getGlobalVisibleRect(it); it.width().toLong() * it.height() } }
@@ -498,10 +621,13 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         if (presentation.layoutFrozen) scheduleScan(160)
         val runtime = topPanes.isNotEmpty() to (bottom != null)
         val now = SystemClock.elapsedRealtime()
+        traceStartup("mount topContainer=${topContainer != null} bottomContainer=${bottomContainer != null} " +
+            "top=${runtime.first} bottom=${runtime.second}")
         if (runtime != reportedRuntime || now - lastRuntimeReportAt >= 10_000 || lastRuntimeReportAt == 0L) {
             reportedRuntime = runtime
             lastRuntimeReportAt = now
-            ModuleSettings.reportRuntime(activity, runtime.first, runtime.second, framework)
+            val outcome = ModuleSettings.reportRuntime(activity, runtime.first, runtime.second, framework, sampler.completed.toLong())
+            traceStartup("report_runtime=$outcome")
         }
         val ancestors = generateSequence(content) { it.parent as? View }.toSet()
         val item = ancestors.firstOrNull { (it.parent as? View)?.javaClass?.name == "com.ss.android.ugc.aweme.common.widget.RTViewPager" }
@@ -565,7 +691,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         val currentPanes = topPanes.values.toList() + listOfNotNull(bottom, drawer.pane)
         val paneBounds = currentPanes.associateWith { it.bounds() }
         fun outsideBars(node: View): Boolean = (title == null || !within(node, title)) &&
-            (bottomBar == null || !within(node, bottomBar)) && node.id != 2131415589
+            (bottomBar == null || !within(node, bottomBar)) && node.id != hostIds.bottomMask
         val mediaNodes = sceneSources.filter { (it is SurfaceView || it is TextureView) && outsideBars(it) &&
             it.width > root.width * .55f }
         // Each bar has its own producer. In a live list the bottom may intersect a
@@ -595,7 +721,8 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             }
         }
         val photoPage = photo != null || sceneNodes.any { it.javaClass.name.startsWith("com.bytedance.ies.ugc.aweme.photos.") }
-        val sourceChanged = sampler.configure(content, currentPanes, backgroundLayers, item ?: sceneRoot, photoPage, mediaForPane, contentRoots, mediaNodes)
+        val sourceChanged = sampler.configure(content, currentPanes, backgroundLayers, liveFeedPage ?: item ?: sceneRoot,
+            photoPage, mediaForPane, contentRoots, mediaNodes, liveFeedPage)
         if (sourceChanged || paneChanged) {
             if (appearance.diagnostics) runCatching {
                 val rows = org.json.JSONArray()
@@ -641,7 +768,9 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             .put("discovery", JSONObject().put("count", scanCount)
                 .put("meanMs", scanCostNs / 1_000_000.0 / scanCount.coerceAtLeast(1))
                 .put("maxMs", scanMaxNs / 1_000_000.0))
-            .put("boundary", "41.0.0 home source layers; live video producer coverage still requires scene verification")
+            .put("hostVersion", hostPackage.versionName).put("hostCode", hostPackage.longVersionCode)
+            .put("resourceProfile", HostResources.describe(root.resources))
+            .put("boundary", "Inspected resource contracts; this installation still requires scene verification")
         val export = appearance.diagnostics && message.startsWith("source success")
         val inputs = if (export) JSONObject().put("time", System.currentTimeMillis()).put("message", message)
             .put("layers", sampler.describeLayers()) else null

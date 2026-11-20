@@ -1,0 +1,5705 @@
+{
+  "description": "Role correspondence from unique compiled-XML structures and reviewed sibling anchors. Obfuscated names are NOT stable across APKs. Static evidence is distinct from device rendering confirmation.",
+  "old": {
+    "version": "41.0.0",
+    "code": 410000
+  },
+  "current": {
+    "version": "41.1.0",
+    "code": 410101,
+    "sha256": "ac3291eae4f8f4f218bc657afd93576e2fb31b6334e37b1c63f29ccc3cfb853c"
+  },
+  "matchedUniqueXmlPairs": 21792,
+  "resources": [
+    {
+      "roleKey": "i6",
+      "old": {
+        "name": "i6",
+        "id": 2131362267
+      },
+      "current": {
+        "name": "i6",
+        "id": 2131362267
+      },
+      "layoutObservations": 12,
+      "evidence": [
+        {
+          "old": "r/3-1.xml",
+          "current": "r/3=f.xml",
+          "node": 18,
+          "tag": "RelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/33t.xml",
+          "current": "r/31g.xml",
+          "node": 7,
+          "tag": "RelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/5jc.xml",
+          "current": "r/5gu.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/5jc.xml",
+          "current": "r/5gu.xml",
+          "node": 4,
+          "tag": "View",
+          "attribute": "7f04067e"
+        },
+        {
+          "old": "r/v4h.xml",
+          "current": "r/v3b.xml",
+          "node": 2,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/v4i.xml",
+          "current": "r/v3c.xml",
+          "node": 1,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/w2r.xml",
+          "current": "r/w0_.xml",
+          "node": 5,
+          "tag": "com.ss.android.ugc.aweme.feed.ui.PenetrateTouchRelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xh+.xml",
+          "current": "r/xgr.xml",
+          "node": 18,
+          "tag": "com.ss.android.ugc.aweme.feed.ui.PenetrateTouchRelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xii.xml",
+          "current": "r/xg0.xml",
+          "node": 4,
+          "tag": "RelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xip.xml",
+          "current": "r/xg7.xml",
+          "node": 3,
+          "tag": "com.ss.android.ugc.aweme.feed.ui.PenetrateTouchRelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xiq.xml",
+          "current": "r/xg8.xml",
+          "node": 4,
+          "tag": "com.ss.android.ugc.aweme.feed.ui.PenetrateTouchRelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/y1-.xml",
+          "current": "r/y0m.xml",
+          "node": 17,
+          "tag": "RelativeLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "i6",
+        "id": 2131362267
+      },
+      "targetLayoutObservations": 12,
+      "targetEvidence": [
+        {
+          "previous": "r/31g.xml",
+          "target": "r/3wo.xml",
+          "node": 7,
+          "tag": "RelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/3=f.xml",
+          "target": "r/35l.xml",
+          "node": 18,
+          "tag": "RelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/5gu.xml",
+          "target": "r/5bt.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/5gu.xml",
+          "target": "r/5bt.xml",
+          "node": 4,
+          "tag": "View",
+          "attribute": "7f04067e"
+        },
+        {
+          "previous": "r/v3b.xml",
+          "target": "r/v0j.xml",
+          "node": 2,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/v3c.xml",
+          "target": "r/v0k.xml",
+          "node": 1,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/w0_.xml",
+          "target": "r/wxc.xml",
+          "node": 5,
+          "tag": "com.ss.android.ugc.aweme.feed.ui.PenetrateTouchRelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xg0.xml",
+          "target": "r/xc4.xml",
+          "node": 4,
+          "tag": "RelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xg7.xml",
+          "target": "r/xc_.xml",
+          "node": 3,
+          "tag": "com.ss.android.ugc.aweme.feed.ui.PenetrateTouchRelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xg8.xml",
+          "target": "r/xc-.xml",
+          "node": 4,
+          "tag": "com.ss.android.ugc.aweme.feed.ui.PenetrateTouchRelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xgr.xml",
+          "target": "r/xcv.xml",
+          "node": 18,
+          "tag": "com.ss.android.ugc.aweme.feed.ui.PenetrateTouchRelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/y0m.xml",
+          "target": "r/ywr.xml",
+          "node": 17,
+          "tag": "RelativeLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "bottom_space",
+      "old": {
+        "name": "bottom_space",
+        "id": 2131364845
+      },
+      "current": {
+        "name": "bottom_space",
+        "id": 2131364845
+      },
+      "layoutObservations": 29,
+      "evidence": [
+        {
+          "old": "r/4sn.xml",
+          "current": "r/4p3.xml",
+          "node": 1,
+          "tag": "FrameLayout",
+          "attribute": "7f040664"
+        },
+        {
+          "old": "r/4sn.xml",
+          "current": "r/4p3.xml",
+          "node": 5,
+          "tag": "Space",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/5pi.xml",
+          "current": "r/5m0.xml",
+          "node": 30,
+          "tag": "View",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/5pk.xml",
+          "current": "r/5m2.xml",
+          "node": 6,
+          "tag": "TextView",
+          "attribute": "7f040664"
+        },
+        {
+          "old": "r/5pk.xml",
+          "current": "r/5m2.xml",
+          "node": 7,
+          "tag": "Space",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/67e.xml",
+          "current": "r/64j.xml",
+          "node": 5,
+          "tag": "android.widget.Space",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/67e.xml",
+          "current": "r/64j.xml",
+          "node": 6,
+          "tag": "androidx.appcompat.widget.AppCompatImageView",
+          "attribute": "7f04067e"
+        },
+        {
+          "old": "r/7d-.xml",
+          "current": "r/7a-.xml",
+          "node": 7,
+          "tag": "TextView",
+          "attribute": "7f040664"
+        },
+        {
+          "old": "r/7d-.xml",
+          "current": "r/7a-.xml",
+          "node": 8,
+          "tag": "Space",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/w+q.xml",
+          "current": "r/w_9.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "1010184"
+        },
+        {
+          "old": "r/w+q.xml",
+          "current": "r/w_9.xml",
+          "node": 4,
+          "tag": "com.ss.android.ugc.aweme.feed.ui.bottom.BottomSpace",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/w+s.xml",
+          "current": "r/w__.xml",
+          "node": 35,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/w8e.xml",
+          "current": "r/w6y.xml",
+          "node": 6,
+          "tag": "Space",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/w8g.xml",
+          "current": "r/w60.xml",
+          "node": 7,
+          "tag": "Space",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/w8h.xml",
+          "current": "r/w61.xml",
+          "node": 29,
+          "tag": "Space",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/wlx.xml",
+          "current": "r/wki.xml",
+          "node": 15,
+          "tag": "View",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/x06.xml",
+          "current": "r/xzi.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "1010184"
+        },
+        {
+          "old": "r/x06.xml",
+          "current": "r/xzi.xml",
+          "node": 6,
+          "tag": "View",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xci.xml",
+          "current": "r/xa1.xml",
+          "node": 30,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xhs.xml",
+          "current": "r/xf=.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.common.widget.RTViewPager",
+          "attribute": "1010184"
+        },
+        {
+          "old": "r/xhs.xml",
+          "current": "r/xf=.xml",
+          "node": 3,
+          "tag": "ViewStub",
+          "attribute": "1010184"
+        },
+        {
+          "old": "r/xhs.xml",
+          "current": "r/xf=.xml",
+          "node": 6,
+          "tag": "com.ss.android.ugc.aweme.feed.ui.bottom.BottomSpace",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xht.xml",
+          "current": "r/xf_.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.common.widget.RTViewPager",
+          "attribute": "7f0408e8"
+        },
+        {
+          "old": "r/xht.xml",
+          "current": "r/xf_.xml",
+          "node": 5,
+          "tag": "com.ss.android.ugc.aweme.feed.ui.bottom.BottomSpace",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xk7.xml",
+          "current": "r/xjl.xml",
+          "node": 0,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "1010184"
+        },
+        {
+          "old": "r/y-e.xml",
+          "current": "r/y=p.xml",
+          "node": 15,
+          "tag": "View",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/y-g.xml",
+          "current": "r/y=r.xml",
+          "node": 10,
+          "tag": "View",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/ys2.xml",
+          "current": "r/yrb.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.common.widget.VerticalViewPager",
+          "attribute": "1010184"
+        },
+        {
+          "old": "r/ys2.xml",
+          "current": "r/yrb.xml",
+          "node": 3,
+          "tag": "View",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "bottom_space",
+        "id": 2131364845
+      },
+      "targetLayoutObservations": 29,
+      "targetEvidence": [
+        {
+          "previous": "r/4p3.xml",
+          "target": "r/4k9.xml",
+          "node": 1,
+          "tag": "FrameLayout",
+          "attribute": "7f040664"
+        },
+        {
+          "previous": "r/4p3.xml",
+          "target": "r/4k9.xml",
+          "node": 5,
+          "tag": "Space",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/5m0.xml",
+          "target": "r/5hz.xml",
+          "node": 30,
+          "tag": "View",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/5m2.xml",
+          "target": "r/5h1.xml",
+          "node": 6,
+          "tag": "TextView",
+          "attribute": "7f040664"
+        },
+        {
+          "previous": "r/5m2.xml",
+          "target": "r/5h1.xml",
+          "node": 7,
+          "tag": "Space",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/64j.xml",
+          "target": "r/6zi.xml",
+          "node": 5,
+          "tag": "android.widget.Space",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/64j.xml",
+          "target": "r/6zi.xml",
+          "node": 6,
+          "tag": "androidx.appcompat.widget.AppCompatImageView",
+          "attribute": "7f04067e"
+        },
+        {
+          "previous": "r/7a-.xml",
+          "target": "r/69_.xml",
+          "node": 7,
+          "tag": "TextView",
+          "attribute": "7f040664"
+        },
+        {
+          "previous": "r/7a-.xml",
+          "target": "r/69_.xml",
+          "node": 8,
+          "tag": "Space",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/w60.xml",
+          "target": "r/w26.xml",
+          "node": 7,
+          "tag": "Space",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/w61.xml",
+          "target": "r/w27.xml",
+          "node": 29,
+          "tag": "Space",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/w6y.xml",
+          "target": "r/w24.xml",
+          "node": 6,
+          "tag": "Space",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/w_9.xml",
+          "target": "r/w7+.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "1010184"
+        },
+        {
+          "previous": "r/w_9.xml",
+          "target": "r/w7+.xml",
+          "node": 4,
+          "tag": "com.ss.android.ugc.aweme.feed.ui.bottom.BottomSpace",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/w__.xml",
+          "target": "r/w8b.xml",
+          "node": 35,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/wki.xml",
+          "target": "r/wgs.xml",
+          "node": 15,
+          "tag": "View",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xa1.xml",
+          "target": "r/w=5.xml",
+          "node": 30,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xf=.xml",
+          "target": "r/xca.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.common.widget.RTViewPager",
+          "attribute": "1010184"
+        },
+        {
+          "previous": "r/xf=.xml",
+          "target": "r/xca.xml",
+          "node": 3,
+          "tag": "ViewStub",
+          "attribute": "1010184"
+        },
+        {
+          "previous": "r/xf=.xml",
+          "target": "r/xca.xml",
+          "node": 6,
+          "tag": "com.ss.android.ugc.aweme.feed.ui.bottom.BottomSpace",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xf_.xml",
+          "target": "r/xcb.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.common.widget.RTViewPager",
+          "attribute": "7f0408e4"
+        },
+        {
+          "previous": "r/xf_.xml",
+          "target": "r/xcb.xml",
+          "node": 5,
+          "tag": "com.ss.android.ugc.aweme.feed.ui.bottom.BottomSpace",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xjl.xml",
+          "target": "r/xfp.xml",
+          "node": 0,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "1010184"
+        },
+        {
+          "previous": "r/xzi.xml",
+          "target": "r/xvq.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "1010184"
+        },
+        {
+          "previous": "r/xzi.xml",
+          "target": "r/xvq.xml",
+          "node": 6,
+          "tag": "View",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/y=p.xml",
+          "target": "r/y6t.xml",
+          "node": 15,
+          "tag": "View",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/y=r.xml",
+          "target": "r/y6v.xml",
+          "node": 10,
+          "tag": "View",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/yrb.xml",
+          "target": "r/ynf.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.common.widget.VerticalViewPager",
+          "attribute": "1010184"
+        },
+        {
+          "previous": "r/yrb.xml",
+          "target": "r/ynf.xml",
+          "node": 3,
+          "tag": "View",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "a9=",
+      "old": {
+        "name": "a9=",
+        "id": 2131364961
+      },
+      "current": {
+        "name": "a99",
+        "id": 2131364961
+      },
+      "layoutObservations": 55,
+      "evidence": [
+        {
+          "old": "r/0=o.xml",
+          "current": "r/086.xml",
+          "node": 3,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/0cs.xml",
+          "current": "r/0a_.xml",
+          "node": 15,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/0rg.xml",
+          "current": "r/0p0.xml",
+          "node": 8,
+          "tag": "ViewStub",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/1kv.xml",
+          "current": "r/1iv.xml",
+          "node": 3,
+          "tag": "View",
+          "attribute": "7f040664"
+        },
+        {
+          "old": "r/1kv.xml",
+          "current": "r/1iv.xml",
+          "node": 4,
+          "tag": "include",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/1oq.xml",
+          "current": "r/1mt.xml",
+          "node": 5,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/1or.xml",
+          "current": "r/1mu.xml",
+          "node": 3,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/24b.xml",
+          "current": "r/22c.xml",
+          "node": 5,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/26k.xml",
+          "current": "r/24l.xml",
+          "node": 0,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/27a.xml",
+          "current": "r/25b.xml",
+          "node": 3,
+          "tag": "View",
+          "attribute": "7f040664"
+        },
+        {
+          "old": "r/27a.xml",
+          "current": "r/25b.xml",
+          "node": 38,
+          "tag": "FrameLayout",
+          "attribute": "7f040664"
+        },
+        {
+          "old": "r/27a.xml",
+          "current": "r/25b.xml",
+          "node": 40,
+          "tag": "RelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/2_1.xml",
+          "current": "r/29z.xml",
+          "node": 9,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/2kn.xml",
+          "current": "r/2ip.xml",
+          "node": 17,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/341.xml",
+          "current": "r/32o.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/3a0.xml",
+          "current": "r/2-u.xml",
+          "node": 13,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/3a1.xml",
+          "current": "r/2-v.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.base.ui.AvatarImageWithVerify",
+          "attribute": "7f040664"
+        },
+        {
+          "old": "r/3a1.xml",
+          "current": "r/2-v.xml",
+          "node": 4,
+          "tag": "View",
+          "attribute": "7f040664"
+        },
+        {
+          "old": "r/3a1.xml",
+          "current": "r/2-v.xml",
+          "node": 10,
+          "tag": "com.bytedance.ies.dmt.ui.widget.DmtTextView",
+          "attribute": "7f040664"
+        },
+        {
+          "old": "r/3a1.xml",
+          "current": "r/2-v.xml",
+          "node": 12,
+          "tag": "CheckBox",
+          "attribute": "7f040664"
+        },
+        {
+          "old": "r/3a1.xml",
+          "current": "r/2-v.xml",
+          "node": 13,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/3n8.xml",
+          "current": "r/3lx.xml",
+          "node": 12,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/3t=.xml",
+          "current": "r/3rx.xml",
+          "node": 15,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/4f6.xml",
+          "current": "r/4dj.xml",
+          "node": 0,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/4n-.xml",
+          "current": "r/4lo.xml",
+          "node": 6,
+          "tag": "com.bytedance.dux.widget.DuxRadiusImageView",
+          "attribute": "7f040664"
+        },
+        {
+          "old": "r/4n-.xml",
+          "current": "r/4lo.xml",
+          "node": 7,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/4n_.xml",
+          "current": "r/4ln.xml",
+          "node": 3,
+          "tag": "com.bytedance.dux.widget.DuxRadiusImageView",
+          "attribute": "7f040664"
+        },
+        {
+          "old": "r/4n_.xml",
+          "current": "r/4ln.xml",
+          "node": 4,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/513.xml",
+          "current": "r/5zh.xml",
+          "node": 8,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/515.xml",
+          "current": "r/5zj.xml",
+          "node": 5,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/5bo.xml",
+          "current": "r/4-5.xml",
+          "node": 2,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/5bp.xml",
+          "current": "r/4-6.xml",
+          "node": 4,
+          "tag": "View",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/5bp.xml",
+          "current": "r/4-6.xml",
+          "node": 5,
+          "tag": "TextView",
+          "attribute": "7f040663"
+        },
+        {
+          "old": "r/5bp.xml",
+          "current": "r/4-6.xml",
+          "node": 5,
+          "tag": "TextView",
+          "attribute": "7f040669"
+        },
+        {
+          "old": "r/5bp.xml",
+          "current": "r/4-6.xml",
+          "node": 5,
+          "tag": "TextView",
+          "attribute": "7f04067c"
+        },
+        {
+          "old": "r/5bp.xml",
+          "current": "r/4-6.xml",
+          "node": 5,
+          "tag": "TextView",
+          "attribute": "7f04067f"
+        },
+        {
+          "old": "r/5je.xml",
+          "current": "r/5gw.xml",
+          "node": 10,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/62=.xml",
+          "current": "r/60b.xml",
+          "node": 4,
+          "tag": "View",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/62=.xml",
+          "current": "r/60b.xml",
+          "node": 5,
+          "tag": "TextView",
+          "attribute": "7f040663"
+        },
+        {
+          "old": "r/62=.xml",
+          "current": "r/60b.xml",
+          "node": 5,
+          "tag": "TextView",
+          "attribute": "7f040669"
+        },
+        {
+          "old": "r/62=.xml",
+          "current": "r/60b.xml",
+          "node": 5,
+          "tag": "TextView",
+          "attribute": "7f04067c"
+        },
+        {
+          "old": "r/62=.xml",
+          "current": "r/60b.xml",
+          "node": 5,
+          "tag": "TextView",
+          "attribute": "7f04067f"
+        },
+        {
+          "old": "r/6ds.xml",
+          "current": "r/6a=.xml",
+          "node": 1,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/6sq.xml",
+          "current": "r/6p=.xml",
+          "node": 5,
+          "tag": "FrameLayout",
+          "attribute": "1010184"
+        },
+        {
+          "old": "r/6sq.xml",
+          "current": "r/6p=.xml",
+          "node": 6,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/6w6.xml",
+          "current": "r/6ua.xml",
+          "node": 3,
+          "tag": "RelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/wdo.xml",
+          "current": "r/wcb.xml",
+          "node": 4,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/wuc.xml",
+          "current": "r/wsw.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "7f040664"
+        },
+        {
+          "old": "r/wuc.xml",
+          "current": "r/wsw.xml",
+          "node": 3,
+          "tag": "com.bytedance.ies.dmt.ui.widget.DmtStatusView",
+          "attribute": "7f040664"
+        },
+        {
+          "old": "r/wuc.xml",
+          "current": "r/wsw.xml",
+          "node": 4,
+          "tag": "FrameLayout",
+          "attribute": "7f040664"
+        },
+        {
+          "old": "r/wuc.xml",
+          "current": "r/wsw.xml",
+          "node": 6,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/x9h.xml",
+          "current": "r/x7u.xml",
+          "node": 4,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zl8.xml",
+          "current": "r/zke.xml",
+          "node": 0,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zoh.xml",
+          "current": "r/zmr.xml",
+          "node": 7,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zyx.xml",
+          "current": "r/zxb.xml",
+          "node": 9,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "a99",
+        "id": 2131364961
+      },
+      "targetLayoutObservations": 56,
+      "targetEvidence": [
+        {
+          "previous": "r/086.xml",
+          "target": "r/04y.xml",
+          "node": 3,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/0a_.xml",
+          "target": "r/z=-.xml",
+          "node": 15,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/0p0.xml",
+          "target": "r/0l4.xml",
+          "node": 8,
+          "tag": "ViewStub",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/1iv.xml",
+          "target": "r/1d-.xml",
+          "node": 3,
+          "tag": "View",
+          "attribute": "7f040664"
+        },
+        {
+          "previous": "r/1iv.xml",
+          "target": "r/1d-.xml",
+          "node": 4,
+          "tag": "include",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/1mt.xml",
+          "target": "r/1h9.xml",
+          "node": 5,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/1mu.xml",
+          "target": "r/1h=.xml",
+          "node": 3,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/2-u.xml",
+          "target": "r/28j.xml",
+          "node": 13,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/2-v.xml",
+          "target": "r/28k.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.base.ui.AvatarImageWithVerify",
+          "attribute": "7f040664"
+        },
+        {
+          "previous": "r/2-v.xml",
+          "target": "r/28k.xml",
+          "node": 4,
+          "tag": "View",
+          "attribute": "7f040664"
+        },
+        {
+          "previous": "r/2-v.xml",
+          "target": "r/28k.xml",
+          "node": 10,
+          "tag": "com.bytedance.ies.dmt.ui.widget.DmtTextView",
+          "attribute": "7f040664"
+        },
+        {
+          "previous": "r/2-v.xml",
+          "target": "r/28k.xml",
+          "node": 12,
+          "tag": "CheckBox",
+          "attribute": "7f040664"
+        },
+        {
+          "previous": "r/2-v.xml",
+          "target": "r/28k.xml",
+          "node": 13,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/22c.xml",
+          "target": "r/2x1.xml",
+          "node": 5,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/24l.xml",
+          "target": "r/2z+.xml",
+          "node": 0,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/25b.xml",
+          "target": "r/202.xml",
+          "node": 3,
+          "tag": "View",
+          "attribute": "7f040664"
+        },
+        {
+          "previous": "r/25b.xml",
+          "target": "r/202.xml",
+          "node": 38,
+          "tag": "FrameLayout",
+          "attribute": "7f040664"
+        },
+        {
+          "previous": "r/25b.xml",
+          "target": "r/202.xml",
+          "node": 40,
+          "tag": "RelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/29z.xml",
+          "target": "r/25n.xml",
+          "node": 9,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/2=1.xml",
+          "target": "r/26p.xml",
+          "node": 33,
+          "tag": "com.bytedance.dux.text.DuxTextView",
+          "attribute": "7f040664"
+        },
+        {
+          "previous": "r/2=1.xml",
+          "target": "r/26p.xml",
+          "node": 34,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/2ip.xml",
+          "target": "r/2d9.xml",
+          "node": 17,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/32o.xml",
+          "target": "r/3xw.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/3lx.xml",
+          "target": "r/3ha.xml",
+          "node": 12,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/3rx.xml",
+          "target": "r/3m3.xml",
+          "node": 15,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/4-5.xml",
+          "target": "r/474.xml",
+          "node": 2,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/4-6.xml",
+          "target": "r/475.xml",
+          "node": 4,
+          "tag": "View",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/4-6.xml",
+          "target": "r/475.xml",
+          "node": 5,
+          "tag": "TextView",
+          "attribute": "7f040663"
+        },
+        {
+          "previous": "r/4-6.xml",
+          "target": "r/475.xml",
+          "node": 5,
+          "tag": "TextView",
+          "attribute": "7f040669"
+        },
+        {
+          "previous": "r/4-6.xml",
+          "target": "r/475.xml",
+          "node": 5,
+          "tag": "TextView",
+          "attribute": "7f04067c"
+        },
+        {
+          "previous": "r/4-6.xml",
+          "target": "r/475.xml",
+          "node": 5,
+          "tag": "TextView",
+          "attribute": "7f04067f"
+        },
+        {
+          "previous": "r/4dj.xml",
+          "target": "r/3-q.xml",
+          "node": 0,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/4ln.xml",
+          "target": "r/4gt.xml",
+          "node": 3,
+          "tag": "com.bytedance.dux.widget.DuxRadiusImageView",
+          "attribute": "7f040664"
+        },
+        {
+          "previous": "r/4ln.xml",
+          "target": "r/4gt.xml",
+          "node": 4,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/4lo.xml",
+          "target": "r/4gu.xml",
+          "node": 6,
+          "tag": "com.bytedance.dux.widget.DuxRadiusImageView",
+          "attribute": "7f040664"
+        },
+        {
+          "previous": "r/4lo.xml",
+          "target": "r/4gu.xml",
+          "node": 7,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/5gw.xml",
+          "target": "r/5bv.xml",
+          "node": 10,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/5zh.xml",
+          "target": "r/5ug.xml",
+          "node": 8,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/5zj.xml",
+          "target": "r/5ui.xml",
+          "node": 5,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/60b.xml",
+          "target": "r/6u+.xml",
+          "node": 4,
+          "tag": "View",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/60b.xml",
+          "target": "r/6u+.xml",
+          "node": 5,
+          "tag": "TextView",
+          "attribute": "7f040663"
+        },
+        {
+          "previous": "r/60b.xml",
+          "target": "r/6u+.xml",
+          "node": 5,
+          "tag": "TextView",
+          "attribute": "7f040669"
+        },
+        {
+          "previous": "r/60b.xml",
+          "target": "r/6u+.xml",
+          "node": 5,
+          "tag": "TextView",
+          "attribute": "7f04067c"
+        },
+        {
+          "previous": "r/60b.xml",
+          "target": "r/6u+.xml",
+          "node": 5,
+          "tag": "TextView",
+          "attribute": "7f04067f"
+        },
+        {
+          "previous": "r/6a=.xml",
+          "target": "r/599.xml",
+          "node": 1,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/6p=.xml",
+          "target": "r/6k_.xml",
+          "node": 5,
+          "tag": "FrameLayout",
+          "attribute": "1010184"
+        },
+        {
+          "previous": "r/6p=.xml",
+          "target": "r/6k_.xml",
+          "node": 6,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/6ua.xml",
+          "target": "r/6pb.xml",
+          "node": 3,
+          "tag": "RelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/wsw.xml",
+          "target": "r/wo2.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "7f040664"
+        },
+        {
+          "previous": "r/wsw.xml",
+          "target": "r/wo2.xml",
+          "node": 3,
+          "tag": "com.bytedance.ies.dmt.ui.widget.DmtStatusView",
+          "attribute": "7f040664"
+        },
+        {
+          "previous": "r/wsw.xml",
+          "target": "r/wo2.xml",
+          "node": 4,
+          "tag": "FrameLayout",
+          "attribute": "7f040664"
+        },
+        {
+          "previous": "r/wsw.xml",
+          "target": "r/wo2.xml",
+          "node": 6,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/x7u.xml",
+          "target": "r/x3y.xml",
+          "node": 4,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zke.xml",
+          "target": "r/zgd.xml",
+          "node": 0,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zmr.xml",
+          "target": "r/ziq.xml",
+          "node": 7,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zxb.xml",
+          "target": "r/zta.xml",
+          "node": 9,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "bi8",
+      "old": {
+        "name": "bi8",
+        "id": 2131365481
+      },
+      "current": {
+        "name": "bik",
+        "id": 2131365458
+      },
+      "layoutObservations": 4,
+      "evidence": [
+        {
+          "old": "r/2f2.xml",
+          "current": "r/2d3.xml",
+          "node": 4,
+          "tag": "com.google.android.material.appbar.AppCompatAppBarLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/2hw.xml",
+          "current": "r/2fx.xml",
+          "node": 4,
+          "tag": "com.google.android.material.appbar.AppCompatAppBarLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zk8.xml",
+          "current": "r/zjf.xml",
+          "node": 2,
+          "tag": "com.google.android.material.appbar.AppCompatAppBarLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/znm.xml",
+          "current": "r/zlw.xml",
+          "node": 5,
+          "tag": "com.google.android.material.appbar.AppCompatAppBarLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "bho",
+        "id": 2131365421
+      },
+      "targetLayoutObservations": 4,
+      "targetEvidence": [
+        {
+          "previous": "r/2d3.xml",
+          "target": "r/1+j.xml",
+          "node": 4,
+          "tag": "com.google.android.material.appbar.AppCompatAppBarLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/2fx.xml",
+          "target": "r/2bd.xml",
+          "node": 4,
+          "tag": "com.google.android.material.appbar.AppCompatAppBarLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zjf.xml",
+          "target": "r/zfe.xml",
+          "node": 2,
+          "tag": "com.google.android.material.appbar.AppCompatAppBarLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zlw.xml",
+          "target": "r/zhv.xml",
+          "node": 5,
+          "tag": "com.google.android.material.appbar.AppCompatAppBarLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "cfd",
+      "old": {
+        "name": "cfd",
+        "id": 2131366965
+      },
+      "current": {
+        "name": "cez",
+        "id": 2131366948
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/zl8.xml",
+          "current": "r/zke.xml",
+          "node": 1,
+          "tag": "com.bytedance.dux.image.DuxImageView",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "cdh",
+        "id": 2131366888
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/zke.xml",
+          "target": "r/zgd.xml",
+          "node": 1,
+          "tag": "com.bytedance.dux.image.DuxImageView",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "cu9",
+      "old": {
+        "name": "cu9",
+        "id": 2131367699
+      },
+      "current": {
+        "name": "cuj",
+        "id": 2131367673
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/zl8.xml",
+          "current": "r/zke.xml",
+          "node": 3,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "cs8",
+        "id": 2131367617
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/zke.xml",
+          "target": "r/zgd.xml",
+          "node": 3,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "dfi",
+      "old": {
+        "name": "dfi",
+        "id": 2131368693
+      },
+      "current": {
+        "name": "den",
+        "id": 2131368660
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/zpg.xml",
+          "current": "r/znp.xml",
+          "node": 1,
+          "tag": "com.bytedance.locallife.groupon.bizmodule.popup.grouponcommonfloat.GrouponCommonFloatAnnieXView",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "dcr",
+        "id": 2131368584
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/znp.xml",
+          "target": "r/zjo.xml",
+          "node": 1,
+          "tag": "com.bytedance.locallife.groupon.bizmodule.popup.grouponcommonfloat.GrouponCommonFloatAnnieXView",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "d_k",
+      "old": {
+        "name": "d_k",
+        "id": 2131370062
+      },
+      "current": {
+        "name": "d_j",
+        "id": 2131370062
+      },
+      "layoutObservations": 4,
+      "evidence": [
+        {
+          "old": "r/xfm.xml",
+          "current": "r/xd5.xml",
+          "node": 0,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xfn.xml",
+          "current": "r/xd6.xml",
+          "node": 0,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xjn.xml",
+          "current": "r/xh5.xml",
+          "node": 24,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xk=.xml",
+          "current": "r/xjo.xml",
+          "node": 0,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "d_j",
+        "id": 2131370062
+      },
+      "targetLayoutObservations": 4,
+      "targetEvidence": [
+        {
+          "previous": "r/xd5.xml",
+          "target": "r/w+9.xml",
+          "node": 0,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xd6.xml",
+          "target": "r/w+=.xml",
+          "node": 0,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xh5.xml",
+          "target": "r/xd9.xml",
+          "node": 24,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xjo.xml",
+          "target": "r/xfs.xml",
+          "node": 0,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "egf",
+      "old": {
+        "name": "egf",
+        "id": 2131370423
+      },
+      "current": {
+        "name": "eff",
+        "id": 2131370383
+      },
+      "layoutObservations": 2,
+      "evidence": [
+        {
+          "old": "r/2kh.xml",
+          "current": "r/2ij.xml",
+          "node": 0,
+          "tag": "com.ss.android.ugc.aweme.container.full.ui.NearbyFragmentTouchEventLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zi=.xml",
+          "current": "r/zhh.xml",
+          "node": 0,
+          "tag": "com.bytedance.locallife.groupon.container.ui.NearbyFragmentTouchEventLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "eb=",
+        "id": 2131370253
+      },
+      "targetLayoutObservations": 2,
+      "targetEvidence": [
+        {
+          "previous": "r/2ij.xml",
+          "target": "r/2d3.xml",
+          "node": 0,
+          "tag": "com.ss.android.ugc.aweme.container.full.ui.NearbyFragmentTouchEventLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zhh.xml",
+          "target": "r/zdg.xml",
+          "node": 0,
+          "tag": "com.bytedance.locallife.groupon.container.ui.NearbyFragmentTouchEventLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "ekx",
+      "old": {
+        "name": "ekx",
+        "id": 2131370603
+      },
+      "current": {
+        "name": "ekv",
+        "id": 2131370603
+      },
+      "layoutObservations": 13,
+      "evidence": [
+        {
+          "old": "r/512.xml",
+          "current": "r/5zg.xml",
+          "node": 1,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/512.xml",
+          "current": "r/5zg.xml",
+          "node": 2,
+          "tag": "TextView",
+          "attribute": "7f04067c"
+        },
+        {
+          "old": "r/512.xml",
+          "current": "r/5zg.xml",
+          "node": 2,
+          "tag": "TextView",
+          "attribute": "7f04067f"
+        },
+        {
+          "old": "r/5a6.xml",
+          "current": "r/4-j.xml",
+          "node": 0,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/5jd.xml",
+          "current": "r/5gv.xml",
+          "node": 0,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/5z6.xml",
+          "current": "r/5xk.xml",
+          "node": 0,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/6cq.xml",
+          "current": "r/5+8.xml",
+          "node": 0,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/7a-.xml",
+          "current": "r/6_-.xml",
+          "node": 0,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/7b8.xml",
+          "current": "r/6-8.xml",
+          "node": 0,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/7b9.xml",
+          "current": "r/6-9.xml",
+          "node": 0,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/w+t.xml",
+          "current": "r/w_-.xml",
+          "node": 1,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/yd6.xml",
+          "current": "r/ycf.xml",
+          "node": 1,
+          "tag": "View",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zn-.xml",
+          "current": "r/zmi.xml",
+          "node": 5,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "ekv",
+        "id": 2131370603
+      },
+      "targetLayoutObservations": 13,
+      "targetEvidence": [
+        {
+          "previous": "r/4-j.xml",
+          "target": "r/47i.xml",
+          "node": 0,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/5+8.xml",
+          "target": "r/587.xml",
+          "node": 0,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/5gv.xml",
+          "target": "r/5bu.xml",
+          "node": 0,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/5xk.xml",
+          "target": "r/5sj.xml",
+          "node": 0,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/5zg.xml",
+          "target": "r/5uf.xml",
+          "node": 1,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/5zg.xml",
+          "target": "r/5uf.xml",
+          "node": 2,
+          "tag": "TextView",
+          "attribute": "7f04067c"
+        },
+        {
+          "previous": "r/5zg.xml",
+          "target": "r/5uf.xml",
+          "node": 2,
+          "tag": "TextView",
+          "attribute": "7f04067f"
+        },
+        {
+          "previous": "r/6-8.xml",
+          "target": "r/677.xml",
+          "node": 0,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/6-9.xml",
+          "target": "r/678.xml",
+          "node": 0,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/6_-.xml",
+          "target": "r/66_.xml",
+          "node": 0,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/w_-.xml",
+          "target": "r/w8c.xml",
+          "node": 1,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/ycf.xml",
+          "target": "r/x-j.xml",
+          "node": 1,
+          "tag": "View",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zmi.xml",
+          "target": "r/zih.xml",
+          "node": 5,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "comment_container",
+      "old": {
+        "name": "comment_container",
+        "id": 2131371246
+      },
+      "current": {
+        "name": "comment_container",
+        "id": 2131371188
+      },
+      "layoutObservations": 10,
+      "evidence": [
+        {
+          "old": "r/010.xml",
+          "current": "r/00f.xml",
+          "node": 1,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/09d.xml",
+          "current": "r/07v.xml",
+          "node": 1,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/24c.xml",
+          "current": "r/22d.xml",
+          "node": 1,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/2um.xml",
+          "current": "r/2so.xml",
+          "node": 10,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/4wn.xml",
+          "current": "r/4t3.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/5fb.xml",
+          "current": "r/5ct.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/7av.xml",
+          "current": "r/6_v.xml",
+          "node": 9,
+          "tag": "include",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xjn.xml",
+          "current": "r/xh5.xml",
+          "node": 20,
+          "tag": "com.ss.android.ugc.aweme.feed.quick.presenter.FeedDoctorFrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xk_.xml",
+          "current": "r/xjp.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.feed.quick.presenter.FeedDoctorFrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zus.xml",
+          "current": "r/zs1.xml",
+          "node": 12,
+          "tag": "include",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "comment_container",
+        "id": 2131371052
+      },
+      "targetLayoutObservations": 10,
+      "targetEvidence": [
+        {
+          "previous": "r/00f.xml",
+          "target": "r/0wg.xml",
+          "node": 1,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/07v.xml",
+          "target": "r/03n.xml",
+          "node": 1,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/22d.xml",
+          "target": "r/2x2.xml",
+          "node": 1,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/2so.xml",
+          "target": "r/2n+.xml",
+          "node": 10,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/4t3.xml",
+          "target": "r/4o9.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/5ct.xml",
+          "target": "r/4_s.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/6_v.xml",
+          "target": "r/66u.xml",
+          "node": 9,
+          "tag": "include",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xh5.xml",
+          "target": "r/xd9.xml",
+          "node": 20,
+          "tag": "com.ss.android.ugc.aweme.feed.quick.presenter.FeedDoctorFrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xjp.xml",
+          "target": "r/xft.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.feed.quick.presenter.FeedDoctorFrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zs1.xml",
+          "target": "r/zo0.xml",
+          "node": 12,
+          "tag": "include",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "gv8",
+      "old": {
+        "name": "gv8",
+        "id": 2131374294
+      },
+      "current": {
+        "name": "gup",
+        "id": 2131374236
+      },
+      "layoutObservations": 8,
+      "evidence": [
+        {
+          "old": "r/23y.xml",
+          "current": "r/21z.xml",
+          "node": 1,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/wtw.xml",
+          "current": "r/wsc.xml",
+          "node": 1,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/wtx.xml",
+          "current": "r/wsd.xml",
+          "node": 1,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/wub.xml",
+          "current": "r/wsv.xml",
+          "node": 1,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xjn.xml",
+          "current": "r/xh5.xml",
+          "node": 15,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xld.xml",
+          "current": "r/xjv.xml",
+          "node": 1,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xle.xml",
+          "current": "r/xjw.xml",
+          "node": 1,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xr+.xml",
+          "current": "r/xqr.xml",
+          "node": 4,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "grr",
+        "id": 2131374119
+      },
+      "targetLayoutObservations": 8,
+      "targetEvidence": [
+        {
+          "previous": "r/21z.xml",
+          "target": "r/2xk.xml",
+          "node": 1,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/wsc.xml",
+          "target": "r/woi.xml",
+          "node": 1,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/wsd.xml",
+          "target": "r/woj.xml",
+          "node": 1,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/wsv.xml",
+          "target": "r/wo1.xml",
+          "node": 1,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xh5.xml",
+          "target": "r/xd9.xml",
+          "node": 15,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xjv.xml",
+          "target": "r/xfz.xml",
+          "node": 1,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xjw.xml",
+          "target": "r/xf0.xml",
+          "node": 1,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xqr.xml",
+          "target": "r/xmz.xml",
+          "node": 4,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "i=d",
+      "old": {
+        "name": "i=d",
+        "id": 2131378092
+      },
+      "current": {
+        "name": "i7=",
+        "id": 2131378003
+      },
+      "layoutObservations": 0,
+      "evidence": [
+        {
+          "old": "r/xiw.xml",
+          "current": "r/xha.xml",
+          "node": 7,
+          "tag": "FrameLayout",
+          "attribute": "10100d0",
+          "method": "same root class, ordered sibling anchors and one inserted sibling at new index 10; reviewed directly"
+        }
+      ],
+      "target": {
+        "name": "i42",
+        "id": 2131377876
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/xha.xml",
+          "target": "r/xde.xml",
+          "node": 7,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "i=t",
+      "old": {
+        "name": "i=t",
+        "id": 2131378108
+      },
+      "current": {
+        "name": "i8m",
+        "id": 2131378019
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/xh+.xml",
+          "current": "r/xgr.xml",
+          "node": 3,
+          "tag": "ImageView",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "i5f",
+        "id": 2131377893
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/xgr.xml",
+          "target": "r/xcv.xml",
+          "node": 3,
+          "tag": "ImageView",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "i+i",
+      "old": {
+        "name": "i+i",
+        "id": 2131378218
+      },
+      "current": {
+        "name": "i_b",
+        "id": 2131378131
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/y1i.xml",
+          "current": "r/yzw.xml",
+          "node": 8,
+          "tag": "com.ss.android.ugc.aweme.feed.search_article.detail.topbar.LongArticleTopBarGlassView",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "i79",
+        "id": 2131378003
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/yzw.xml",
+          "target": "r/yv1.xml",
+          "node": 8,
+          "tag": "com.ss.android.ugc.aweme.feed.search_article.detail.topbar.LongArticleTopBarGlassView",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "i+o",
+      "old": {
+        "name": "i+o",
+        "id": 2131378224
+      },
+      "current": {
+        "name": "i_g",
+        "id": 2131378136
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/y1i.xml",
+          "current": "r/yzw.xml",
+          "node": 11,
+          "tag": "com.ss.android.ugc.aweme.feed.search_article.detail.topbar.LongArticleTopBarGlassView",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "i8a",
+        "id": 2131378008
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/yzw.xml",
+          "target": "r/yv1.xml",
+          "node": 11,
+          "tag": "com.ss.android.ugc.aweme.feed.search_article.detail.topbar.LongArticleTopBarGlassView",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "i+q",
+      "old": {
+        "name": "i+q",
+        "id": 2131378226
+      },
+      "current": {
+        "name": "i_j",
+        "id": 2131378139
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/y1i.xml",
+          "current": "r/yzw.xml",
+          "node": 0,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "i8c",
+        "id": 2131378010
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/yzw.xml",
+          "target": "r/yv1.xml",
+          "node": 0,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "jww",
+      "old": {
+        "name": "jww",
+        "id": 2131379164
+      },
+      "current": {
+        "name": "jup",
+        "id": 2131379078
+      },
+      "layoutObservations": 3,
+      "evidence": [
+        {
+          "old": "r/2ly.xml",
+          "current": "r/2j0.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zjl.xml",
+          "current": "r/zhw.xml",
+          "node": 1,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zpm.xml",
+          "current": "r/znv.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "jrb",
+        "id": 2131378946
+      },
+      "targetLayoutObservations": 3,
+      "targetEvidence": [
+        {
+          "previous": "r/2j0.xml",
+          "target": "r/2fg.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zhw.xml",
+          "target": "r/zdv.xml",
+          "node": 1,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/znv.xml",
+          "target": "r/zju.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "lt3",
+      "old": {
+        "name": "lt3",
+        "id": 2131382361
+      },
+      "current": {
+        "name": "lrp",
+        "id": 2131382270
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/zm3.xml",
+          "current": "r/zk+.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.homepage.tab.top.ui.tabstrip.scroll.MainTabStripScrollView",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "ln_",
+        "id": 2131382131
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/zk+.xml",
+          "target": "r/zg-.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.homepage.tab.top.ui.tabstrip.scroll.MainTabStripScrollView",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "mht",
+      "old": {
+        "name": "mht",
+        "id": 2131383512
+      },
+      "current": {
+        "name": "mgl",
+        "id": 2131383466
+      },
+      "layoutObservations": 8,
+      "evidence": [
+        {
+          "old": "r/0v=.xml",
+          "current": "r/0uq.xml",
+          "node": 1,
+          "tag": "com.bytedance.dux.image.DuxImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/0v=.xml",
+          "current": "r/0uq.xml",
+          "node": 2,
+          "tag": "com.bytedance.dux.text.DuxTextView",
+          "attribute": "7f04067b"
+        },
+        {
+          "old": "r/44g.xml",
+          "current": "r/41x.xml",
+          "node": 1,
+          "tag": "com.bytedance.lighten.loader.SmartImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/4wh.xml",
+          "current": "r/4tx.xml",
+          "node": 3,
+          "tag": "com.bytedance.ies.ugc.aweme.photos.ui.scale.assemble.AssembleScaleView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/4wi.xml",
+          "current": "r/4ty.xml",
+          "node": 3,
+          "tag": "com.bytedance.ies.ugc.aweme.photos.ui.scale.assemble.AssembleScaleView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/y3t.xml",
+          "current": "r/y17.xml",
+          "node": 2,
+          "tag": "com.bytedance.lighten.loader.SmartImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/yxh.xml",
+          "current": "r/yvv.xml",
+          "node": 3,
+          "tag": "com.bytedance.ies.ugc.aweme.photos.ui.scale.assemble.AssembleScaleView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zo+.xml",
+          "current": "r/znj.xml",
+          "node": 1,
+          "tag": "com.bytedance.lighten.loader.SmartImageView",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "mc7",
+        "id": 2131383328
+      },
+      "targetLayoutObservations": 8,
+      "targetEvidence": [
+        {
+          "previous": "r/0uq.xml",
+          "target": "r/0qu.xml",
+          "node": 1,
+          "tag": "com.bytedance.dux.image.DuxImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/0uq.xml",
+          "target": "r/0qu.xml",
+          "node": 2,
+          "tag": "com.bytedance.dux.text.DuxTextView",
+          "attribute": "7f04067b"
+        },
+        {
+          "previous": "r/41x.xml",
+          "target": "r/4ww.xml",
+          "node": 1,
+          "tag": "com.bytedance.lighten.loader.SmartImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/4tx.xml",
+          "target": "r/4o3.xml",
+          "node": 3,
+          "tag": "com.bytedance.ies.ugc.aweme.photos.ui.scale.assemble.AssembleScaleView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/4ty.xml",
+          "target": "r/4o4.xml",
+          "node": 3,
+          "tag": "com.bytedance.ies.ugc.aweme.photos.ui.scale.assemble.AssembleScaleView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/y17.xml",
+          "target": "r/yx-.xml",
+          "node": 2,
+          "tag": "com.bytedance.lighten.loader.SmartImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/yvv.xml",
+          "target": "r/yr0.xml",
+          "node": 3,
+          "tag": "com.bytedance.ies.ugc.aweme.photos.ui.scale.assemble.AssembleScaleView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/znj.xml",
+          "target": "r/zji.xml",
+          "node": 1,
+          "tag": "com.bytedance.lighten.loader.SmartImageView",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "oj_",
+      "old": {
+        "name": "oj_",
+        "id": 2131386879
+      },
+      "current": {
+        "name": "oih",
+        "id": 2131386813
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/5vs.xml",
+          "current": "r/5s=.xml",
+          "node": 3,
+          "tag": "com.bytedance.android.live.core.widget.HSImageView",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "oef",
+        "id": 2131386652
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/5s=.xml",
+          "target": "r/5n9.xml",
+          "node": 3,
+          "tag": "com.bytedance.android.live.core.widget.HSImageView",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "okd",
+      "old": {
+        "name": "okd",
+        "id": 2131386885
+      },
+      "current": {
+        "name": "oio",
+        "id": 2131386820
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/5vs.xml",
+          "current": "r/5s=.xml",
+          "node": 2,
+          "tag": "com.bytedance.android.live.core.widget.HSImageView",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "oel",
+        "id": 2131386658
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/5s=.xml",
+          "target": "r/5n9.xml",
+          "node": 2,
+          "tag": "com.bytedance.android.live.core.widget.HSImageView",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "p0a",
+      "old": {
+        "name": "p0a",
+        "id": 2131389136
+      },
+      "current": {
+        "name": "pyk",
+        "id": 2131389070
+      },
+      "layoutObservations": 4,
+      "evidence": [
+        {
+          "old": "r/0ra.xml",
+          "current": "r/0pu.xml",
+          "node": 3,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/0rp.xml",
+          "current": "r/0p9.xml",
+          "node": 4,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/2oa.xml",
+          "current": "r/2mc.xml",
+          "node": 1,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/yn1.xml",
+          "current": "r/yma.xml",
+          "node": 6,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "pub",
+        "id": 2131388904
+      },
+      "targetLayoutObservations": 4,
+      "targetEvidence": [
+        {
+          "previous": "r/0p9.xml",
+          "target": "r/0l+.xml",
+          "node": 4,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/0pu.xml",
+          "target": "r/0ly.xml",
+          "node": 3,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/2mc.xml",
+          "target": "r/2hw.xml",
+          "node": 1,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/yma.xml",
+          "target": "r/yie.xml",
+          "node": 6,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "p_l",
+      "old": {
+        "name": "p_l",
+        "id": 2131389590
+      },
+      "current": {
+        "name": "p9u",
+        "id": 2131389523
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/1uz.xml",
+          "current": "r/1s1.xml",
+          "node": 0,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "p5l",
+        "id": 2131389355
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/1s1.xml",
+          "target": "r/1od.xml",
+          "node": 0,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "qdq",
+      "old": {
+        "name": "qdq",
+        "id": 2131389837
+      },
+      "current": {
+        "name": "qby",
+        "id": 2131389769
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/zpb.xml",
+          "current": "r/znl.xml",
+          "node": 1,
+          "tag": "com.bytedance.lighten.loader.SmartImageView",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "p_c",
+        "id": 2131389587
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/znl.xml",
+          "target": "r/zjk.xml",
+          "node": 1,
+          "tag": "com.bytedance.lighten.loader.SmartImageView",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "ro0",
+      "old": {
+        "name": "ro0",
+        "id": 2131391918
+      },
+      "current": {
+        "name": "rmw",
+        "id": 2131391839
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/zl8.xml",
+          "current": "r/zke.xml",
+          "node": 4,
+          "tag": "View",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "rh6",
+        "id": 2131391652
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/zke.xml",
+          "target": "r/zgd.xml",
+          "node": 4,
+          "tag": "View",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "uj8",
+      "old": {
+        "name": "uj8",
+        "id": 2131396548
+      },
+      "current": {
+        "name": "uh2",
+        "id": 2131396467
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/zx0.xml",
+          "current": "r/zwe.xml",
+          "node": 0,
+          "tag": "com.ss.android.ugc.aweme.im.business.chat.feature.input.panel.SoftInputResizeFuncLayoutView",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "ucr",
+        "id": 2131396256
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/zwe.xml",
+          "target": "r/zsd.xml",
+          "node": 0,
+          "tag": "com.ss.android.ugc.aweme.im.business.chat.feature.input.panel.SoftInputResizeFuncLayoutView",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "share_container",
+      "old": {
+        "name": "share_container",
+        "id": 2131401927
+      },
+      "current": {
+        "name": "share_container",
+        "id": 2131401927
+      },
+      "layoutObservations": 6,
+      "evidence": [
+        {
+          "old": "r/3db.xml",
+          "current": "r/3a7.xml",
+          "node": 0,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/4kf.xml",
+          "current": "r/4hv.xml",
+          "node": 2,
+          "tag": "HorizontalScrollView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/4nr.xml",
+          "current": "r/4k7.xml",
+          "node": 1,
+          "tag": "FrameLayout",
+          "attribute": "7f040664"
+        },
+        {
+          "old": "r/4nr.xml",
+          "current": "r/4k7.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.sharer.panelmodel.view.WrapSizeLinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/5wy.xml",
+          "current": "r/5uc.xml",
+          "node": 4,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xlm.xml",
+          "current": "r/xj4.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.feed.share.long_click.FrameLayoutHoldTouchListener",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "share_container",
+        "id": 2131401927
+      },
+      "targetLayoutObservations": 6,
+      "targetEvidence": [
+        {
+          "previous": "r/3a7.xml",
+          "target": "r/2=w.xml",
+          "node": 0,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/4hv.xml",
+          "target": "r/4c1.xml",
+          "node": 2,
+          "tag": "HorizontalScrollView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/4k7.xml",
+          "target": "r/4f+.xml",
+          "node": 1,
+          "tag": "FrameLayout",
+          "attribute": "7f040664"
+        },
+        {
+          "previous": "r/4k7.xml",
+          "target": "r/4f+.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.sharer.panelmodel.view.WrapSizeLinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/5uc.xml",
+          "target": "r/5pb.xml",
+          "node": 4,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xj4.xml",
+          "target": "r/xf8.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.feed.share.long_click.FrameLayoutHoldTouchListener",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "x5b",
+      "old": {
+        "name": "x5b",
+        "id": 2131402316
+      },
+      "current": {
+        "name": "x1x",
+        "id": 2131402182
+      },
+      "layoutObservations": 9,
+      "evidence": [
+        {
+          "old": "r/04g.xml",
+          "current": "r/02z.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.base.ui.RemoteImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/04h.xml",
+          "current": "r/020.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.base.ui.RemoteImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/1uy.xml",
+          "current": "r/1s0.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.base.ui.RemoteImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/1ws.xml",
+          "current": "r/1uu.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.base.ui.RemoteImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/1xx.xml",
+          "current": "r/1vz.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.base.ui.RemoteImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/2-5.xml",
+          "current": "r/2=2.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.base.ui.RemoteImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/2-6.xml",
+          "current": "r/2=3.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.base.ui.RemoteImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/3ao.xml",
+          "current": "r/2-i.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.base.ui.RemoteImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/6c6.xml",
+          "current": "r/6ak.xml",
+          "node": 1,
+          "tag": "com.bytedance.android.live.core.widget.HSImageView",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "xv0",
+        "id": 2131401938
+      },
+      "targetLayoutObservations": 9,
+      "targetEvidence": [
+        {
+          "previous": "r/020.xml",
+          "target": "r/0yt.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.base.ui.RemoteImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/02z.xml",
+          "target": "r/0ys.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.base.ui.RemoteImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/1s0.xml",
+          "target": "r/1oc.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.base.ui.RemoteImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/1uu.xml",
+          "target": "r/1p_.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.base.ui.RemoteImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/1vz.xml",
+          "target": "r/1rc.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.base.ui.RemoteImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/2-i.xml",
+          "target": "r/27_.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.base.ui.RemoteImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/2=2.xml",
+          "target": "r/26q.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.base.ui.RemoteImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/2=3.xml",
+          "target": "r/26r.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.base.ui.RemoteImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/6ak.xml",
+          "target": "r/59j.xml",
+          "node": 1,
+          "tag": "com.bytedance.android.live.core.widget.HSImageView",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "yaq",
+      "old": {
+        "name": "yaq",
+        "id": 2131402701
+      },
+      "current": {
+        "name": "x=_",
+        "id": 2131402564
+      },
+      "layoutObservations": 3,
+      "evidence": [
+        {
+          "old": "r/w+5.xml",
+          "current": "r/w-k.xml",
+          "node": 0,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/w+t.xml",
+          "current": "r/w_-.xml",
+          "node": 0,
+          "tag": "com.ss.android.ugc.aweme.views.CheckHiddenFrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/w+x.xml",
+          "current": "r/w-c.xml",
+          "node": 0,
+          "tag": "com.ss.android.ugc.aweme.views.CheckHiddenFrameLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "x49",
+        "id": 2131402311
+      },
+      "targetLayoutObservations": 3,
+      "targetEvidence": [
+        {
+          "previous": "r/w-c.xml",
+          "target": "r/w8g.xml",
+          "node": 0,
+          "tag": "com.ss.android.ugc.aweme.views.CheckHiddenFrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/w-k.xml",
+          "target": "r/w8o.xml",
+          "node": 0,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/w_-.xml",
+          "target": "r/w8c.xml",
+          "node": 0,
+          "tag": "com.ss.android.ugc.aweme.views.CheckHiddenFrameLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "0p0",
+      "old": {
+        "name": "0p0",
+        "id": 2131406590
+      },
+      "current": {
+        "name": "0pv",
+        "id": 2131406590
+      },
+      "layoutObservations": 15,
+      "evidence": [
+        {
+          "old": "r/44y.xml",
+          "current": "r/42b.xml",
+          "node": 7,
+          "tag": "TextView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/44y.xml",
+          "current": "r/42b.xml",
+          "node": 8,
+          "tag": "ImageView",
+          "attribute": "10103b8"
+        },
+        {
+          "old": "r/44z.xml",
+          "current": "r/42c.xml",
+          "node": 3,
+          "tag": "TextView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/45a.xml",
+          "current": "r/42r.xml",
+          "node": 2,
+          "tag": "TextView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/5ca.xml",
+          "current": "r/4+r.xml",
+          "node": 0,
+          "tag": "TextView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/w1i.xml",
+          "current": "r/wz2.xml",
+          "node": 1,
+          "tag": "com.bytedance.dux.text.DuxTextView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/w1i.xml",
+          "current": "r/wz2.xml",
+          "node": 2,
+          "tag": "com.bytedance.dux.badge.DuxBadgeView",
+          "attribute": "7f04067b"
+        },
+        {
+          "old": "r/w1i.xml",
+          "current": "r/wz2.xml",
+          "node": 2,
+          "tag": "com.bytedance.dux.badge.DuxBadgeView",
+          "attribute": "7f04067f"
+        },
+        {
+          "old": "r/w1j.xml",
+          "current": "r/wz3.xml",
+          "node": 1,
+          "tag": "com.bytedance.dux.text.DuxTextView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/w1j.xml",
+          "current": "r/wz3.xml",
+          "node": 2,
+          "tag": "com.bytedance.dux.badge.DuxBadgeView",
+          "attribute": "7f040663"
+        },
+        {
+          "old": "r/w1j.xml",
+          "current": "r/wz3.xml",
+          "node": 2,
+          "tag": "com.bytedance.dux.badge.DuxBadgeView",
+          "attribute": "7f04067b"
+        },
+        {
+          "old": "r/w1j.xml",
+          "current": "r/wz3.xml",
+          "node": 2,
+          "tag": "com.bytedance.dux.badge.DuxBadgeView",
+          "attribute": "7f04067f"
+        },
+        {
+          "old": "r/xnx.xml",
+          "current": "r/xmb.xml",
+          "node": 1,
+          "tag": "androidx.appcompat.widget.AppCompatTextView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zl9.xml",
+          "current": "r/zkf.xml",
+          "node": 10,
+          "tag": "com.ss.android.ugc.aweme.homepage.antiburn.ui.AntiBurnDuxTextView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zl=.xml",
+          "current": "r/zkg.xml",
+          "node": 5,
+          "tag": "com.ss.android.ugc.aweme.homepage.antiburn.ui.AntiBurnDuxTextView",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "0pv",
+        "id": 2131406590
+      },
+      "targetLayoutObservations": 15,
+      "targetEvidence": [
+        {
+          "previous": "r/4+r.xml",
+          "target": "r/48q.xml",
+          "node": 0,
+          "tag": "TextView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/42b.xml",
+          "target": "r/4xa.xml",
+          "node": 7,
+          "tag": "TextView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/42b.xml",
+          "target": "r/4xa.xml",
+          "node": 8,
+          "tag": "ImageView",
+          "attribute": "10103b8"
+        },
+        {
+          "previous": "r/42c.xml",
+          "target": "r/4xb.xml",
+          "node": 3,
+          "tag": "TextView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/42r.xml",
+          "target": "r/4xq.xml",
+          "node": 2,
+          "tag": "TextView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/wz2.xml",
+          "target": "r/wv7.xml",
+          "node": 1,
+          "tag": "com.bytedance.dux.text.DuxTextView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/wz2.xml",
+          "target": "r/wv7.xml",
+          "node": 2,
+          "tag": "com.bytedance.dux.badge.DuxBadgeView",
+          "attribute": "7f04067b"
+        },
+        {
+          "previous": "r/wz2.xml",
+          "target": "r/wv7.xml",
+          "node": 2,
+          "tag": "com.bytedance.dux.badge.DuxBadgeView",
+          "attribute": "7f04067f"
+        },
+        {
+          "previous": "r/wz3.xml",
+          "target": "r/wv8.xml",
+          "node": 1,
+          "tag": "com.bytedance.dux.text.DuxTextView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/wz3.xml",
+          "target": "r/wv8.xml",
+          "node": 2,
+          "tag": "com.bytedance.dux.badge.DuxBadgeView",
+          "attribute": "7f040663"
+        },
+        {
+          "previous": "r/wz3.xml",
+          "target": "r/wv8.xml",
+          "node": 2,
+          "tag": "com.bytedance.dux.badge.DuxBadgeView",
+          "attribute": "7f04067b"
+        },
+        {
+          "previous": "r/wz3.xml",
+          "target": "r/wv8.xml",
+          "node": 2,
+          "tag": "com.bytedance.dux.badge.DuxBadgeView",
+          "attribute": "7f04067f"
+        },
+        {
+          "previous": "r/xmb.xml",
+          "target": "r/xif.xml",
+          "node": 1,
+          "tag": "androidx.appcompat.widget.AppCompatTextView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zkf.xml",
+          "target": "r/zge.xml",
+          "node": 10,
+          "tag": "com.ss.android.ugc.aweme.homepage.antiburn.ui.AntiBurnDuxTextView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zkg.xml",
+          "target": "r/zgf.xml",
+          "node": 5,
+          "tag": "com.ss.android.ugc.aweme.homepage.antiburn.ui.AntiBurnDuxTextView",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "1os",
+      "old": {
+        "name": "1os",
+        "id": 2131408165
+      },
+      "current": {
+        "name": "1kk",
+        "id": 2131408001
+      },
+      "layoutObservations": 11,
+      "evidence": [
+        {
+          "old": "r/43v.xml",
+          "current": "r/40-.xml",
+          "node": 1,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/44=.xml",
+          "current": "r/42n.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/44v.xml",
+          "current": "r/41-.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/yu1.xml",
+          "current": "r/ytb.xml",
+          "node": 12,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zl0.xml",
+          "current": "r/zj=.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zl1.xml",
+          "current": "r/zj_.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zlv.xml",
+          "current": "r/zj5.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zlw.xml",
+          "current": "r/zj6.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zlx.xml",
+          "current": "r/zj7.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zly.xml",
+          "current": "r/zj8.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zlz.xml",
+          "current": "r/zj9.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "1d1",
+        "id": 2131407732
+      },
+      "targetLayoutObservations": 11,
+      "targetEvidence": [
+        {
+          "previous": "r/40-.xml",
+          "target": "r/4v_.xml",
+          "node": 1,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/41-.xml",
+          "target": "r/4w_.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/42n.xml",
+          "target": "r/4xm.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/ytb.xml",
+          "target": "r/ypg.xml",
+          "node": 12,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zj5.xml",
+          "target": "r/zf4.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zj6.xml",
+          "target": "r/zf5.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zj7.xml",
+          "target": "r/zf6.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zj8.xml",
+          "target": "r/zf7.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zj9.xml",
+          "target": "r/zf8.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zj=.xml",
+          "target": "r/zf9.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zj_.xml",
+          "target": "r/zf=.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "1o6",
+      "old": {
+        "name": "1o6",
+        "id": 2131408179
+      },
+      "current": {
+        "name": "1ky",
+        "id": 2131408015
+      },
+      "layoutObservations": 3,
+      "evidence": [
+        {
+          "old": "r/zl9.xml",
+          "current": "r/zkf.xml",
+          "node": 19,
+          "tag": "com.bytedance.dux.badge.DuxBadgeView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zmv.xml",
+          "current": "r/zk5.xml",
+          "node": 2,
+          "tag": "com.bytedance.dux.badge.DuxBadgeView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zmz.xml",
+          "current": "r/zk9.xml",
+          "node": 0,
+          "tag": "com.bytedance.dux.badge.DuxBadgeView",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "1eb",
+        "id": 2131407746
+      },
+      "targetLayoutObservations": 3,
+      "targetEvidence": [
+        {
+          "previous": "r/zk5.xml",
+          "target": "r/zg4.xml",
+          "node": 2,
+          "tag": "com.bytedance.dux.badge.DuxBadgeView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zk9.xml",
+          "target": "r/zg8.xml",
+          "node": 0,
+          "tag": "com.bytedance.dux.badge.DuxBadgeView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zkf.xml",
+          "target": "r/zge.xml",
+          "node": 19,
+          "tag": "com.bytedance.dux.badge.DuxBadgeView",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "2sx",
+      "old": {
+        "name": "2sx",
+        "id": 2131409944
+      },
+      "current": {
+        "name": "2oh",
+        "id": 2131409771
+      },
+      "layoutObservations": 2,
+      "evidence": [
+        {
+          "old": "r/z6b.xml",
+          "current": "r/z4u.xml",
+          "node": 3,
+          "tag": "com.bytedance.lighten.loader.SmartImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zo6.xml",
+          "current": "r/znc.xml",
+          "node": 3,
+          "tag": "com.ss.android.ugc.aweme.homepage.antiburn.ui.AntiBurnSmartImageView",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "2hx",
+        "id": 2131409504
+      },
+      "targetLayoutObservations": 2,
+      "targetEvidence": [
+        {
+          "previous": "r/z4u.xml",
+          "target": "r/z0t.xml",
+          "node": 3,
+          "tag": "com.bytedance.lighten.loader.SmartImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/znc.xml",
+          "target": "r/zjb.xml",
+          "node": 3,
+          "tag": "com.ss.android.ugc.aweme.homepage.antiburn.ui.AntiBurnSmartImageView",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "2t-",
+      "old": {
+        "name": "2t-",
+        "id": 2131410002
+      },
+      "current": {
+        "name": "2pw",
+        "id": 2131409830
+      },
+      "layoutObservations": 5,
+      "evidence": [
+        {
+          "old": "r/513.xml",
+          "current": "r/5zh.xml",
+          "node": 12,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/515.xml",
+          "current": "r/5zj.xml",
+          "node": 7,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zm1.xml",
+          "current": "r/zk_.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zn9.xml",
+          "current": "r/zmf.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zn9.xml",
+          "current": "r/zmf.xml",
+          "node": 4,
+          "tag": "com.bytedance.dux.text.DuxTextView",
+          "attribute": "7f04067b"
+        }
+      ],
+      "target": {
+        "name": "2i-",
+        "id": 2131409562
+      },
+      "targetLayoutObservations": 5,
+      "targetEvidence": [
+        {
+          "previous": "r/5zh.xml",
+          "target": "r/5ug.xml",
+          "node": 12,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/5zj.xml",
+          "target": "r/5ui.xml",
+          "node": 7,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zk_.xml",
+          "target": "r/zg=.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zmf.xml",
+          "target": "r/zie.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zmf.xml",
+          "target": "r/zie.xml",
+          "node": 4,
+          "tag": "com.bytedance.dux.text.DuxTextView",
+          "attribute": "7f04067b"
+        }
+      ]
+    },
+    {
+      "roleKey": "2vg",
+      "old": {
+        "name": "2vg",
+        "id": 2131410050
+      },
+      "current": {
+        "name": "2q2",
+        "id": 2131409877
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/zm1.xml",
+          "current": "r/zk_.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "2kf",
+        "id": 2131409609
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/zk_.xml",
+          "target": "r/zg=.xml",
+          "node": 2,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "2wc",
+      "old": {
+        "name": "2wc",
+        "id": 2131410086
+      },
+      "current": {
+        "name": "2rx",
+        "id": 2131409912
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/zm1.xml",
+          "current": "r/zk_.xml",
+          "node": 1,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "2la",
+        "id": 2131409644
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/zk_.xml",
+          "target": "r/zg=.xml",
+          "node": 1,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "5e1",
+      "old": {
+        "name": "5e1",
+        "id": 2131414234
+      },
+      "current": {
+        "name": "4+3",
+        "id": 2131414036
+      },
+      "layoutObservations": 4,
+      "evidence": [
+        {
+          "old": "r/zm8.xml",
+          "current": "r/zle.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.homepage.antiburn.ui.AntiBurnDuxTextView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zm8.xml",
+          "current": "r/zle.xml",
+          "node": 3,
+          "tag": "ViewStub",
+          "attribute": "7f040677"
+        },
+        {
+          "old": "r/zm8.xml",
+          "current": "r/zle.xml",
+          "node": 3,
+          "tag": "ViewStub",
+          "attribute": "7f04067b"
+        },
+        {
+          "old": "r/zm8.xml",
+          "current": "r/zle.xml",
+          "node": 3,
+          "tag": "ViewStub",
+          "attribute": "7f04067f"
+        }
+      ],
+      "target": {
+        "name": "46z",
+        "id": 2131413745
+      },
+      "targetLayoutObservations": 4,
+      "targetEvidence": [
+        {
+          "previous": "r/zle.xml",
+          "target": "r/zhd.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.homepage.antiburn.ui.AntiBurnDuxTextView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zle.xml",
+          "target": "r/zhd.xml",
+          "node": 3,
+          "tag": "ViewStub",
+          "attribute": "7f040677"
+        },
+        {
+          "previous": "r/zle.xml",
+          "target": "r/zhd.xml",
+          "node": 3,
+          "tag": "ViewStub",
+          "attribute": "7f04067b"
+        },
+        {
+          "previous": "r/zle.xml",
+          "target": "r/zhd.xml",
+          "node": 3,
+          "tag": "ViewStub",
+          "attribute": "7f04067f"
+        }
+      ]
+    },
+    {
+      "roleKey": "5_6",
+      "old": {
+        "name": "5_6",
+        "id": 2131415589
+      },
+      "current": {
+        "name": "564",
+        "id": 2131415393
+      },
+      "layoutObservations": 3,
+      "evidence": [
+        {
+          "old": "r/2l0.xml",
+          "current": "r/2j2.xml",
+          "node": 14,
+          "tag": "View",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/2lg.xml",
+          "current": "r/2ji.xml",
+          "node": 17,
+          "tag": "View",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zlu.xml",
+          "current": "r/zj4.xml",
+          "node": 17,
+          "tag": "View",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "5ye",
+        "id": 2131415030
+      },
+      "targetLayoutObservations": 3,
+      "targetEvidence": [
+        {
+          "previous": "r/2j2.xml",
+          "target": "r/2fi.xml",
+          "node": 14,
+          "tag": "View",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/2ji.xml",
+          "target": "r/2e2.xml",
+          "node": 17,
+          "tag": "View",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zj4.xml",
+          "target": "r/zf3.xml",
+          "node": 17,
+          "tag": "View",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "6n8",
+      "old": {
+        "name": "6n8",
+        "id": 2131416236
+      },
+      "current": {
+        "name": "6iy",
+        "id": 2131416031
+      },
+      "layoutObservations": 3,
+      "evidence": [
+        {
+          "old": "r/zm3.xml",
+          "current": "r/zk+.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.homepage.ui.view.antiburn.AntiBurnDuxImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zm3.xml",
+          "current": "r/zk+.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.homepage.tab.top.ui.tabstrip.scroll.MainTabStripScrollView",
+          "attribute": "1010182"
+        },
+        {
+          "old": "r/zm3.xml",
+          "current": "r/zk+.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.homepage.tab.top.ui.tabstrip.scroll.MainTabStripScrollView",
+          "attribute": "10103b7"
+        }
+      ],
+      "target": {
+        "name": "6bj",
+        "id": 2131415734
+      },
+      "targetLayoutObservations": 3,
+      "targetEvidence": [
+        {
+          "previous": "r/zk+.xml",
+          "target": "r/zg-.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.homepage.ui.view.antiburn.AntiBurnDuxImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zk+.xml",
+          "target": "r/zg-.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.homepage.tab.top.ui.tabstrip.scroll.MainTabStripScrollView",
+          "attribute": "1010182"
+        },
+        {
+          "previous": "r/zk+.xml",
+          "target": "r/zg-.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.homepage.tab.top.ui.tabstrip.scroll.MainTabStripScrollView",
+          "attribute": "10103b7"
+        }
+      ]
+    },
+    {
+      "roleKey": "6r7",
+      "old": {
+        "name": "6r7",
+        "id": 2131416399
+      },
+      "current": {
+        "name": "6mu",
+        "id": 2131416191
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/zm2.xml",
+          "current": "r/zk-.xml",
+          "node": 0,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "6fg",
+        "id": 2131415894
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/zk-.xml",
+          "target": "r/zg_.xml",
+          "node": 0,
+          "tag": "FrameLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "6tb",
+      "old": {
+        "name": "6tb",
+        "id": 2131416447
+      },
+      "current": {
+        "name": "6ny",
+        "id": 2131416235
+      },
+      "layoutObservations": 3,
+      "evidence": [
+        {
+          "old": "r/w+q.xml",
+          "current": "r/w_9.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.feed.ui.DisallowInterceptRelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xhs.xml",
+          "current": "r/xf=.xml",
+          "node": 0,
+          "tag": "com.ss.android.ugc.aweme.feed.ui.DisallowInterceptRelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xht.xml",
+          "current": "r/xf_.xml",
+          "node": 0,
+          "tag": "com.ss.android.ugc.aweme.feed.ui.DisallowInterceptRelativeLayout2",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "6gk",
+        "id": 2131415938
+      },
+      "targetLayoutObservations": 3,
+      "targetEvidence": [
+        {
+          "previous": "r/w_9.xml",
+          "target": "r/w7+.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.feed.ui.DisallowInterceptRelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xf=.xml",
+          "target": "r/xca.xml",
+          "node": 0,
+          "tag": "com.ss.android.ugc.aweme.feed.ui.DisallowInterceptRelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xf_.xml",
+          "target": "r/xcb.xml",
+          "node": 0,
+          "tag": "com.ss.android.ugc.aweme.feed.ui.DisallowInterceptRelativeLayout2",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "msg_et",
+      "old": {
+        "name": "msg_et",
+        "id": 2131393792
+      },
+      "current": {
+        "name": "msg_et",
+        "id": 2131393715
+      },
+      "layoutObservations": 13,
+      "evidence": [
+        {
+          "old": "r/0i4.xml",
+          "current": "r/0hj.xml",
+          "node": 19,
+          "tag": "com.ss.android.ugc.aweme.im.widget.SearchableEditText",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/0i8.xml",
+          "current": "r/0hn.xml",
+          "node": 10,
+          "tag": "com.ss.android.ugc.aweme.im.widget.SearchableEditText",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/0i9.xml",
+          "current": "r/0ho.xml",
+          "node": 12,
+          "tag": "com.ss.android.ugc.aweme.im.widget.SearchableEditText",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/x0q.xml",
+          "current": "r/xy7.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.im.widget.SearchableEditText",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zul.xml",
+          "current": "r/zsu.xml",
+          "node": 7,
+          "tag": "com.ss.android.ugc.aweme.im.widget.SearchableEditText",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zum.xml",
+          "current": "r/zsv.xml",
+          "node": 7,
+          "tag": "com.ss.android.ugc.aweme.im.widget.SearchableEditText",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zz0.xml",
+          "current": "r/zye.xml",
+          "node": 5,
+          "tag": "com.ss.android.ugc.aweme.im.widget.SearchableEditText",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zzr.xml",
+          "current": "r/zx9.xml",
+          "node": 5,
+          "tag": "com.ss.android.ugc.aweme.im.widget.SearchableEditText",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zzy.xml",
+          "current": "r/zyc.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.im.widget.SearchableEditText",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/zzy.xml",
+          "current": "r/zyc.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "7f040663"
+        },
+        {
+          "old": "r/zzy.xml",
+          "current": "r/zyc.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "7f040676"
+        },
+        {
+          "old": "r/zzy.xml",
+          "current": "r/zyc.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "7f04067a"
+        },
+        {
+          "old": "r/zzy.xml",
+          "current": "r/zyc.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "7f04067f"
+        }
+      ],
+      "target": {
+        "name": "msg_et",
+        "id": 2131393523
+      },
+      "targetLayoutObservations": 13,
+      "targetEvidence": [
+        {
+          "previous": "r/0hj.xml",
+          "target": "r/0dk.xml",
+          "node": 19,
+          "tag": "com.ss.android.ugc.aweme.im.widget.SearchableEditText",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/0hn.xml",
+          "target": "r/0do.xml",
+          "node": 10,
+          "tag": "com.ss.android.ugc.aweme.im.widget.SearchableEditText",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/0ho.xml",
+          "target": "r/0dp.xml",
+          "node": 12,
+          "tag": "com.ss.android.ugc.aweme.im.widget.SearchableEditText",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xy7.xml",
+          "target": "r/xvb.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.im.widget.SearchableEditText",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zsu.xml",
+          "target": "r/zot.xml",
+          "node": 7,
+          "tag": "com.ss.android.ugc.aweme.im.widget.SearchableEditText",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zsv.xml",
+          "target": "r/zou.xml",
+          "node": 7,
+          "tag": "com.ss.android.ugc.aweme.im.widget.SearchableEditText",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zx9.xml",
+          "target": "r/zt8.xml",
+          "node": 5,
+          "tag": "com.ss.android.ugc.aweme.im.widget.SearchableEditText",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zyc.xml",
+          "target": "r/zub.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.im.widget.SearchableEditText",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zyc.xml",
+          "target": "r/zub.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "7f040663"
+        },
+        {
+          "previous": "r/zyc.xml",
+          "target": "r/zub.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "7f040676"
+        },
+        {
+          "previous": "r/zyc.xml",
+          "target": "r/zub.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "7f04067a"
+        },
+        {
+          "previous": "r/zyc.xml",
+          "target": "r/zub.xml",
+          "node": 3,
+          "tag": "FrameLayout",
+          "attribute": "7f04067f"
+        },
+        {
+          "previous": "r/zye.xml",
+          "target": "r/zud.xml",
+          "node": 5,
+          "tag": "com.ss.android.ugc.aweme.im.widget.SearchableEditText",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "mxl",
+      "old": {
+        "name": "mxl",
+        "id": 2131384150
+      },
+      "current": {
+        "name": "mv5",
+        "id": 2131384091
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/0i9.xml",
+          "current": "r/0ho.xml",
+          "node": 0,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "msi",
+        "id": 2131383949
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/0ho.xml",
+          "target": "r/0dp.xml",
+          "node": 0,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "mwq",
+      "old": {
+        "name": "mwq",
+        "id": 2131384114
+      },
+      "current": {
+        "name": "mu=",
+        "id": 2131384056
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/0hp.xml",
+          "current": "r/0f8.xml",
+          "node": 5,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "mrl",
+        "id": 2131383910
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/0f8.xml",
+          "target": "r/0b9.xml",
+          "node": 5,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "csw",
+      "old": {
+        "name": "csw",
+        "id": 2131367602
+      },
+      "current": {
+        "name": "cr9",
+        "id": 2131367576
+      },
+      "layoutObservations": 2,
+      "evidence": [
+        {
+          "old": "r/xh2.xml",
+          "current": "r/xgg.xml",
+          "node": 0,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xh3.xml",
+          "current": "r/xgh.xml",
+          "node": 0,
+          "tag": "com.ss.android.ugc.aweme.kiwi.widget.QLayout",
+          "attribute": "1010184"
+        }
+      ],
+      "target": {
+        "name": "cqs",
+        "id": 2131367517
+      },
+      "targetLayoutObservations": 2,
+      "targetEvidence": [
+        {
+          "previous": "r/xgg.xml",
+          "target": "r/xck.xml",
+          "node": 0,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xgh.xml",
+          "target": "r/xcl.xml",
+          "node": 0,
+          "tag": "com.ss.android.ugc.aweme.kiwi.widget.QLayout",
+          "attribute": "1010184"
+        }
+      ]
+    },
+    {
+      "roleKey": "cmv",
+      "old": {
+        "name": "cmv",
+        "id": 2131367355
+      },
+      "current": {
+        "name": "cl9",
+        "id": 2131367329
+      },
+      "layoutObservations": 5,
+      "evidence": [
+        {
+          "old": "r/xh+.xml",
+          "current": "r/xgr.xml",
+          "node": 41,
+          "tag": "androidx.appcompat.widget.LinearLayoutCompat",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xh+.xml",
+          "current": "r/xgr.xml",
+          "node": 45,
+          "tag": "FrameLayout",
+          "attribute": "1010184"
+        },
+        {
+          "old": "r/xh+.xml",
+          "current": "r/xgr.xml",
+          "node": 51,
+          "tag": "FrameLayout",
+          "attribute": "1010184"
+        },
+        {
+          "old": "r/xiz.xml",
+          "current": "r/xhd.xml",
+          "node": 63,
+          "tag": "FrameLayout",
+          "attribute": "1010184"
+        },
+        {
+          "old": "r/xjm.xml",
+          "current": "r/xh4.xml",
+          "node": 0,
+          "tag": "com.ss.android.ugc.aweme.view.MeasureOnceCheckDrawChildRelativeLayout",
+          "attribute": "1010184"
+        }
+      ],
+      "target": {
+        "name": "ckt",
+        "id": 2131367271
+      },
+      "targetLayoutObservations": 4,
+      "targetEvidence": [
+        {
+          "previous": "r/xgr.xml",
+          "target": "r/xcv.xml",
+          "node": 41,
+          "tag": "androidx.appcompat.widget.LinearLayoutCompat",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xgr.xml",
+          "target": "r/xcv.xml",
+          "node": 45,
+          "tag": "FrameLayout",
+          "attribute": "1010184"
+        },
+        {
+          "previous": "r/xgr.xml",
+          "target": "r/xcv.xml",
+          "node": 51,
+          "tag": "FrameLayout",
+          "attribute": "1010184"
+        },
+        {
+          "previous": "r/xh4.xml",
+          "target": "r/xd8.xml",
+          "node": 0,
+          "tag": "com.ss.android.ugc.aweme.view.MeasureOnceCheckDrawChildRelativeLayout",
+          "attribute": "1010184"
+        }
+      ]
+    },
+    {
+      "roleKey": "fiw",
+      "old": {
+        "name": "fiw",
+        "id": 2131372136
+      },
+      "current": {
+        "name": "fhd",
+        "id": 2131372078
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/xeb.xml",
+          "current": "r/xcu.xml",
+          "node": 0,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "fd9",
+        "id": 2131371951
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/xcu.xml",
+          "target": "r/w-y.xml",
+          "node": 0,
+          "tag": "LinearLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "weu",
+      "old": {
+        "name": "weu",
+        "id": 2131399607
+      },
+      "current": {
+        "name": "wb6",
+        "id": 2131399504
+      },
+      "layoutObservations": 5,
+      "evidence": [
+        {
+          "old": "r/x4s.xml",
+          "current": "r/x25.xml",
+          "node": 2,
+          "tag": "ViewStub",
+          "attribute": "7f040663"
+        },
+        {
+          "old": "r/x4s.xml",
+          "current": "r/x25.xml",
+          "node": 3,
+          "tag": "ViewStub",
+          "attribute": "7f040663"
+        },
+        {
+          "old": "r/x4s.xml",
+          "current": "r/x25.xml",
+          "node": 4,
+          "tag": "ViewStub",
+          "attribute": "7f040663"
+        },
+        {
+          "old": "r/x4s.xml",
+          "current": "r/x25.xml",
+          "node": 6,
+          "tag": "ViewStub",
+          "attribute": "7f040663"
+        },
+        {
+          "old": "r/x4s.xml",
+          "current": "r/x25.xml",
+          "node": 7,
+          "tag": "com.ss.android.ugc.aweme.o.seekbar.views.seekbar.ProSeekBarView",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "v=w",
+        "id": 2131399288
+      },
+      "targetLayoutObservations": 5,
+      "targetEvidence": [
+        {
+          "previous": "r/x25.xml",
+          "target": "r/xy9.xml",
+          "node": 2,
+          "tag": "ViewStub",
+          "attribute": "7f040663"
+        },
+        {
+          "previous": "r/x25.xml",
+          "target": "r/xy9.xml",
+          "node": 3,
+          "tag": "ViewStub",
+          "attribute": "7f040663"
+        },
+        {
+          "previous": "r/x25.xml",
+          "target": "r/xy9.xml",
+          "node": 4,
+          "tag": "ViewStub",
+          "attribute": "7f040663"
+        },
+        {
+          "previous": "r/x25.xml",
+          "target": "r/xy9.xml",
+          "node": 6,
+          "tag": "ViewStub",
+          "attribute": "7f040663"
+        },
+        {
+          "previous": "r/x25.xml",
+          "target": "r/xy9.xml",
+          "node": 7,
+          "tag": "com.ss.android.ugc.aweme.o.seekbar.views.seekbar.ProSeekBarView",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "i8+",
+      "old": {
+        "name": "i8+",
+        "id": 2131378047
+      },
+      "current": {
+        "name": "i66",
+        "id": 2131377959
+      },
+      "layoutObservations": 2,
+      "evidence": [
+        {
+          "old": "r/xke.xml",
+          "current": "r/xiw.xml",
+          "node": 0,
+          "tag": "RelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xkf.xml",
+          "current": "r/xix.xml",
+          "node": 0,
+          "tag": "RelativeLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "i3x",
+        "id": 2131377831
+      },
+      "targetLayoutObservations": 3,
+      "targetEvidence": [
+        {
+          "previous": "r/xh5.xml",
+          "target": "r/xd9.xml",
+          "node": 9,
+          "tag": "RelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xiw.xml",
+          "target": "r/xe0.xml",
+          "node": 0,
+          "tag": "RelativeLayout",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xix.xml",
+          "target": "r/xe1.xml",
+          "node": 0,
+          "tag": "RelativeLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "jcp",
+      "old": {
+        "name": "jcp",
+        "id": 2131378346
+      },
+      "current": {
+        "name": "jaf",
+        "id": 2131378257
+      },
+      "layoutObservations": 2,
+      "evidence": [
+        {
+          "old": "r/xke.xml",
+          "current": "r/xiw.xml",
+          "node": 6,
+          "tag": "com.ss.android.ugc.aweme.closefriends.colorring.ColorRingView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xkf.xml",
+          "current": "r/xix.xml",
+          "node": 6,
+          "tag": "com.ss.android.ugc.aweme.closefriends.colorring.ColorRingView",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "i==",
+        "id": 2131378127
+      },
+      "targetLayoutObservations": 2,
+      "targetEvidence": [
+        {
+          "previous": "r/xiw.xml",
+          "target": "r/xe0.xml",
+          "node": 6,
+          "tag": "com.ss.android.ugc.aweme.closefriends.colorring.ColorRingView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xix.xml",
+          "target": "r/xe1.xml",
+          "node": 6,
+          "tag": "com.ss.android.ugc.aweme.closefriends.colorring.ColorRingView",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "user_avatar",
+      "old": {
+        "name": "user_avatar",
+        "id": 2131415727
+      },
+      "current": {
+        "name": "user_avatar",
+        "id": 2131415727
+      },
+      "layoutObservations": 2,
+      "evidence": [
+        {
+          "old": "r/xke.xml",
+          "current": "r/xiw.xml",
+          "node": 4,
+          "tag": "com.ss.android.ugc.aweme.base.ui.SmartAvatarBorderView",
+          "attribute": "10100d0"
+        },
+        {
+          "old": "r/xkf.xml",
+          "current": "r/xix.xml",
+          "node": 4,
+          "tag": "com.ss.android.ugc.aweme.base.ui.SmartAvatarBorderView",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "user_avatar",
+        "id": 2131415727
+      },
+      "targetLayoutObservations": 102,
+      "targetEvidence": [
+        {
+          "previous": "r/00d.xml",
+          "target": "r/0we.xml",
+          "node": 4,
+          "tag": "com.ss.android.ugc.aweme.base.ui.SmartAvatarImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/06q.xml",
+          "target": "r/02i.xml",
+          "node": 4,
+          "tag": "com.ss.android.ugc.aweme.base.ui.SmartAvatarImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/06q.xml",
+          "target": "r/02i.xml",
+          "node": 5,
+          "tag": "com.bytedance.dux.text.DuxTextView",
+          "attribute": "7f040677"
+        },
+        {
+          "previous": "r/0l8.xml",
+          "target": "r/0h-.xml",
+          "node": 3,
+          "tag": "com.ss.android.ugc.aweme.base.ui.RemoteImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/0l8.xml",
+          "target": "r/0h-.xml",
+          "node": 4,
+          "tag": "com.bytedance.dux.text.DuxTextView",
+          "attribute": "7f04067b"
+        },
+        {
+          "previous": "r/0l8.xml",
+          "target": "r/0h-.xml",
+          "node": 4,
+          "tag": "com.bytedance.dux.text.DuxTextView",
+          "attribute": "7f04067f"
+        },
+        {
+          "previous": "r/0l8.xml",
+          "target": "r/0h-.xml",
+          "node": 5,
+          "tag": "com.bytedance.dux.text.DuxTextView",
+          "attribute": "7f040663"
+        },
+        {
+          "previous": "r/0l8.xml",
+          "target": "r/0h-.xml",
+          "node": 5,
+          "tag": "com.bytedance.dux.text.DuxTextView",
+          "attribute": "7f04067b"
+        },
+        {
+          "previous": "r/0l8.xml",
+          "target": "r/0h-.xml",
+          "node": 7,
+          "tag": "com.ss.android.ugc.aweme.base.ui.RemoteImageView",
+          "attribute": "7f04067c"
+        },
+        {
+          "previous": "r/0l8.xml",
+          "target": "r/0h-.xml",
+          "node": 7,
+          "tag": "com.ss.android.ugc.aweme.base.ui.RemoteImageView",
+          "attribute": "7f04067e"
+        },
+        {
+          "previous": "r/0uv.xml",
+          "target": "r/0qz.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.base.ui.AvatarImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/2jf.xml",
+          "target": "r/2ez.xml",
+          "node": 2,
+          "tag": "com.bytedance.lighten.loader.SmartCircleImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/2nf.xml",
+          "target": "r/2iz.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.base.ui.CircleImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/2nu.xml",
+          "target": "r/2ja.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.base.ui.CircleImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/3+h.xml",
+          "target": "r/38n.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.base.ui.CircleImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/3+r.xml",
+          "target": "r/38x.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.base.ui.CircleImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/33t.xml",
+          "target": "r/3y1.xml",
+          "node": 4,
+          "tag": "com.ss.android.ugc.aweme.base.ui.CircleImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/36x.xml",
+          "target": "r/315.xml",
+          "node": 3,
+          "tag": "com.bytedance.lighten.loader.SmartCircleImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/37g.xml",
+          "target": "r/32m.xml",
+          "node": 3,
+          "tag": "com.ss.android.ugc.aweme.base.ui.CircleImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/3==.xml",
+          "target": "r/36c.xml",
+          "node": 4,
+          "tag": "com.bytedance.lighten.loader.SmartCircleImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/3==.xml",
+          "target": "r/36c.xml",
+          "node": 5,
+          "tag": "com.bytedance.ies.dmt.ui.widget.DmtTextView",
+          "attribute": "10103b8"
+        },
+        {
+          "previous": "r/3et.xml",
+          "target": "r/3ai.xml",
+          "node": 3,
+          "tag": "com.ss.android.ugc.aweme.base.ui.SmartAvatarBorderView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/3et.xml",
+          "target": "r/3ai.xml",
+          "node": 4,
+          "tag": "ImageView",
+          "attribute": "101018a"
+        },
+        {
+          "previous": "r/3et.xml",
+          "target": "r/3ai.xml",
+          "node": 4,
+          "tag": "ImageView",
+          "attribute": "10103ba"
+        },
+        {
+          "previous": "r/3et.xml",
+          "target": "r/3ai.xml",
+          "node": 7,
+          "tag": "LinearLayout",
+          "attribute": "10103b8"
+        },
+        {
+          "previous": "r/3y=.xml",
+          "target": "r/3ud.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.base.ui.CircleImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/4-q.xml",
+          "target": "r/47p.xml",
+          "node": 1,
+          "tag": "ImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/4-q.xml",
+          "target": "r/47p.xml",
+          "node": 2,
+          "tag": "TextView",
+          "attribute": "7f04067e"
+        },
+        {
+          "previous": "r/4-q.xml",
+          "target": "r/47p.xml",
+          "node": 7,
+          "tag": "ImageView",
+          "attribute": "7f040663"
+        },
+        {
+          "previous": "r/4-q.xml",
+          "target": "r/47p.xml",
+          "node": 7,
+          "tag": "ImageView",
+          "attribute": "7f04067c"
+        },
+        {
+          "previous": "r/4-q.xml",
+          "target": "r/47p.xml",
+          "node": 10,
+          "tag": "ImageView",
+          "attribute": "7f040663"
+        },
+        {
+          "previous": "r/43o.xml",
+          "target": "r/4yn.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.teen.base.ui.TeenAvatarImageWithVerify",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/43o.xml",
+          "target": "r/4yn.xml",
+          "node": 3,
+          "tag": "LinearLayout",
+          "attribute": "1010183"
+        },
+        {
+          "previous": "r/4_w.xml",
+          "target": "r/46v.xml",
+          "node": 3,
+          "tag": "com.bytedance.android.live.core.widget.HSImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/4_w.xml",
+          "target": "r/46v.xml",
+          "node": 4,
+          "tag": "com.bytedance.android.livesdk.widget.CircleProgressView",
+          "attribute": "7f040663"
+        },
+        {
+          "previous": "r/4_w.xml",
+          "target": "r/46v.xml",
+          "node": 4,
+          "tag": "com.bytedance.android.livesdk.widget.CircleProgressView",
+          "attribute": "7f040676"
+        },
+        {
+          "previous": "r/4_w.xml",
+          "target": "r/46v.xml",
+          "node": 4,
+          "tag": "com.bytedance.android.livesdk.widget.CircleProgressView",
+          "attribute": "7f04067a"
+        },
+        {
+          "previous": "r/4_w.xml",
+          "target": "r/46v.xml",
+          "node": 4,
+          "tag": "com.bytedance.android.livesdk.widget.CircleProgressView",
+          "attribute": "7f04067f"
+        },
+        {
+          "previous": "r/4b1.xml",
+          "target": "r/3=8.xml",
+          "node": 1,
+          "tag": "com.bytedance.lighten.loader.SmartImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/4b1.xml",
+          "target": "r/3=8.xml",
+          "node": 2,
+          "tag": "com.bytedance.ies.dmt.ui.widget.DmtTextView",
+          "attribute": "7f04067b"
+        },
+        {
+          "previous": "r/4b1.xml",
+          "target": "r/3=8.xml",
+          "node": 2,
+          "tag": "com.bytedance.ies.dmt.ui.widget.DmtTextView",
+          "attribute": "7f04067f"
+        },
+        {
+          "previous": "r/4b1.xml",
+          "target": "r/3=8.xml",
+          "node": 4,
+          "tag": "com.bytedance.dux.button.DuxButton",
+          "attribute": "7f04067e"
+        },
+        {
+          "previous": "r/4b1.xml",
+          "target": "r/3=8.xml",
+          "node": 5,
+          "tag": "com.ss.android.ugc.aweme.ad.container.bottomsheet.SearchAdDownloadButton",
+          "attribute": "7f04067e"
+        },
+        {
+          "previous": "r/4bn.xml",
+          "target": "r/3=u.xml",
+          "node": 5,
+          "tag": "com.bytedance.lighten.loader.SmartCircleImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/4bn.xml",
+          "target": "r/3=u.xml",
+          "node": 6,
+          "tag": "TextView",
+          "attribute": "7f040663"
+        },
+        {
+          "previous": "r/4bn.xml",
+          "target": "r/3=u.xml",
+          "node": 6,
+          "tag": "TextView",
+          "attribute": "7f040677"
+        },
+        {
+          "previous": "r/4bn.xml",
+          "target": "r/3=u.xml",
+          "node": 6,
+          "tag": "TextView",
+          "attribute": "7f04067f"
+        },
+        {
+          "previous": "r/4ln.xml",
+          "target": "r/4gt.xml",
+          "node": 12,
+          "tag": "com.ss.android.ugc.aweme.base.ui.AvatarWithBorderView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/4ln.xml",
+          "target": "r/4gt.xml",
+          "node": 13,
+          "tag": "ImageView",
+          "attribute": "7f040663"
+        },
+        {
+          "previous": "r/4ln.xml",
+          "target": "r/4gt.xml",
+          "node": 13,
+          "tag": "ImageView",
+          "attribute": "7f040669"
+        },
+        {
+          "previous": "r/4ln.xml",
+          "target": "r/4gt.xml",
+          "node": 13,
+          "tag": "ImageView",
+          "attribute": "7f04067c"
+        },
+        {
+          "previous": "r/4ln.xml",
+          "target": "r/4gt.xml",
+          "node": 13,
+          "tag": "ImageView",
+          "attribute": "7f04067f"
+        },
+        {
+          "previous": "r/4ln.xml",
+          "target": "r/4gt.xml",
+          "node": 14,
+          "tag": "TextView",
+          "attribute": "7f04067b"
+        },
+        {
+          "previous": "r/4ln.xml",
+          "target": "r/4gt.xml",
+          "node": 14,
+          "tag": "TextView",
+          "attribute": "7f04067f"
+        },
+        {
+          "previous": "r/4ln.xml",
+          "target": "r/4gt.xml",
+          "node": 15,
+          "tag": "TextView",
+          "attribute": "7f04067b"
+        },
+        {
+          "previous": "r/4lo.xml",
+          "target": "r/4gu.xml",
+          "node": 15,
+          "tag": "com.ss.android.ugc.aweme.base.ui.AvatarWithBorderView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/4lo.xml",
+          "target": "r/4gu.xml",
+          "node": 16,
+          "tag": "ImageView",
+          "attribute": "7f040663"
+        },
+        {
+          "previous": "r/4lo.xml",
+          "target": "r/4gu.xml",
+          "node": 16,
+          "tag": "ImageView",
+          "attribute": "7f040669"
+        },
+        {
+          "previous": "r/4lo.xml",
+          "target": "r/4gu.xml",
+          "node": 16,
+          "tag": "ImageView",
+          "attribute": "7f04067c"
+        },
+        {
+          "previous": "r/4lo.xml",
+          "target": "r/4gu.xml",
+          "node": 16,
+          "tag": "ImageView",
+          "attribute": "7f04067f"
+        },
+        {
+          "previous": "r/4lo.xml",
+          "target": "r/4gu.xml",
+          "node": 17,
+          "tag": "TextView",
+          "attribute": "7f04067b"
+        },
+        {
+          "previous": "r/4lo.xml",
+          "target": "r/4gu.xml",
+          "node": 17,
+          "tag": "TextView",
+          "attribute": "7f04067f"
+        },
+        {
+          "previous": "r/4lo.xml",
+          "target": "r/4gu.xml",
+          "node": 18,
+          "tag": "TextView",
+          "attribute": "7f04067b"
+        },
+        {
+          "previous": "r/4vs.xml",
+          "target": "r/4qu.xml",
+          "node": 1,
+          "tag": "com.bytedance.android.xr.widget.OvalClipImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/4vs.xml",
+          "target": "r/4qu.xml",
+          "node": 2,
+          "tag": "androidx.appcompat.widget.AppCompatTextView",
+          "attribute": "10103b8"
+        },
+        {
+          "previous": "r/4vs.xml",
+          "target": "r/4qu.xml",
+          "node": 3,
+          "tag": "TextView",
+          "attribute": "1010183"
+        },
+        {
+          "previous": "r/565.xml",
+          "target": "r/514.xml",
+          "node": 10,
+          "tag": "com.bytedance.android.live.core.widget.HSImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/565.xml",
+          "target": "r/514.xml",
+          "node": 11,
+          "tag": "TextView",
+          "attribute": "7f040663"
+        },
+        {
+          "previous": "r/565.xml",
+          "target": "r/514.xml",
+          "node": 11,
+          "tag": "TextView",
+          "attribute": "7f04067b"
+        },
+        {
+          "previous": "r/565.xml",
+          "target": "r/514.xml",
+          "node": 11,
+          "tag": "TextView",
+          "attribute": "7f04067f"
+        },
+        {
+          "previous": "r/56d.xml",
+          "target": "r/51c.xml",
+          "node": 8,
+          "tag": "com.bytedance.android.live.core.widget.HSImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/56d.xml",
+          "target": "r/51c.xml",
+          "node": 9,
+          "tag": "TextView",
+          "attribute": "7f040663"
+        },
+        {
+          "previous": "r/56d.xml",
+          "target": "r/51c.xml",
+          "node": 9,
+          "tag": "TextView",
+          "attribute": "7f04067b"
+        },
+        {
+          "previous": "r/56d.xml",
+          "target": "r/51c.xml",
+          "node": 9,
+          "tag": "TextView",
+          "attribute": "7f04067f"
+        },
+        {
+          "previous": "r/56x.xml",
+          "target": "r/51w.xml",
+          "node": 7,
+          "tag": "com.bytedance.android.live.core.widget.HSImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/56x.xml",
+          "target": "r/51w.xml",
+          "node": 8,
+          "tag": "TextView",
+          "attribute": "7f040663"
+        },
+        {
+          "previous": "r/56x.xml",
+          "target": "r/51w.xml",
+          "node": 8,
+          "tag": "TextView",
+          "attribute": "7f04067b"
+        },
+        {
+          "previous": "r/56x.xml",
+          "target": "r/51w.xml",
+          "node": 8,
+          "tag": "TextView",
+          "attribute": "7f04067f"
+        },
+        {
+          "previous": "r/5lw.xml",
+          "target": "r/5gv.xml",
+          "node": 6,
+          "tag": "com.bytedance.android.live.core.widget.HSImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/5oe.xml",
+          "target": "r/5jd.xml",
+          "node": 4,
+          "tag": "ImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/5of.xml",
+          "target": "r/5je.xml",
+          "node": 3,
+          "tag": "ImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/5of.xml",
+          "target": "r/5je.xml",
+          "node": 4,
+          "tag": "TextView",
+          "attribute": "7f04067b"
+        },
+        {
+          "previous": "r/671.xml",
+          "target": "r/62z.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.sticker.view.AvatarWithBorderView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/69k.xml",
+          "target": "r/64j.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.sticker.view.AvatarWithBorderView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/6e3.xml",
+          "target": "r/5+2.xml",
+          "node": 1,
+          "tag": "com.bytedance.android.live.core.widget.HSImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/6w5.xml",
+          "target": "r/6r6.xml",
+          "node": 2,
+          "tag": "com.bytedance.android.livesdk.widget.roundcorner.RoundCornerImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/wr5.xml",
+          "target": "r/wn_.xml",
+          "node": 3,
+          "tag": "com.ss.android.ugc.aweme.detail.ui.FadeImageView",
+          "attribute": "7f04066a"
+        },
+        {
+          "previous": "r/wr5.xml",
+          "target": "r/wn_.xml",
+          "node": 4,
+          "tag": "com.bytedance.lighten.loader.SmartCircleImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/wr5.xml",
+          "target": "r/wn_.xml",
+          "node": 5,
+          "tag": "com.ss.android.ugc.aweme.comment.widget.CommentMentionEditText",
+          "attribute": "7f04067b"
+        },
+        {
+          "previous": "r/x1x.xml",
+          "target": "r/xx1.xml",
+          "node": 4,
+          "tag": "com.ss.android.ugc.aweme.base.ui.CircleImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xcl.xml",
+          "target": "r/w-p.xml",
+          "node": 1,
+          "tag": "com.bytedance.dux.avatar.DuxAvatar",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xcl.xml",
+          "target": "r/w-p.xml",
+          "node": 2,
+          "tag": "com.bytedance.dux.text.DuxTextView",
+          "attribute": "7f040663"
+        },
+        {
+          "previous": "r/xcl.xml",
+          "target": "r/w-p.xml",
+          "node": 2,
+          "tag": "com.bytedance.dux.text.DuxTextView",
+          "attribute": "7f04067b"
+        },
+        {
+          "previous": "r/xcl.xml",
+          "target": "r/w-p.xml",
+          "node": 2,
+          "tag": "com.bytedance.dux.text.DuxTextView",
+          "attribute": "7f04067f"
+        },
+        {
+          "previous": "r/xh5.xml",
+          "target": "r/xd9.xml",
+          "node": 10,
+          "tag": "com.ss.android.ugc.aweme.base.ui.SmartAvatarBorderView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xiw.xml",
+          "target": "r/xe0.xml",
+          "node": 4,
+          "tag": "com.ss.android.ugc.aweme.base.ui.SmartAvatarBorderView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xix.xml",
+          "target": "r/xe1.xml",
+          "node": 4,
+          "tag": "com.ss.android.ugc.aweme.base.ui.SmartAvatarBorderView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xyh.xml",
+          "target": "r/xup.xml",
+          "node": 1,
+          "tag": "com.ss.android.ugc.aweme.base.ui.AvatarWithBorderView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/xyh.xml",
+          "target": "r/xup.xml",
+          "node": 2,
+          "tag": "ImageView",
+          "attribute": "101018a"
+        },
+        {
+          "previous": "r/xyh.xml",
+          "target": "r/xup.xml",
+          "node": 2,
+          "tag": "ImageView",
+          "attribute": "10103ba"
+        },
+        {
+          "previous": "r/y01.xml",
+          "target": "r/yw6.xml",
+          "node": 3,
+          "tag": "com.ss.android.ugc.aweme.base.ui.AvatarImageView",
+          "attribute": "10100d0"
+        },
+        {
+          "previous": "r/zjg.xml",
+          "target": "r/zff.xml",
+          "node": 2,
+          "tag": "com.ss.android.ugc.aweme.base.ui.CircleImageView",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "p38",
+      "old": {
+        "name": "p38",
+        "id": 2131389292
+      },
+      "current": {
+        "name": "p2f",
+        "id": 2131389226
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/1r+.xml",
+          "current": "r/1qb.xml",
+          "node": 2,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "px_",
+        "id": 2131389059
+      },
+      "targetLayoutObservations": 1,
+      "targetEvidence": [
+        {
+          "previous": "r/1qb.xml",
+          "target": "r/1lr.xml",
+          "node": 2,
+          "tag": "androidx.constraintlayout.widget.ConstraintLayout",
+          "attribute": "10100d0"
+        }
+      ]
+    },
+    {
+      "roleKey": "p4d",
+      "old": {
+        "name": "p4d",
+        "id": 2131389301
+      },
+      "current": {
+        "name": "p2o",
+        "id": 2131389236
+      },
+      "layoutObservations": 1,
+      "evidence": [
+        {
+          "old": "r/1r+.xml",
+          "current": "r/1qb.xml",
+          "node": 6,
+          "tag": "com.bytedance.dux.text.DuxTextView",
+          "attribute": "10100d0"
+        }
+      ],
+      "target": {
+        "name": "pyg",
+        "id": 2131389068
+      },
+      "targetLayoutObservations": 3,
+      "targetEvidence": [
+        {
+          "previous": "r/1qb.xml",
+          "target": "r/1lr.xml",
+          "node": 4,
+          "tag": "com.bytedance.dux.image.DuxImageView",
+          "attribute": "7f040664"
+        },
+        {
+          "previous": "r/1qb.xml",
+          "target": "r/1lr.xml",
+          "node": 5,
+          "tag": "com.airbnb.lottie.LottieAnimationView",
+          "attribute": "7f040664"
+        },
+        {
+          "previous": "r/1qb.xml",
+          "target": "r/1lr.xml",
+          "node": 6,
+          "tag": "com.bytedance.dux.text.DuxTextView",
+          "attribute": "10100d0"
+        }
+      ]
+    }
+  ],
+  "target": {
+    "version": "41.2.0",
+    "code": 410201,
+    "updateVersionCode": 41209900,
+    "sha256": "5697ed79cb1b553504ff55a95c0918183063f0ba6f611f463a80da5acfe2f068"
+  },
+  "targetMatchedUniqueXmlPairs": 21425,
+  "profileAnchors": [
+    "lt3",
+    "2wc",
+    "5e1"
+  ]
+}

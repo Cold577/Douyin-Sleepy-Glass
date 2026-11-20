@@ -1,6 +1,7 @@
 package io.github.cold577.sleepydouyin
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.os.Handler
@@ -8,11 +9,31 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.Choreographer
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.IdentityHashMap
 import kotlin.math.roundToInt
+
+/** Resolve the current vertical feed item from the pager's own viewport. */
+internal fun centeredFeedPage(pager: ViewGroup): View? {
+    val viewport = Rect()
+    if (!pager.getGlobalVisibleRect(viewport)) return null
+    val centerX = viewport.centerX()
+    val centerY = viewport.centerY()
+    val bounds = Rect()
+    var best: View? = null
+    var bestArea = 0L
+    for (index in 0 until pager.childCount) {
+        val child = pager.getChildAt(index)
+        if (!child.isShown || child.alpha <= 0f || !child.getGlobalVisibleRect(bounds) ||
+            !bounds.contains(centerX, centerY)) continue
+        val area = bounds.width().toLong() * bounds.height()
+        if (area >= bestArea) { best = child; bestArea = area }
+    }
+    return best
+}
 
 /** Two read slots plus a retained completed slot per producer; geometry follows host frames. */
 internal class VideoSampler(private val root: View, private val report: (String) -> Unit,
@@ -24,6 +45,17 @@ internal class VideoSampler(private val root: View, private val report: (String)
     private var panes: List<GlassPane> = emptyList()
     private var paneMedia: Map<GlassPane, View?> = emptyMap()
     private var mediaCandidates: List<View> = emptyList()
+    private var liveFeedPage: View? = null
+    private var playbackBackdropHeld = false
+    private var liveFrameReady = false
+    private val liveGlass = LiveGlassScene()
+    private val livePlaceholders = HashSet<GlassPane>()
+    private var reportedLiveEpoch = -1L
+    private var liveBackdrop = LocalBackdrop(emptyList())
+    private var liveBackdropSource: View? = null
+    private var lastLiveComposeAt = 0L
+    private var lastLiveJobs: List<Pair<GlassPane, Rect>> = emptyList()
+    private var lastSources: List<View> = emptyList()
     private var backdrop = LocalBackdrop(emptyList())
     private var contentOwner: View? = null
     private var photoPage = false
@@ -34,9 +66,14 @@ internal class VideoSampler(private val root: View, private val report: (String)
     private var generation = 0
     private val producerSlots = IdentityHashMap<View, List<SceneMediaReader.Slot>>()
     private data class CompletedFrame(val slot: SceneMediaReader.Slot, val pixels: Bitmap,
-        val epoch: Int, val producer: android.view.Surface?)
+        val epoch: Int, val producer: android.view.Surface?, val liveOwner: View?,
+        val liveBinding: VideoSurfaceResolver.LiveFrameReader?, val liveEpoch: Long)
     private val completedFrames = IdentityHashMap<View, CompletedFrame>()
     private val completedSerial = IdentityHashMap<View, Long>()
+    private var alwaysTranslucent = false
+    private var swipeSaver = false
+    private var swipeInFeed = false
+    private var swipeResumeAt = 0L
     private var feedDragging = false
     private var feedSettlesAt = 0L
     private val inFlight: Int get() = producerSlots.values.sumOf { slots -> slots.count { it.busy } }
@@ -73,9 +110,10 @@ internal class VideoSampler(private val root: View, private val report: (String)
     private val frame = Choreographer.FrameCallback { time ->
         framePending = false
         if (active && root.hasWindowFocus()) {
+            val frameNs = (1_000_000_000.0 / GlassFrameRate.samplingHz(root)).toLong()
             if (time + 500_000L < nextFrameTime) request() else {
-                nextFrameTime = if (nextFrameTime == 0L || time - nextFrameTime > FRAME_NS * 2)
-                    time + FRAME_NS else nextFrameTime + FRAME_NS
+                nextFrameTime = if (nextFrameTime == 0L || time - nextFrameTime > frameNs * 2)
+                    time + frameNs else nextFrameTime + frameNs
                 capture()
             }
         }
@@ -96,9 +134,49 @@ internal class VideoSampler(private val root: View, private val report: (String)
             Rect().let { visible -> !media.getGlobalVisibleRect(visible) || !Rect.intersects(bounds, visible) }
         } == true) }
     fun isPhotoPage(): Boolean = photoPage
-    fun feedMotion(moving: Boolean) {
+    private fun isLive(view: View?): Boolean = view?.javaClass?.name == SceneMediaReader.LIVE
+    fun holdPlaybackBackdrop(held: Boolean) {
+        if (playbackBackdropHeld == held) return
+        playbackBackdropHeld = held
+        if (held) cancelScheduled() else { lastLiveComposeAt = 0L; request() }
+    }
+    fun hasFeedMedia(): Boolean = source != null || liveFeedPage != null || photoPage
+
+    fun setRenderingOptions(settings: ModuleSettings.Appearance) {
+        val flat = settings.flag("render_translucent_only")
+        val saver = settings.flag("render_swipe_saver")
+        if (flat == alwaysTranslucent && saver == swipeSaver) return
+        val wasSuppressed = renderingSuppressed()
+        alwaysTranslucent = flat
+        swipeSaver = saver
+        renderingModeChanged(wasSuppressed)
+    }
+
+    fun feedMotion(moving: Boolean, inFeed: Boolean = false) {
+        val wasSuppressed = renderingSuppressed()
+        val now = SystemClock.uptimeMillis()
+        if (moving) swipeInFeed = inFeed
+        swipeResumeAt = if (!moving && swipeInFeed) now + 64L else 0L
         feedDragging = moving
-        feedSettlesAt = if (moving) 0L else SystemClock.uptimeMillis() + 220
+        feedSettlesAt = if (moving) 0L else now + 220L
+        renderingModeChanged(wasSuppressed)
+    }
+
+    private fun renderingSuppressed(): Boolean = alwaysTranslucent ||
+        (swipeSaver && swipeInFeed && (feedDragging || SystemClock.uptimeMillis() < swipeResumeAt))
+
+    private fun renderingModeChanged(wasSuppressed: Boolean) {
+        val suppressed = renderingSuppressed()
+        if (!wasSuppressed && suppressed) {
+            cancelScheduled()
+            generation++ // An in-flight read can complete, but cannot publish after suspension.
+            completedFrames.clear(); completedSerial.clear()
+            publishedInputs.clear(); publishedSources.clear(); livePlaceholders.clear()
+            liveGlass.reset()
+            liveFrameReady = false
+            nextFrameTime = 0L; lastLiveComposeAt = 0L
+            panes.forEach { it.showLightweight() }
+        }
         request()
     }
     fun isCarouselMoving(): Boolean = carouselDragging || SystemClock.uptimeMillis() < carouselSettlesAt
@@ -111,10 +189,10 @@ internal class VideoSampler(private val root: View, private val report: (String)
 
     fun configure(source: View?, panes: List<GlassPane>, backgroundLayers: List<View> = emptyList(),
         owner: View? = null, photoPage: Boolean = false, media: Map<GlassPane, View?> = emptyMap(),
-        contentRoots: Set<View> = emptySet(), mediaCandidates: List<View> = emptyList()): Boolean {
+        contentRoots: Set<View> = emptySet(), mediaCandidates: List<View> = emptyList(), liveFeedPage: View? = null): Boolean {
         val changed = this.source !== source || this.panes != panes || backdrop.layers != backgroundLayers ||
             contentOwner !== owner || this.photoPage != photoPage || paneMedia != media || backdrop.contentRoots != contentRoots ||
-            this.mediaCandidates != mediaCandidates
+            this.mediaCandidates != mediaCandidates || this.liveFeedPage !== liveFeedPage
         val sceneChanged = this.source !== source || contentOwner !== owner || this.photoPage != photoPage
         if (contentOwner !== owner) photoGapStarted = 0
         contentOwner = owner
@@ -129,11 +207,15 @@ internal class VideoSampler(private val root: View, private val report: (String)
                 it.reset(); bands.remove(it)?.recycle()
                 publishedSources.remove(it)
                 publishedInputs.remove(it)
+                livePlaceholders.remove(it)
             }
             this.source = source
             this.panes = panes
+            if (renderingSuppressed()) panes.forEach { it.showLightweight() }
             this.paneMedia = media
             this.mediaCandidates = mediaCandidates
+            this.liveFeedPage = liveFeedPage
+            lastLiveComposeAt = 0L
             backdrop = LocalBackdrop(backgroundLayers, contentRoots)
             publishedInputs.clear()
             if (sceneChanged) nextFrameTime = 0
@@ -163,8 +245,12 @@ internal class VideoSampler(private val root: View, private val report: (String)
         active = false
         generation++
         completedFrames.clear(); completedSerial.clear()
+        lastLiveComposeAt = 0L; lastLiveJobs = emptyList(); lastSources = emptyList()
+        liveFrameReady = false
+        liveGlass.reset(); livePlaceholders.clear(); liveBackdropSource = null
+        liveBackdrop = LocalBackdrop(emptyList())
         publishedInputs.clear()
-        feedDragging = false; feedSettlesAt = 0L
+        feedDragging = false; feedSettlesAt = 0L; swipeInFeed = false; swipeResumeAt = 0L
         pulseUntil = 0
         carouselDragging = false
         carouselSettlesAt = 0
@@ -190,13 +276,19 @@ internal class VideoSampler(private val root: View, private val report: (String)
     fun sourceChanged() {
         // Dispatcher events also come from outgoing/preloaded players. Actual
         // ownership changes are checked by configure and the Surface read token.
+        if (alwaysTranslucent) return
         reader.sourceChanged()
         pulseUntil = SystemClock.uptimeMillis() + 420
         nextFrameTime = 0
         request()
     }
     fun request() {
-        if (!active || framePending || panes.isEmpty() || !root.hasWindowFocus() || isCarouselMoving()) return
+        if (!active || framePending || panes.isEmpty() || !root.hasWindowFocus() || isCarouselMoving() || playbackBackdropHeld) return
+        if (renderingSuppressed()) {
+            if (!alwaysTranslucent && !feedDragging && !handler.hasCallbacks(next))
+                handler.postDelayed(next, (swipeResumeAt - SystemClock.uptimeMillis()).coerceAtLeast(1L))
+            return
+        }
         handler.removeCallbacks(next)
         framePending = true
         choreographer.postFrameCallback(frame)
@@ -215,24 +307,44 @@ internal class VideoSampler(private val root: View, private val report: (String)
         pane.bounds()?.let { pane to it }
     }
 
+    private fun publishLivePlaceholder(jobs: List<Pair<GlassPane, Rect>>) {
+        for ((pane, _) in jobs) {
+            if (pane in livePlaceholders) continue
+            // Native content remains visible through the glass until this room owns a frame.
+            pane.clearBackdrop()
+            livePlaceholders.add(pane)
+            publishedInputs.remove(pane)
+            publishedSources.remove(pane)
+        }
+    }
+
+    private fun usableFrame(source: View): CompletedFrame? = completedFrames[source]?.takeIf {
+        it.epoch == generation && (!isLive(source) || (it.liveOwner === contentOwner && it.liveEpoch == liveGlass.epoch)) &&
+            (it.liveBinding?.isBound?.invoke() ?: true) && reader.stillBound(source, it.producer)
+    }
+
     /** One composition/publication per display tick. Callbacks only replace the
      * completed input mailbox; they never compose an intermediate, unpresented band. */
-    private fun publish(jobs: List<Pair<GlassPane, Rect>>, media: Map<GlassPane, View?>, scene: LocalBackdrop.Frame) {
+    private fun publish(jobs: List<Pair<GlassPane, Rect>>, media: Map<GlassPane, View?>,
+        scene: LocalBackdrop.Frame, liveScene: Boolean) {
         if (jobs.isEmpty()) return
         val started = SystemClock.elapsedRealtimeNanos()
         try {
             metricPublications++
             val frames = media.values.filterNotNull().distinct().associateWith { source ->
-                completedFrames[source]?.takeIf { it.epoch == generation && reader.stillBound(source, it.producer) }
+                usableFrame(source)
             }
             val moving = feedDragging || SystemClock.uptimeMillis() < feedSettlesAt
             for ((pane, bounds) in jobs) {
                 val source = media[pane]
                 val frame = frames[source]
-                if (source != null && frame == null && reader.retryDelay(source) == 0L) continue
+                val previousSource = publishedSources[pane]
+                val liveChanged = (isLive(source) || isLive(previousSource)) && previousSource !== source
+                val obsoleteLiveFrame = isLive(source) && completedFrames.containsKey(source) && frame == null
+                if (source != null && frame == null && reader.retryDelay(source) == 0L && !liveChanged && !obsoleteLiveFrame) continue
                 val localScene = LocalBackdrop.Frame(scene.layers.filter { Rect.intersects(it.visible, bounds) })
                 val input = PaneInput(Rect(bounds), source, if (frame == null) 0L else completedSerial[source] ?: 0L,
-                    pane.appearance.baseColor, localScene)
+                    if (liveScene) Color.TRANSPARENT else pane.appearance.baseColor, localScene)
                 // Unknown/animated drawables and article subtrees never use this shortcut.
                 // Exact matrices, clip rectangles, bitmap generations and producer serials
                 // must all agree before an unchanged band can skip software drawing/copying.
@@ -247,6 +359,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
                         if (moving) metricMotionUpdates++
                         if (pane.name == "bottom") metricBottomUpdates++
                     }
+                    livePlaceholders.remove(pane)
                     publishedInputs[pane] = input
                     publishedSources[pane] = source
                     if (source == null || frame != null) lastPublishedOwner = contentOwner
@@ -256,11 +369,44 @@ internal class VideoSampler(private val root: View, private val report: (String)
     }
 
     private fun capture() {
-        if (!active || !root.hasWindowFocus() || isCarouselMoving()) return
+        if (!active || !root.hasWindowFocus() || isCarouselMoving() || playbackBackdropHeld || renderingSuppressed()) return
         refreshSources()
         val jobs = jobs()
         if (jobs.isEmpty()) return
         metricCaptureTicks++
+        val now = SystemClock.uptimeMillis()
+        val page = liveFeedPage
+        val pager = page?.parent as? ViewGroup
+        val primaryLive = source?.takeIf { isLive(it) && it.isShown && it.isAttachedToWindow }
+        val liveScene = primaryLive != null
+        val pendingLive = source == null && (page != null || mediaCandidates.any(::isLive))
+        val pageMismatch = page != null && (pager == null || centeredFeedPage(pager) !== page)
+        val geometry = Rect()
+        (page ?: primaryLive)?.getGlobalVisibleRect(geometry)
+        val viewport = geometry.hashCode().toLong() * 31L + (pager?.scrollY ?: 0)
+        liveGlass.update(liveScene || pendingLive, contentOwner, primaryLive, viewport, feedDragging || pageMismatch, now)
+        if (liveGlass.active && !liveGlass.canRead(now)) {
+            publishLivePlaceholder(jobs)
+            lastLiveComposeAt = 0L
+            handler.removeCallbacks(next)
+            handler.postDelayed(next, if (pendingLive && !feedDragging && !pageMismatch) 32L else 16L)
+            return
+        }
+        if (liveBackdropSource !== primaryLive) {
+            liveBackdropSource = primaryLive
+            liveBackdrop = LocalBackdrop(listOfNotNull(primaryLive))
+        }
+        // Playback publishes immediately on new pixels. While geometry is
+        // stable, repeated display ticks need not redraw the same live band.
+        if (liveScene && !feedDragging && now >= feedSettlesAt && !liveFrameReady && jobs == lastLiveJobs &&
+            now - lastLiveComposeAt < 33L && lastSources.none { media ->
+                reader.retryDelay(media) == 0L && producerSlots[media]?.none { it.busy } != false
+            }) {
+            scheduleSources(lastSources)
+            return
+        }
+        if (liveScene) { lastLiveComposeAt = now; lastLiveJobs = jobs } else lastLiveComposeAt = 0L
+        liveFrameReady = false
         val photo = source?.takeIf { it.isShown && it.alpha > 0f }
         val photoBounds = Rect()
         photo?.getGlobalVisibleRect(photoBounds)
@@ -274,9 +420,10 @@ internal class VideoSampler(private val root: View, private val report: (String)
         // Read each producer's screen geometry once for this display tick, not
         // again for every pane, callback and publication.
         val prepareStarted = SystemClock.elapsedRealtimeNanos()
-        val scene = backdrop.prepare(jobs.map { it.second })
+        val scene = (if (liveScene) liveBackdrop else backdrop).prepare(jobs.map { it.second })
         val sceneMedia = jobs.associate { (pane, bounds) ->
-            val media = scene.mediaFor(bounds, mediaCandidates)
+            val media = if (liveScene) primaryLive?.takeIf { scene.layers.any { layer -> Rect.intersects(layer.visible, bounds) } }
+                else scene.mediaFor(bounds, mediaCandidates.filterNot(::isLive))
             if (media == null && scene.layers.any { it.view in mediaCandidates && Rect.intersects(it.visible, bounds) })
                 metricCoveredPanes++
             pane to media
@@ -285,13 +432,17 @@ internal class VideoSampler(private val root: View, private val report: (String)
         // so moving work out of publish() cannot manufacture an apparent speedup.
         metricComposeNs += SystemClock.elapsedRealtimeNanos() - prepareStarted
         val sources = sceneMedia.values.filterNotNull().distinct()
+        lastSources = sources
         producerCount = sources.size
         retireProducers(mediaCandidates)
         val serial = ++sequence
         val epoch = generation
+        val sampledOwner = contentOwner
+        val liveEpoch = liveGlass.epoch
         val started = SystemClock.uptimeMillis()
         dirty = false
-        fun valid(): Boolean = active && root.hasWindowFocus() && epoch == generation && !isCarouselMoving()
+        fun valid(): Boolean = active && root.hasWindowFocus() && epoch == generation &&
+            !isCarouselMoving() && !renderingSuppressed()
         fun recordRead(failed: Boolean) {
             completed++
             metricSamples++
@@ -302,7 +453,8 @@ internal class VideoSampler(private val root: View, private val report: (String)
             if (!firstFrameReported || now - metricStart >= 10_000) {
                 firstFrameReported = true
                 val elapsed = (now - metricStart).coerceAtLeast(1)
-                lastMetrics = JSONObject().put("targetHz", TARGET_HZ)
+                lastMetrics = JSONObject().put("targetHz", GlassFrameRate.samplingHz(root))
+                    .put("requestedMinHz", GlassFrameRate.MIN_HZ).put("requestedMaxHz", GlassFrameRate.MAX_HZ)
                     .put("displayRefreshHz", root.display?.refreshRate ?: 0f).put("windowMs", elapsed)
                     .put("captureTicks", metricCaptureTicks).put("captureHz", metricCaptureTicks * 1000.0 / elapsed)
                     .put("completedSamples", metricSamples).put("sampleHz", metricSamples * 1000.0 / elapsed)
@@ -314,7 +466,8 @@ internal class VideoSampler(private val root: View, private val report: (String)
                     .put("composeMsPerTick", metricComposeNs / 1_000_000.0 / metricCaptureTicks.coerceAtLeast(1))
                     .put("compositionPasses", metricPublications).put("fullyCoveredMediaPanes", metricCoveredPanes)
                     .put("sampleUnit", "completed producer reads; latest input composed once per sampling display tick, not display FPS")
-                report("source success source=${source?.javaClass?.name}@${System.identityHashCode(source)} completed=$completed metrics=$lastMetrics")
+                val status = if (metricSamples > metricUnavailable) "source success" else "source unavailable"
+                report("$status source=${source?.javaClass?.name}@${System.identityHashCode(source)} completed=$completed metrics=$lastMetrics")
                 metricStart = now; metricSamples = 0; metricBottomUpdates = 0; metricCost = 0; metricMaxCost = 0; metricUnavailable = 0
                 metricCaptureTicks = 0
                 metricStaleReads = 0; metricMotionUpdates = 0; metricComposeNs = 0
@@ -330,13 +483,20 @@ internal class VideoSampler(private val root: View, private val report: (String)
             val slot = slots.firstOrNull { !it.busy && completedFrames[media]?.slot !== it } ?: continue
             slot.busy = true
             slot.retain(listOf(media))
-            reader.read(media, slot, ::valid) { result ->
+            val liveRead = isLive(media)
+            reader.read(media, slot, { valid() && (!liveRead || liveEpoch == liveGlass.epoch && !playbackBackdropHeld) }) { result ->
                 // Retain the newest frame; publish using current host geometry.
                 try {
-                    if (result.stale) { metricStaleReads++; return@read }
-                    if (valid() && result.pixels != null && serial >= (completedSerial[media] ?: 0L)) {
-                        completedFrames[media] = CompletedFrame(slot, result.pixels, epoch, result.producer)
+                    val live = isLive(media)
+                    if (result.stale || (live && (sampledOwner !== contentOwner || liveEpoch != liveGlass.epoch))) {
+                        metricStaleReads++; return@read
+                    }
+                    if (valid() && result.pixels != null && serial >= (completedSerial[media] ?: 0L) &&
+                        (!live || liveGlass.confirmFrame(liveEpoch, result.producer, result.liveBinding))) {
+                        completedFrames[media] = CompletedFrame(slot, result.pixels, epoch, result.producer,
+                            if (live) sampledOwner else null, result.liveBinding, liveEpoch)
                         completedSerial[media] = serial
+                        if (live) liveFrameReady = true
                         request()
                     }
                     if (valid()) recordRead(result.failed)
@@ -352,7 +512,14 @@ internal class VideoSampler(private val root: View, private val report: (String)
         // Latest completed pixels follow current host geometry at the requested
         // display cadence, including 24/30Hz video and transient copy failures.
         // A retained slot is excluded from new reads until it is superseded.
-        publish(jobs, sceneMedia, scene)
+        if (primaryLive != null && usableFrame(primaryLive) == null) publishLivePlaceholder(jobs)
+        else {
+            publish(jobs, sceneMedia, scene, liveScene)
+            if (primaryLive != null && reportedLiveEpoch != liveEpoch) {
+                reportedLiveEpoch = liveEpoch
+                report("live glass accepted epoch=$liveEpoch page=${System.identityHashCode(sampledOwner)} source=${System.identityHashCode(primaryLive)}")
+            }
+        }
         scheduleSources(sources)
     }
 
@@ -366,7 +533,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
     }
 
     private fun scheduleSources(sources: List<View>) {
-        if (!active || !root.hasWindowFocus() || isCarouselMoving()) return
+        if (!active || !root.hasWindowFocus() || isCarouselMoving() || playbackBackdropHeld) return
         if (sources.isNotEmpty()) {
             val delay = sources.minOf { reader.retryDelay(it) }
             if (delay == 0L) request() else {
@@ -376,8 +543,4 @@ internal class VideoSampler(private val root: View, private val report: (String)
         } else if (dirty || SystemClock.uptimeMillis() < pulseUntil) request()
     }
 
-    companion object {
-        private const val TARGET_HZ = 90
-        private const val FRAME_NS = 1_000_000_000L / TARGET_HZ
-    }
 }

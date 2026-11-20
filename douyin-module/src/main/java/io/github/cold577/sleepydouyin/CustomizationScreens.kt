@@ -269,6 +269,17 @@ private fun OptionSwitch(state: ModuleAppState, title: String, detail: String?, 
 
 @Composable
 private fun ColumnScope.MaterialSettings(state: ModuleAppState) {
+    SectionHeading("渲染与功耗")
+    SettingsCard {
+        val translucent = state.option("render_translucent_only") == "true"
+        SettingSwitch("上下滑动时省电", "切换视频、图文或直播时临时用半透明；松手后恢复。横滑 Dock 不受影响。",
+            state.option("render_swipe_saver") == "true", enabled = !translucent) {
+            state.setOption("render_swipe_saver", it.toString())
+        }
+        SettingsDivider()
+        OptionSwitch(state, "始终半透明", "抖音和模块设置都停用玻璃背景取帧、模糊和折射，保留控件动画。开启时优先生效。",
+            "render_translucent_only")
+    }
     SectionHeading("液态材质")
     SettingsCard {
         OptionChoices(state, "颜色模式", "material_mode", listOf("auto" to "自动（推荐）", "light" to "浅色", "dark" to "深色"))
@@ -423,6 +434,12 @@ private fun bottomLabels(state: ModuleAppState) = (listOf("首页", "商城", "�
 
 @Composable
 private fun ColumnScope.EntrySettings(state: ModuleAppState) {
+    SectionHeading("首页视频")
+    SettingsCard {
+        OptionSwitch(state, "隐藏作者头像限时日常", "隐藏作者头像上的日常标记和彩色外圈，保留头像与关注按钮。", "hide_avatar_daily")
+        SettingsDivider()
+        OptionSwitch(state, "隐藏首页听抖音", "隐藏视频右下角的听抖音入口，保留音乐封面和其他操作。", "hide_feed_listen")
+    }
     SectionHeading("视频底部")
     SettingsCard {
         OptionSwitch(state, "隐藏底部推荐条", "隐藏相关搜索、各类榜单和其他底部推荐，关闭后恢复。", "hide_feed_suggestions")

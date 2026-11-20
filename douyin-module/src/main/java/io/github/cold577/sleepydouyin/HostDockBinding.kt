@@ -21,6 +21,7 @@ internal data class PaneDockSpec(
 internal class HostDockBinding(val native: View, private val pane: GlassPane, private val compact: Boolean,
     private val decoration: View? = null, private val openDrawer: (() -> Unit)? = null,
     private val afterAction: () -> Unit) {
+    private val hostIds = HostResources.ids(native.resources)
     private val alpha = native.alpha
     private val accessibility = native.importantForAccessibility
     private val decorationAlpha = decoration?.alpha
@@ -79,7 +80,7 @@ internal class HostDockBinding(val native: View, private val pane: GlassPane, pr
             else it.javaClass.name == "com.ss.android.ugc.aweme.homepage.tab.ui.bottom.BottomTab" }
             .mapNotNull { target ->
                 val label = descendants(target).filterIsInstance<TextView>()
-                    .firstOrNull { it.id == if (compact) 2131414234 else 2131406590 } ?: return@mapNotNull null
+                    .firstOrNull { it.id == if (compact) hostIds.topLabel else hostIds.bottomLabel } ?: return@mapNotNull null
                 val text = label.text.toString().trim()
                 if (text.isEmpty()) null else Triple(target, text, label)
             }.sortedBy { (target, _, _) -> IntArray(2).also { target.getLocationOnScreen(it) }[0] }
@@ -157,7 +158,7 @@ internal class HostDockBinding(val native: View, private val pane: GlassPane, pr
     fun describe(): JSONObject = description
     private fun readBadge(target: View, now: Long): BadgeState? {
         val badge = descendants(target).firstOrNull { node ->
-            node.id == 2131408179 && generateSequence<View>(node) { it.parent as? View }
+            node.id == hostIds.unreadBadge && generateSequence<View>(node) { it.parent as? View }
                 .takeWhile { it !== native }.all { it.visibility == View.VISIBLE && it.alpha > 0f }
         }
         val text = (badge as? TextView)?.text?.toString()?.trim()

@@ -47,6 +47,7 @@ internal fun ModuleGlassSlider(value: Float, onChange: (Float) -> Unit,
     val context = LocalContext.current
     val view = LocalView.current
     val backdrop = LocalSettingsControlBackdrop.current
+    val lightweight = LocalLightweightGlass.current
     val options = LocalGlassOptions.current
     val dark = LocalModuleDark.current
     val colors = MaterialTheme.colorScheme
@@ -186,7 +187,8 @@ internal fun ModuleGlassSlider(value: Float, onChange: (Float) -> Unit,
                 }
             }
         }, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize().graphicsLayer().notifyBackdropDraw(signal).layerBackdrop(track, drawRecordedContent = true)) {
+        Canvas(Modifier.fillMaxSize().then(if (lightweight) Modifier else Modifier.graphicsLayer()
+            .notifyBackdropDraw(signal).layerBackdrop(track, drawRecordedContent = true))) {
             val inset = 18.5.dp.toPx()
             val travel = (size.width - 2 * inset).coerceAtLeast(0f)
             val height = 8.dp.toPx()
@@ -236,7 +238,7 @@ internal fun ModuleGlassSlider(value: Float, onChange: (Float) -> Unit,
             val thumb = measurable.measure(Constraints.fixed(width, height))
             layout(width, height) { thumb.place(0, 0) }
         }
-            .then(if (opticalActive) Modifier.drawPlainBackdrop(lensSource, { shape }, effects = {
+            .then(if (opticalActive && !lightweight) Modifier.drawPlainBackdrop(lensSource, { shape }, effects = {
                 liquidGlass(context, lensStyle.scale(motion.lift.toDouble()))
             }, layerBlock = {
                 scaleX = 1f + motion.stretch; scaleY = 1f + motion.stretchY
@@ -248,7 +250,7 @@ internal fun ModuleGlassSlider(value: Float, onChange: (Float) -> Unit,
                 drawContent()
                 // Draw-time state keeps the fading solid thumb from recomposing
                 // the parameter row for every spring frame. Idle has no shader.
-                drawRoundRect(Color.White.copy(alpha = 1f - motion.lift),
+                drawRoundRect(Color.White.copy(alpha = 1f - motion.lift * (if (lightweight) .26f else 1f)),
                     cornerRadius = CornerRadius(size.height / 2))
             })
     }
