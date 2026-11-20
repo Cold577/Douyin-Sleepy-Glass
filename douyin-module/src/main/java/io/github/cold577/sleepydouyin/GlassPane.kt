@@ -23,7 +23,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,6 +51,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -112,21 +113,23 @@ private class PaneContext(activity: Activity) : ContextWrapper(activity) {
 /** One Compose material behind native controls; never includes those controls in its source. */
 internal class GlassPane(val container: FrameLayout, activity: Activity, val name: String, insertIndex: Int = 0,
     private val separate: Boolean = false, val appearance: PaneAppearance = PaneAppearance(),
-    private val nativePress: GlassPressMotion? = null) {
+    private val nativePress: GlassPressMotion? = null, private val sampleOwner: View? = null,
+    initialLightweight: Boolean = false) {
     private val owner = PaneOwner()
     private val image = mutableStateOf<ImageBitmap?>(null)
-    private val lightweight = mutableStateOf(false)
+    private val lightweight = mutableStateOf(initialLightweight)
     private val dock = mutableStateOf<PaneDockSpec?>(null)
     private val settings = mutableStateOf(ModuleSettings.Appearance())
     private val drawer = mutableStateOf<List<ChannelAction>?>(null)
+    private val sidebarButtons = mutableStateOf<List<SidebarIconBounds>>(emptyList())
     private val backgrounds = LinkedHashMap<View, Drawable>()
     private var visible = false
     private var closed = false
     private var resumed = true
     private var presentationVisible = true
-    // Side-button glass stays behind the host's original icon. Only interactive
+    // Side glyphs share the host's coordinates. Only interactive
     // Docks need a window-level carrier for their expanding lens and shadow.
-    private val renderHost = if (name == "top-menu" || name == "top-search" || name == "channel-drawer" || name.startsWith("article-glass")) container
+    private val renderHost = if (name == "top-menu" || name == "top-search" || name == "channel-drawer" || name == FEED_SIDEBAR_PANE || name.startsWith("article-glass")) container
         else activity.window.decorView as FrameLayout
     private var region = Rect(0, 0, container.width, container.height)
     private val placementRect = RectF()
@@ -154,7 +157,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         clipToPadding = false
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         visibility = View.INVISIBLE
-        setContent { PaneMaterial(image, appearance.dark, separate, dock, bodyHeight, settings, drawer, name, nativePress, lightweight.value) }
+        setContent { PaneMaterial(image, appearance.dark, separate, dock, bodyHeight, settings, drawer, sidebarButtons, name, nativePress, lightweight.value) }
     }
     private val touchCarrier = if (name == "bottom") DockTouchCarrier(activity).apply {
         tag = "sleepy-independent-pane-bottom-carrier"
@@ -182,7 +185,23 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     }
 
     fun bounds(): Rect? = ScreenGeometry.bounds(view)?.takeIf {
-        it.height() < if (name == "channel-drawer") container.rootView.height * 3 / 4 else container.rootView.height / 3 }
+        it.height() < when (name) {
+            "channel-drawer", FEED_SIDEBAR_PANE -> container.rootView.height * 3 / 4
+            else -> container.rootView.height / 3
+        }
+    }
+
+    fun ownsSampleSource(source: View): Boolean = sampleOwner?.let { owner ->
+        generateSequence(source) { it.parent as? View }.any { it === owner }
+    } ?: true
+
+    fun acceptsBackdropLayer(source: View): Boolean {
+        val owner = sampleOwner ?: return true
+        val pager = owner.parent as? View ?: return true
+        if (pager.javaClass.name != "com.ss.android.ugc.aweme.common.widget.RTViewPager") return true
+        val feedItem = generateSequence(source) { it.parent as? View }.firstOrNull { it.parent === pager }
+        return feedItem == null || feedItem === owner
+    }
 
     fun containsDockTouch(screenX: Float, screenY: Float): Boolean {
         val carrier = touchCarrier?.takeIf { it.isShown } ?: return false
@@ -213,6 +232,14 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         if (this.region == region) return
         this.region = Rect(region)
         syncPlacement()
+    }
+
+    fun placeSidebar(bounds: Rect, buttons: List<SidebarIconBounds>) {
+        sidebarButtons.value = buttons.map { (icon, rect) ->
+            SidebarIconBounds(icon, IntRect(rect.left - bounds.left, rect.top - bounds.top,
+                rect.right - bounds.left, rect.bottom - bounds.top))
+        }
+        place(bounds)
     }
 
     /** Anchor geometry and optical recording bounds are deliberately separate. */
@@ -269,7 +296,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
 
     fun refreshNativeFills() {
         // Article controls replace their exact mask leaves. The surrounding page keeps its own background.
-        if (name.startsWith("article-glass")) return
+        if (name.startsWith("article-glass") || name == FEED_SIDEBAR_PANE) return
         fun clear(node: View) {
             if (node.tag?.toString()?.startsWith("sleepy-independent-pane-") == true) return
             val bg = node.background
@@ -356,7 +383,8 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
 @Composable
 private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separate: Boolean,
     dock: State<PaneDockSpec?>, bodyHeight: State<Float>, settings: State<ModuleSettings.Appearance>,
-    drawer: State<List<ChannelAction>?>, name: String, nativePress: GlassPressMotion?, lightweight: Boolean) {
+    drawer: State<List<ChannelAction>?>, sidebarButtons: State<List<SidebarIconBounds>>, name: String,
+    nativePress: GlassPressMotion?, lightweight: Boolean) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val signal = remember { BackdropContentSignal() }
     // Custom recording draws source pixels into the backdrop ONLY; the empty leaf is transparent.
@@ -385,6 +413,7 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
     }
     val material = remember(isDark, options, separate, name) {
         (when {
+            name == FEED_SIDEBAR_PANE -> hostGlassStyle(colors, isDark).copy(dispersion = 2.4)
             separate -> hostTopGlassStyle(colors, isDark)
             else -> hostBottomGlassStyle(colors, isDark)
         }).configured(options)
@@ -394,7 +423,20 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
     Box(Modifier.fillMaxSize()) {
         if (!lightweight) Box(Modifier.fillMaxSize().graphicsLayer().notifyBackdropDraw(signal).layerBackdrop(backdrop))
         val spec = dock.value
-        if (drawer.value != null) MaterialTheme(colorScheme = colors.copy(
+        if (name == FEED_SIDEBAR_PANE) {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            sidebarButtons.value.forEach { (icon, button) ->
+                key(icon) {
+                    val shape = remember(icon) { SidebarIconShape(icon) }
+                    Box(Modifier.absoluteOffset { IntOffset(button.left, button.top) }
+                        .size(with(density) { button.width.toDp() }, with(density) { button.height.toDp() })
+                        .moduleGlass(lightweight || image.value == null, translucentTint(isDark, .30f), sampled, { shape }, effects = {
+                            val profile = shape.opticalProfile(size, this.density)
+                            renderModuleGlass(context, material, options, outline = profile.path, cachedOutlineProfile = profile)
+                        }))
+                }
+            }
+        } else if (drawer.value != null) MaterialTheme(colorScheme = colors.copy(
             secondaryContainer = colors.onSurface.copy(alpha = .075f))) {
             CompositionLocalProvider(LocalModuleDark provides isDark, LocalSettingsControlBackdrop provides sampled,
                 LocalGlassOptions provides options, LocalLightweightGlass provides lightweight) {
@@ -407,7 +449,7 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                 Box(Modifier.matchParentSize().then(if (lightweight) Modifier else Modifier.graphicsLayer()
                     .notifyBackdropDraw(panelSignal).layerBackdrop(panel))
                     .moduleGlass(lightweight, flatTint, sampled, { RoundedCornerShape(24.dp) }, effects = {
-                        liquidGlass(context, material)
+                        renderModuleGlass(context, material, options)
                     }))
                 Column(Modifier.fillMaxSize().padding(ChannelDrawer.PADDING_DP.dp)
                     .verticalScroll(rememberScrollState()).selectableGroup()) {
@@ -480,12 +522,12 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
             Box(Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 2.dp)
                 .moduleGlass(lightweight, flatTint, sampled, { platterShape }, effects = {
                     val profile = platterShape.opticalProfile(size, layoutDirection, this)
-                    liquidGlass(context, material, outline = profile?.path, cachedOutlineProfile = profile)
+                    renderModuleGlass(context, material, options, outline = profile?.path, cachedOutlineProfile = profile)
                 }))
         } else {
             Box(Modifier.fillMaxSize().then(if (nativePress != null) Modifier.padding(10.dp) else Modifier)
                 .moduleGlass(lightweight, flatTint, sampled, { RoundedCornerShape(50) }, effects = {
-                    liquidGlass(context, material.copy(rim = material.rim + (nativePress?.lift?.value ?: 0f) * .06))
+                    renderModuleGlass(context, material.copy(rim = material.rim + (nativePress?.lift?.value ?: 0f) * .06), options)
                 }, layerBlock = {
                     val lift = nativePress?.lift?.value ?: 0f
                     scaleX = 1f + lift * 3.dp.toPx() / size.minDimension.coerceAtLeast(1f)

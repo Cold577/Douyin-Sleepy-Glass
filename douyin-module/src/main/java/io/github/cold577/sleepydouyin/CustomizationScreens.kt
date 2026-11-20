@@ -60,9 +60,14 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.layout.onSizeChanged
 import org.json.JSONObject
 
-internal fun parentSettingsRoute(route: String) = if (route.endsWith("_order")) "top" else ""
+internal fun parentSettingsRoute(route: String) = when (route) {
+    "top_order", "drawer_order" -> "top"
+    "sidebar_material" -> "sidebar"
+    else -> ""
+}
 internal fun settingsTitle(route: String) = when (route) {
-    "material" -> "玻璃与颜色"; "top" -> "顶栏与抽屉"; "bottom" -> "底栏与按钮"
+    "material", "sidebar_material" -> "玻璃与颜色"
+    "top" -> "顶栏与抽屉"; "bottom" -> "底栏 Dock"; "sidebar" -> "视频右侧按钮"
     "entries" -> "内容与入口"; "labels" -> "标签文字"; "interaction" -> "触感与沉浸"
     "top_order" -> "顶栏频道顺序"; "drawer_order" -> "抽屉频道顺序"; else -> "设置"
 }
@@ -70,29 +75,36 @@ internal fun settingsTitle(route: String) = when (route) {
 @Composable
 internal fun ColumnScope.CustomizationSettings(state: ModuleAppState, route: String, navigate: (String) -> Unit) {
     when (route) {
-        "material" -> MaterialSettings(state)
+        "material", "sidebar_material" -> MaterialSettings(state)
         "top" -> TopSettings(state, navigate)
         "bottom" -> BottomSettings(state)
+        "sidebar" -> SidebarSettings(state) { navigate("sidebar_material") }
         "interaction" -> InteractionSettings(state)
         "entries" -> EntrySettings(state)
         "labels" -> LabelSettings(state)
         "top_order", "drawer_order" -> OrderSettings(state, route)
         else -> {
-            SectionHeading("外观与交互")
+            SectionHeading("玻璃外观")
             SettingsCard {
-                SettingsLink("玻璃与颜色", "深浅模式、液态材质、自定义强调色") { navigate("material") }
+                SettingsLink("玻璃与颜色", "材质、模糊、色散、颜色与省电") { navigate("material") }
+            }
+            SectionHeading("抖音界面")
+            SettingsCard {
+                SettingsLink("顶栏与抽屉", "频道显示、抽屉、顺序与位置") { navigate("top") }
                 SettingsDivider()
-                SettingsLink("顶栏与抽屉", "频道显示、抽屉开关、顺序和位置") { navigate("top") }
+                SettingsLink("底栏 Dock", "导航样式、尺寸、发布与快捷按钮") { navigate("bottom") }
                 SettingsDivider()
-                SettingsLink("底栏与按钮", "Dock 样式、尺寸与快捷动作") { navigate("bottom") }
-                SettingsDivider()
-                SettingsLink("触感与沉浸", "导航触感反馈与系统手势区域") { navigate("interaction") }
+                SettingsLink("视频右侧按钮", "点赞、评论、收藏、分享的图标玻璃") { navigate("sidebar") }
             }
             SectionHeading("内容与显示")
             SettingsCard {
                 SettingsLink("内容与入口", "推荐条、合集、保留的频道和底栏入口") { navigate("entries") }
                 SettingsDivider()
                 SettingsLink("标签文字", "修改频道与导航名称") { navigate("labels") }
+            }
+            SectionHeading("交互体验")
+            SettingsCard {
+                SettingsLink("触感与沉浸", "导航触感反馈与系统手势区域") { navigate("interaction") }
             }
             Text("设置自动保存，切回抖音后生效。", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -280,17 +292,40 @@ private fun ColumnScope.MaterialSettings(state: ModuleAppState) {
         OptionSwitch(state, "始终半透明", "抖音和模块设置都停用玻璃背景取帧、模糊和折射，保留控件动画。开启时优先生效。",
             "render_translucent_only")
     }
-    SectionHeading("液态材质")
+    SectionHeading("玻璃材质")
     SettingsCard {
+        val finish = state.option("material_finish")
+        OptionChoices(state, "玻璃外观", "material_finish",
+            listOf("liquid" to "液态玻璃", "frosted" to "磨砂玻璃", "gaussian" to "高斯模糊"))
+        Text(when (finish) {
+            "frosted" -> "背景更柔和，保留细微折射和柔光边缘，关闭色散。默认模糊半径 9 dp。"
+            "gaussian" -> "均匀模糊背景，关闭折射与色散。默认模糊半径 14 dp。"
+            else -> "保留 Sleepy 原有的透明度、折射和边缘高光。"
+        }, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (state.option("render_translucent_only") == "true") {
+            Text("已开启始终半透明。关闭后才会显示所选材质。", Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        SettingsDivider()
         OptionChoices(state, "颜色模式", "material_mode", listOf("auto" to "自动（推荐）", "light" to "浅色", "dark" to "深色"))
         Text("自动（推荐）：跟随页面明暗；文字始终按玻璃下的局部背景保持对比。浅色、深色固定玻璃外观。",
             Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         SettingsDivider()
-        OptionNumber(state, "模糊半径", "material_blur", -1, 30, unit = "dp", description = "−1 使用 Sleepy 各组件原有材质参数")
-        SettingsDivider()
-        OptionNumber(state, "折射强度", "material_refraction", 50, 150, 10, "%")
-        ModuleGlassButton({ state.setOptions(mapOf("material_blur" to "-1", "material_refraction" to "100", "material_mode" to "auto")) },
+        OptionNumber(state, "模糊半径", "material_blur", -1, 30, unit = "dp", description = "−1 使用所选材质的默认半径", slider = true)
+        if (finish != "gaussian") {
+            SettingsDivider()
+            OptionNumber(state, "折射强度", "material_refraction", 50, 150, 10, "%", slider = true)
+        }
+        if (finish == "liquid") {
+            SettingsDivider()
+            OptionNumber(state, "边缘色散", "material_dispersion", 0, 100, 5, "%",
+                description = "调节玻璃边缘的彩虹光。0% 关闭，100% 为原效果。", slider = true)
+        }
+        ModuleGlassButton({ state.setOptions(mapOf("material_finish" to "liquid", "material_blur" to "-1",
+            "material_refraction" to "100", "material_dispersion" to LayoutOptions.defaults.getValue("material_dispersion"),
+            "material_mode" to "auto")) },
             Modifier.fillMaxWidth().padding(12.dp)) { Text("恢复 Sleepy 默认材质") }
     }
     SectionHeading("强调色")
@@ -307,7 +342,7 @@ private fun ColumnScope.MaterialSettings(state: ModuleAppState) {
 private fun ColumnScope.TopSettings(state: ModuleAppState, navigate: (String) -> Unit) {
     SectionHeading("频道与抽屉")
     SettingsCard {
-        SettingSwitch("顶栏液态玻璃", "菜单、频道与搜索分别渲染", state.topGlass) {
+        SettingSwitch("顶栏玻璃背景", "菜单、频道与搜索跟随所选玻璃材质", state.topGlass) {
             state.setBoolean(ModuleSettings.TOP_GLASS, it)
         }
         SettingsDivider()
@@ -346,17 +381,17 @@ private fun ColumnScope.TopSettings(state: ModuleAppState, navigate: (String) ->
 private fun ColumnScope.BottomSettings(state: ModuleAppState) {
     SectionHeading("Dock 外观")
     SettingsCard {
-        SettingSwitch("底栏液态玻璃", "导航背景跟随当前页面", state.bottomGlass) {
+        SettingSwitch("底栏玻璃背景", "按照所选材质渲染当前页面背景", state.bottomGlass) {
             state.setBoolean(ModuleSettings.BOTTOM_GLASS, it)
         }
         SettingsDivider()
-        OptionChoices(state, "图标显示样式", "bottom_style", listOf("both" to "标+字", "icons" to "仅图标", "text" to "仅文字", "grouped" to "分组图标"))
+        OptionChoices(state, "导航显示样式", "bottom_style", listOf("both" to "图标与字", "icons" to "仅图标", "text" to "仅文字", "grouped" to "分组图标"))
         SettingsDivider()
         OptionNumber(state, "底栏高度", "bottom_height", 45, 76, description = "向上加厚，保持视频视口尺寸", slider = true)
         SettingsDivider()
         OptionNumber(state, "底栏下边距", "bottom_offset", -15, 45, description = "正值向上抬高，负值向下", slider = true)
     }
-    SectionHeading("右侧动作组")
+    SectionHeading("发布与快捷按钮")
     SettingsCard {
         OptionSwitch(state, "保留发布按钮", "使用抖音原生发布入口", "publish_button")
         SettingsDivider()
@@ -378,7 +413,34 @@ private fun ColumnScope.BottomSettings(state: ModuleAppState) {
     }
     SectionHeading("兼容调整")
     SettingsCard {
-        OptionSwitch(state, "整页下移", "通常不用开；将昵称、文案和右侧操作区下沉。", "control_drop")
+        OptionSwitch(state, "下移视频操作区", "底栏玻璃开启时，同时下移视频昵称、文案和右侧按钮。通常无需开启。", "control_drop")
+    }
+}
+
+@Composable
+private fun ColumnScope.SidebarSettings(state: ModuleAppState, openMaterial: () -> Unit) {
+    SectionHeading("图标玻璃")
+    SettingsCard {
+        OptionSwitch(state, "右侧图标玻璃", "玻璃填充图标轮廓，计数和点按保持原样。", "sidebar_glass")
+        SettingsDivider()
+        val material = if (state.option("render_translucent_only") == "true") "始终半透明" else when (state.option("material_finish")) {
+            "frosted" -> "磨砂玻璃"
+            "gaussian" -> "高斯模糊"
+            else -> "液态玻璃"
+        }
+        SettingsLink("玻璃材质", "当前：$material · 与顶栏、底栏共用", openMaterial)
+    }
+    if (state.option("sidebar_glass") == "true") {
+        SectionHeading("应用到哪些按钮")
+        SettingsCard {
+            OptionSwitch(state, "点赞", null, "sidebar_like")
+            SettingsDivider()
+            OptionSwitch(state, "评论", null, "sidebar_comment")
+            SettingsDivider()
+            OptionSwitch(state, "收藏", null, "sidebar_collect")
+            SettingsDivider()
+            OptionSwitch(state, "分享", null, "sidebar_share")
+        }
     }
 }
 

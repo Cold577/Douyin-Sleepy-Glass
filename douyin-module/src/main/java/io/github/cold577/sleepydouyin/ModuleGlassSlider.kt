@@ -239,7 +239,7 @@ internal fun ModuleGlassSlider(value: Float, onChange: (Float) -> Unit,
             layout(width, height) { thumb.place(0, 0) }
         }
             .then(if (opticalActive && !lightweight) Modifier.drawPlainBackdrop(lensSource, { shape }, effects = {
-                liquidGlass(context, lensStyle.scale(motion.lift.toDouble()))
+                renderModuleGlass(context, lensStyle.scale(motion.lift.toDouble()), options)
             }, layerBlock = {
                 scaleX = 1f + motion.stretch; scaleY = 1f + motion.stretchY
             }) else Modifier.graphicsLayer {

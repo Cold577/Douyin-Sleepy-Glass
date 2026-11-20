@@ -118,7 +118,7 @@ internal fun SleepyDialog(title: String, onDismiss: () -> Unit, confirmLabel: St
             // Record the material sibling alone; controls must never sample their own output.
             Box(Modifier.matchParentSize().then(if (lightweight) Modifier else Modifier.notifyBackdropDraw(signal).layerBackdrop(pane))
                 .moduleGlass(lightweight, translucentTint(dark, .78f), source, { RoundedCornerShape(34.dp) }, effects = {
-                    liquidGlass(context, style, rim = LiquidGlassRim.alert(dark))
+                    renderModuleGlass(context, style, options, rim = LiquidGlassRim.alert(dark))
                 }))
             Column(Modifier.fillMaxWidth().heightIn(max = 560.dp)) {
                 Column(Modifier.weight(1f, fill = false).fillMaxWidth()

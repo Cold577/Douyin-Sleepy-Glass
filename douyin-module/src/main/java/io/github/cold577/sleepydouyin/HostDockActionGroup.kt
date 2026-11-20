@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassStyle
-import com.lingion.sleepy.ui.component.liquidglass.liquidGlass
 
 internal data class HostDockAccessory(val item: ModuleDockItem, val click: () -> Unit,
     val selected: Boolean = false, val navigation: Boolean = false, val artwork: Bitmap? = null,
@@ -56,7 +55,7 @@ internal fun HostDockActionGroup(actions: List<HostDockAccessory>, height: Float
             val growth = 4.dp.toPx() / size.minDimension.coerceAtLeast(1f)
             scaleX = 1f + lift * growth; scaleY = scaleX
         }.moduleGlass(lightweight, translucentTint(dark, .28f), backdrop, { CircleShape }, effects = {
-            liquidGlass(context, material.copy(rim = material.rim + presses.maxOf { it.second.lift.value } * .06))
+            renderModuleGlass(context, material.copy(rim = material.rim + presses.maxOf { it.second.lift.value } * .06), options)
         }))
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             actions.forEachIndexed { index, action ->

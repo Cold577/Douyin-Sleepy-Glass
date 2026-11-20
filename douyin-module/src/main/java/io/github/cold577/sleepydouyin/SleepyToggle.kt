@@ -155,7 +155,10 @@ internal fun SleepyToggle(
     val trackBackdrop = rememberCombinedBackdrop(scene, sampledTrack)
     val context = LocalContext.current
     val dark = LocalModuleDark.current
-    val baseLens = LiquidGlassStyle.controlLens(scheme, dark)
+    val options = LocalGlassOptions.current
+    val baseLens = LiquidGlassStyle.controlLens(scheme, dark).let {
+        if (LayoutOptions.value(options, "material_finish") == "liquid") it.withEdgeDispersion(options) else it.configured(options)
+    }
     val lensStyle = baseLens.scale(lift.toDouble())
     // 热区 68×48: 轨道 63×28 居中; 高度保留 Material 无障碍契约 ≥48dp
     // （GlassSwitchTest.minimumTarget 断言, iOS 实测热区仅 51×31, 平台兼容取大者）。
@@ -173,7 +176,7 @@ internal fun SleepyToggle(
                 .then(if (!lightweight && lift > 0f) Modifier.drawBackdrop(
                         backdrop = trackBackdrop,
                         shape = { thumbShape },
-                        effects = { liquidGlass(context = context, style = lensStyle) },
+                        effects = { renderModuleGlass(context, lensStyle, options) },
                         highlight = null,
                         shadow = { LiquidGlassStyle.controlLensShadow(dark, lift) },
                     )

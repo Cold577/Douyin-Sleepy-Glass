@@ -410,10 +410,12 @@ internal fun ModuleSleepyDock(
         else null
     val lensShaderCache = remember(context) { lazy { newLensShader() } }
     val contentShaderCache = remember(context) { lazy { newLensShader() } }
-    val lensShader = if (lightweight) null else lensShaderCache.value
-    val contentShader = if (lightweight) null else contentShaderCache.value
+    val gaussian = LayoutOptions.value(options, "material_finish") == "gaussian"
+    val lensShader = if (lightweight || gaussian) null else lensShaderCache.value
+    val contentShader = if (lightweight || gaussian) null else contentShaderCache.value
     fun computeInsideTransform(index: Int): DestinationTransform {
         val lift = liftSpring.value
+        if (gaussian) return DestinationTransform()
         val centerMag = 1f + FlClashDockPhysics.LENS_MAGNIFY * lift
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && contentShader != null) {
             return DestinationTransform(scaleX = centerMag, scaleY = centerMag)
@@ -668,9 +670,10 @@ internal fun ModuleSleepyDock(
                                             brightness = probe.brightness ?: material.brightness,
                                         )
                                     } ?: material
-                                    liquidGlass(
+                                    renderModuleGlass(
                                         context = context,
                                         style = probedMaterial,
+                                        options = options,
                                         glow = touchGlow,
                                         outline = opticalProfile?.path,
                                         cachedOutlineProfile = opticalProfile,
@@ -881,7 +884,7 @@ internal fun ModuleSleepyDock(
                         val lift = liftSpring.value
                         if (lift > 0.001f) {
                             val coords = lensCoordinates
-                            if (!lightweight && coords != null) {
+                            if (!lightweight && !gaussian && coords != null) {
                                 with(lensBackdrop) {
                                     drawBackdrop(density, coords, null)
                                 }

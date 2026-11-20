@@ -295,8 +295,11 @@ internal class VideoSampler(private val root: View, private val report: (String)
     }
 
     private fun band(pane: GlassPane, bounds: Rect): Bitmap {
-        val width = bounds.width().coerceAtMost(384)
-        val height = (bounds.height().toFloat() * width / bounds.width()).roundToInt().coerceIn(4, 128)
+        // Keep the narrow sidebar crop proportional; the normal band budget is for horizontal bars.
+        val scale = if (pane.name == FEED_SIDEBAR_PANE) minOf(1f, 384f / bounds.height()) else 1f
+        val width = (bounds.width() * scale).roundToInt().coerceIn(1, 384)
+        val height = (bounds.height().toFloat() * width / bounds.width()).roundToInt()
+            .coerceIn(4, if (pane.name == FEED_SIDEBAR_PANE) 384 else 128)
         val previous = bands[pane]
         if (previous != null && previous.width == width && previous.height == height) return previous
         previous?.recycle()
@@ -342,7 +345,9 @@ internal class VideoSampler(private val root: View, private val report: (String)
                 val liveChanged = (isLive(source) || isLive(previousSource)) && previousSource !== source
                 val obsoleteLiveFrame = isLive(source) && completedFrames.containsKey(source) && frame == null
                 if (source != null && frame == null && reader.retryDelay(source) == 0L && !liveChanged && !obsoleteLiveFrame) continue
-                val localScene = LocalBackdrop.Frame(scene.layers.filter { Rect.intersects(it.visible, bounds) })
+                val localScene = LocalBackdrop.Frame(scene.layers.filter {
+                    Rect.intersects(it.visible, bounds) && pane.acceptsBackdropLayer(it.view)
+                })
                 val input = PaneInput(Rect(bounds), source, if (frame == null) 0L else completedSerial[source] ?: 0L,
                     if (liveScene) Color.TRANSPARENT else pane.appearance.baseColor, localScene)
                 // Unknown/animated drawables and article subtrees never use this shortcut.
@@ -421,9 +426,11 @@ internal class VideoSampler(private val root: View, private val report: (String)
         // again for every pane, callback and publication.
         val prepareStarted = SystemClock.elapsedRealtimeNanos()
         val scene = (if (liveScene) liveBackdrop else backdrop).prepare(jobs.map { it.second })
+        val nonLiveMedia = if (liveScene) emptyList() else mediaCandidates.filterNot(::isLive)
         val sceneMedia = jobs.associate { (pane, bounds) ->
-            val media = if (liveScene) primaryLive?.takeIf { scene.layers.any { layer -> Rect.intersects(layer.visible, bounds) } }
-                else scene.mediaFor(bounds, mediaCandidates.filterNot(::isLive))
+            val media = if (liveScene) primaryLive.takeIf {
+                it != null && pane.ownsSampleSource(it) && scene.layers.any { layer -> Rect.intersects(layer.visible, bounds) }
+            } else scene.mediaFor(bounds, if (pane.name == FEED_SIDEBAR_PANE) nonLiveMedia.filter(pane::ownsSampleSource) else nonLiveMedia)
             if (media == null && scene.layers.any { it.view in mediaCandidates && Rect.intersects(it.visible, bounds) })
                 metricCoveredPanes++
             pane to media

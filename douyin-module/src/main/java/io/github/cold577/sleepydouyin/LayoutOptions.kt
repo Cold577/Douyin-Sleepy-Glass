@@ -3,13 +3,61 @@ package io.github.cold577.sleepydouyin
 import org.json.JSONObject
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import android.content.Context
+import androidx.compose.ui.graphics.Path
+import com.kyant.backdrop.BackdropEffectScope
+import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassCachedOutlineProfile
+import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassGlow
+import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassRim
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassStyle
+import com.lingion.sleepy.ui.component.liquidglass.androidBlurRadiusToSigma
+import com.lingion.sleepy.ui.component.liquidglass.liquidGlass
 
 internal val LocalGlassOptions = staticCompositionLocalOf<Map<String, String>> { emptyMap() }
+internal fun LiquidGlassStyle.withEdgeDispersion(options: Map<String, String>): LiquidGlassStyle {
+    if (dispersion <= 0.0) return this
+    val percent = LayoutOptions.number(options, "material_dispersion", 0, 100)
+    return when (percent) {
+        0 -> copy(dispersion = 0.0, dispersionProfile = null)
+        100 -> this
+        else -> copy(dispersion = dispersion * percent / 100.0)
+    }
+}
+
 internal fun LiquidGlassStyle.configured(options: Map<String, String>): LiquidGlassStyle {
     val radius = LayoutOptions.number(options, "material_blur", -1, 30)
     val strength = LayoutOptions.number(options, "material_refraction", 50, 150) / 100.0
-    return copy(blur = if (radius < 0) blur else radius.toDouble(), refraction = refraction * strength)
+    return when (LayoutOptions.value(options, "material_finish")) {
+        "frosted" -> copy(
+            blur = if (radius < 0) 9.0 else radius.toDouble(),
+            haze = .60, hazeBlur = if (radius < 0) 17.0 else radius * 1.6,
+            tint = tint.copy(alpha = tint.alpha.coerceIn(.20f, .48f)),
+            saturation = .88, refraction = refraction * strength * .38,
+            rim = rim * .55, rimWidth = rimWidth * 1.2, dispersion = 0.0, dispersionProfile = null,
+        )
+        "gaussian" -> copy(
+            blur = if (radius < 0) 14.0 else radius.toDouble(), haze = 0.0, hazeBlur = 0.0,
+            tint = tint.copy(alpha = tint.alpha.coerceIn(.12f, .44f)), saturation = 1.0, brightness = 1.0,
+            refraction = 0.0, refractionShoulder = null, lateralRefractionGain = 0.0,
+            edgeFrostWidth = 0.0, edgeFrostBlur = 0.0, frostBand = null, dispersion = 0.0,
+            dispersionProfile = null, rim = rim * .36, rimAdded = 0.0, endShade = 0.0,
+        )
+        else -> copy(blur = if (radius < 0) blur else radius.toDouble(), refraction = refraction * strength)
+            .withEdgeDispersion(options)
+    }
+}
+
+/** Uniform Gaussian prefilter inside Sleepy's existing backdrop pipeline. */
+internal fun BackdropEffectScope.renderModuleGlass(
+    context: Context, style: LiquidGlassStyle, options: Map<String, String>,
+    glow: LiquidGlassGlow = LiquidGlassGlow.None, outline: Path? = null,
+    rim: LiquidGlassRim? = null, cachedOutlineProfile: LiquidGlassCachedOutlineProfile? = null,
+    inputBlurPx: Float? = null,
+) {
+    val gaussian = LayoutOptions.value(options, "material_finish") == "gaussian"
+    liquidGlass(context, style, glow = glow, outline = outline, rim = if (gaussian) null else rim,
+        cachedOutlineProfile = cachedOutlineProfile,
+        inputBlurPx = if (gaussian) androidBlurRadiusToSigma(style.blur.toFloat() * density) else inputBlurPx)
 }
 
 /** Shared, bounded settings contract for the app and the scoped host. */
@@ -19,18 +67,22 @@ internal object LayoutOptions {
         "top_width" to "0", "top_scale" to "100", "top_offset" to "0", "top_order" to "", "top_drawer" to "true",
         "drawer_order" to "", "bottom_style" to "both", "bottom_height" to "60", "bottom_offset" to "0",
         "hidden_bottom" to "", "label_overrides" to "{}", "material_mode" to "auto",
-        "material_blur" to "-1", "material_refraction" to "100", "dock_haptics" to "true",
+        "material_finish" to "liquid", "material_blur" to "-1", "material_refraction" to "100",
+        "material_dispersion" to "50", "dock_haptics" to "true",
         "render_swipe_saver" to "false", "render_translucent_only" to "false",
         "publish_button" to "true", "selected_accent" to "false", "accent_color" to "FE2C55",
         "control_drop" to "false", "publish_as_profile" to "false", "dock_icon_revision" to "0",
         "shortcut_enabled" to "false", "shortcut_action" to "share",
+        "sidebar_glass" to "true", "sidebar_like" to "true", "sidebar_comment" to "true",
+        "sidebar_collect" to "true", "sidebar_share" to "true",
         "hide_feed_suggestions" to "true",
         "hide_feed_collections" to "false", "feed_layout_diagnostics" to "false",
         "hide_avatar_daily" to "false", "hide_feed_listen" to "false",
     )
     val numericRanges = mapOf("top_count" to 1..4, "top_width" to -20..20,
         "top_scale" to 85..110, "top_offset" to -15..15, "bottom_height" to 45..76,
-        "bottom_offset" to -15..45, "material_blur" to -1..30, "material_refraction" to 50..150)
+        "bottom_offset" to -15..45, "material_blur" to -1..30, "material_refraction" to 50..150,
+        "material_dispersion" to 0..100)
     fun normalized(key: String, raw: String): String = numericRanges[key]?.let { range ->
         (raw.toLongOrNull() ?: defaults.getValue(key).toLong()).coerceIn(range.first.toLong(), range.last.toLong()).toString()
     } ?: raw.take(4096)

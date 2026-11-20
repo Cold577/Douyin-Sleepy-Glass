@@ -31,7 +31,6 @@ import com.lingion.sleepy.ui.component.liquidglass.withContentSignal
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassStyle
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassRim
 import com.lingion.sleepy.ui.component.liquidglass.androidBlurRadiusToSigma
-import com.lingion.sleepy.ui.component.liquidglass.liquidGlass
 
 internal val LocalSettingsBackdrop = staticCompositionLocalOf<Backdrop> { error("Settings backdrop is required") }
 internal val LocalSettingsControlBackdrop = staticCompositionLocalOf<Backdrop> { error("Card material backdrop is required") }
@@ -57,7 +56,7 @@ internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
         Box(Modifier.matchParentSize().then(if (lightweight) Modifier else Modifier.graphicsLayer()
             .notifyBackdropDraw(signal).layerBackdrop(body, drawRecordedContent = true))
             .moduleGlass(lightweight, translucentTint(dark, .52f), backdrop, { RoundedCornerShape(24.dp) }, effects = {
-                liquidGlass(context, style, rim = rim,
+                renderModuleGlass(context, style, options, rim = rim,
                     inputBlurPx = if (!dark) androidBlurRadiusToSigma(style.blur.toFloat() * density) else null)
             }))
         CompositionLocalProvider(LocalSettingsControlBackdrop provides controls) {

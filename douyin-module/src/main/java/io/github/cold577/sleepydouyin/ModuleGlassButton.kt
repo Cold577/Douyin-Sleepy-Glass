@@ -16,7 +16,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassStyle
-import com.lingion.sleepy.ui.component.liquidglass.liquidGlass
 
 /** Module bridge for Sleepy's GlassButtons regular material and GlassPressMotion.
  * Source: Kerry1020/sleepy e6b69c2592824f9ebba016a15635449141d5b078,
@@ -63,7 +62,7 @@ internal fun ModuleGlassButton(onClick: () -> Unit, modifier: Modifier = Modifie
             else if (fillBody) Modifier.fillMaxWidth() else Modifier)
             .defaultMinSize(minHeight = 34.dp).offset(x = bodyOffsetX.dp)
             .moduleGlass(lightweight, translucentTint(dark, .28f), backdrop, { CircleShape }, effects = {
-            liquidGlass(context, material.copy(rim = material.rim + motion.lift.value * .06))
+            renderModuleGlass(context, material.copy(rim = material.rim + motion.lift.value * .06), options)
         }, layerBlock = {
             // Share the transform with the optical sampler so the background
             // stays at screen scale while the button swells around its center.

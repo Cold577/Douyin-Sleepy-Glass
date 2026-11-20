@@ -30,6 +30,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     private val edgeLayout = FeedEdgeLayout { mutation -> if (touchHeld) traceInteraction(mutation) }
     private val feedSuggestions = FeedSuggestionVisibility()
     private val feedEntries = FeedEntryVisibility(hostIds)
+    private val feedSidebar = FeedSidebarGlass(activity, hostIds)
     private val systemNavigation = SystemNavigationLayout(activity.window)
     private val topLayout = TopBarLayout()
     private val drawer = ChannelDrawer(activity) { scheduleScan(0); sampler.request() }
@@ -138,6 +139,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         topPanes.values.forEach { it.syncPlacement() }
         bottom?.syncPlacement()
         drawer.pane?.syncPlacement()
+        feedSidebar.syncPlacement()
         // The three top panes share one native container. Clear it once per draw.
         top?.refreshNativeFills()
         bottom?.refreshNativeFills()
@@ -189,6 +191,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         val shown = !presentation.hidden
         topPanes.values.forEach { it.setPresentationVisible(shown) }
         bottom?.setPresentationVisible(shown)
+        feedSidebar.setPresentationVisible(shown)
         if (shown) sampler.resume() else {
             drawer.close(immediate = true)
             sampler.pause()
@@ -238,6 +241,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         frameMetrics.resume()
         topPanes.values.forEach { it.resumePane() }
         bottom?.resumePane()
+        feedSidebar.resumePane()
         if (layoutObserver?.isAlive != true) {
             layoutObserver = root.viewTreeObserver.also {
                 it.addOnGlobalLayoutListener(layoutListener)
@@ -272,6 +276,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         // when the feature is disabled or this adapter is destroyed.
         topPanes.values.forEach { it.suspendPane() }
         bottom?.suspendPane()
+        feedSidebar.suspendPane()
         layoutObserver?.takeIf { it.isAlive }?.let {
             it.removeOnGlobalLayoutListener(layoutListener)
             it.removeOnPreDrawListener(drawListener)
@@ -288,6 +293,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         sampler.configure(null, emptyList())
         feedSuggestions.restore()
         feedEntries.restore()
+        feedSidebar.close()
         edgeLayout.restore()
         systemNavigation.restore()
         topLayout.restore()
@@ -688,7 +694,19 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             NativeFeedActions.resolve({ actionScene?.takeIf { active && bottomBinding?.isHomeDestination() == true } }, appearance.option("shortcut_action")) {
                 scheduleScan(0); sampler.pulse()
             } else null)
-        val currentPanes = topPanes.values.toList() + listOfNotNull(bottom, drawer.pane)
+        val sideCandidates = if (appearance.flag("sidebar_glass") && (channelPage != null || item != null))
+            feedSidebar.candidates(sceneNodes, root.width) else emptyList()
+        val sidebarItem = if (sideCandidates.isEmpty()) null else {
+            val feedPagers = watchedPagers.filter { pager ->
+                pager !== channelPager && inScene(pager) && sideCandidates.any { within(it, pager) }
+            }
+            if (feedPagers.isEmpty()) item?.takeIf { inScene(it) } ?: channelPage
+            else feedPagers.firstNotNullOfOrNull { pager ->
+                centeredFeedPage(pager)?.takeIf { page -> sideCandidates.any { within(it, page) } }
+            }
+        }
+        if (feedSidebar.update(sidebarItem, sideCandidates, appearance)) paneChanged = true
+        val currentPanes = topPanes.values.toList() + listOfNotNull(bottom, drawer.pane, feedSidebar.pane)
         val paneBounds = currentPanes.associateWith { it.bounds() }
         fun outsideBars(node: View): Boolean = (title == null || !within(node, title)) &&
             (bottomBar == null || !within(node, bottomBar)) && node.id != hostIds.bottomMask
@@ -698,7 +716,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         // different visible player than the top; the largest global player is insufficient.
         val mediaForPane = currentPanes.associateWith { pane ->
             val bounds = paneBounds[pane]
-            if (bounds == null) null else mediaNodes.lastOrNull { node -> Rect().let {
+            if (bounds == null) null else mediaNodes.lastOrNull { node -> pane.ownsSampleSource(node) && Rect().let {
                 node.getGlobalVisibleRect(it) && Rect.intersects(it, bounds)
             } }
         }

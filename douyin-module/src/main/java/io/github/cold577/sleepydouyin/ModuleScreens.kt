@@ -97,8 +97,9 @@ internal fun SleepyModuleApp() {
                 Box(Modifier.fillMaxSize().then(if (lightweight) Modifier else Modifier.graphicsLayer()
                     .notifyBackdropDraw(sceneSignal).layerBackdrop(scene, drawRecordedContent = true)
                     .onGloballyPositioned { overlayScene.sourceCoordinates = it })) {
-                    if (!lightweight) Box(Modifier.fillMaxSize().graphicsLayer().notifyBackdropDraw(baseSignal)
-                        .layerBackdrop(base, drawRecordedContent = true)
+                    // Keep the window covered while the foreground page scales.
+                    Box(Modifier.fillMaxSize().then(if (lightweight) Modifier else Modifier.graphicsLayer()
+                        .notifyBackdropDraw(baseSignal).layerBackdrop(base, drawRecordedContent = true))
                         .settingsPageBackground(colors.background, dark))
                     val target = Triple(page, settingsRoute, showNotices)
                     // Only one live page of optical surfaces. Retaining the
@@ -120,9 +121,7 @@ internal fun SleepyModuleApp() {
                                 .graphicsLayer {
                                     scaleX = pageEntrance.value; scaleY = pageEntrance.value
                                 }
-                                // An ordinary opaque background needs no full-
-                                // screen offscreen capture or backdrop effect.
-                                .settingsPageBackground(colors.background, dark)
+                                .then(if (lightweight) Modifier else Modifier.settingsPageBackground(colors.background, dark))
                                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                                 .imePadding().verticalScroll(pageScroll)
                                 .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = navigationHeight + 20.dp),
