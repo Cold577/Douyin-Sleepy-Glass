@@ -1,3 +1,4 @@
 # Preserve imported bytes for provenance hashes on Windows and other platforms.
 runtime/src/androidMain/** -text
 backdrop/src/commonMain/** -text
+reconstruction/0.4.2/** -text
