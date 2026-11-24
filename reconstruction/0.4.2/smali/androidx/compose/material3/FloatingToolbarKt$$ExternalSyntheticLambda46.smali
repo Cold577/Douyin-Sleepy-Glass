@@ -1,0 +1,32 @@
+.class public final synthetic Landroidx/compose/material3/FloatingToolbarKt$$ExternalSyntheticLambda46;
+.super Ljava/lang/Object;
+.source "D8$$SyntheticClass"
+
+# interfaces
+.implements Lkotlin/jvm/functions/Function1;
+
+
+# direct methods
+.method public synthetic constructor <init>()V
+    .locals 0
+
+    .line 0
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    return-void
+.end method
+
+
+# virtual methods
+.method public final invoke(Ljava/lang/Object;)Ljava/lang/Object;
+    .locals 0
+
+    .line 0
+    check-cast p1, Landroidx/compose/ui/focus/FocusProperties;
+
+    invoke-static {p1}, Landroidx/compose/material3/FloatingToolbarKt;->$r8$lambda$MsSY7Q_kH5I8lIVxq8Cc6l32Fyg(Landroidx/compose/ui/focus/FocusProperties;)Lkotlin/Unit;
+
+    move-result-object p0
+
+    return-object p0
+.end method

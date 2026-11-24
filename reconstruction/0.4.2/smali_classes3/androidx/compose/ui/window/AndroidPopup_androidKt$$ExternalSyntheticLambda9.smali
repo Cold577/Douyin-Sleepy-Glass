@@ -1,0 +1,40 @@
+.class public final synthetic Landroidx/compose/ui/window/AndroidPopup_androidKt$$ExternalSyntheticLambda9;
+.super Ljava/lang/Object;
+.source "D8$$SyntheticClass"
+
+# interfaces
+.implements Lkotlin/jvm/functions/Function1;
+
+
+# instance fields
+.field public final synthetic f$0:Landroidx/compose/ui/window/PopupLayout;
+
+
+# direct methods
+.method public synthetic constructor <init>(Landroidx/compose/ui/window/PopupLayout;)V
+    .locals 0
+
+    .line 0
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    iput-object p1, p0, Landroidx/compose/ui/window/AndroidPopup_androidKt$$ExternalSyntheticLambda9;->f$0:Landroidx/compose/ui/window/PopupLayout;
+
+    return-void
+.end method
+
+
+# virtual methods
+.method public final invoke(Ljava/lang/Object;)Ljava/lang/Object;
+    .locals 0
+
+    .line 0
+    iget-object p0, p0, Landroidx/compose/ui/window/AndroidPopup_androidKt$$ExternalSyntheticLambda9;->f$0:Landroidx/compose/ui/window/PopupLayout;
+
+    check-cast p1, Landroidx/compose/ui/unit/IntSize;
+
+    invoke-static {p0, p1}, Landroidx/compose/ui/window/AndroidPopup_androidKt;->$r8$lambda$ZdmZy2ch0DgyzUGID8NE52pMJsU(Landroidx/compose/ui/window/PopupLayout;Landroidx/compose/ui/unit/IntSize;)Lkotlin/Unit;
+
+    move-result-object p0
+
+    return-object p0
+.end method

@@ -1,0 +1,40 @@
+.class public final synthetic Lcom/kyant/backdrop/DrawBackdropNode$$ExternalSyntheticLambda0;
+.super Ljava/lang/Object;
+.source "D8$$SyntheticClass"
+
+# interfaces
+.implements Lkotlin/jvm/functions/Function1;
+
+
+# instance fields
+.field public final synthetic f$0:Lcom/kyant/backdrop/DrawBackdropNode;
+
+
+# direct methods
+.method public synthetic constructor <init>(Lcom/kyant/backdrop/DrawBackdropNode;)V
+    .locals 0
+
+    .line 0
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    iput-object p1, p0, Lcom/kyant/backdrop/DrawBackdropNode$$ExternalSyntheticLambda0;->f$0:Lcom/kyant/backdrop/DrawBackdropNode;
+
+    return-void
+.end method
+
+
+# virtual methods
+.method public final invoke(Ljava/lang/Object;)Ljava/lang/Object;
+    .locals 0
+
+    .line 0
+    iget-object p0, p0, Lcom/kyant/backdrop/DrawBackdropNode$$ExternalSyntheticLambda0;->f$0:Lcom/kyant/backdrop/DrawBackdropNode;
+
+    check-cast p1, Landroidx/compose/ui/graphics/GraphicsLayerScope;
+
+    invoke-static {p0, p1}, Lcom/kyant/backdrop/DrawBackdropNode;->layoutLayerBlock$lambda$0(Lcom/kyant/backdrop/DrawBackdropNode;Landroidx/compose/ui/graphics/GraphicsLayerScope;)Lkotlin/Unit;
+
+    move-result-object p0
+
+    return-object p0
+.end method
