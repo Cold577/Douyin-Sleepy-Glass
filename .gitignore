@@ -2,6 +2,9 @@
 /.kotlin/
 /local.properties
 **/build/
+!reconstruction/0.4.2/unknown/META-INF/com/android/build/
+!reconstruction/0.4.2/unknown/META-INF/com/android/build/gradle/
+!reconstruction/0.4.2/unknown/META-INF/com/android/build/gradle/app-metadata.properties
 *.iml
 /.idea/
 /.DS_Store
