@@ -22,14 +22,15 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 internal object DiagnosticExport {
-    private const val LITE = "com.ss.android.ugc.aweme.lite"
-    private const val DYLT = "io.github.xzdw.dylt"
     private val section = Regex("^==SLEEPY:([a-z_]+)==$", RegexOption.MULTILINE)
     private val url = Regex("(?i)(?:https?|wss?)://[^\\s\"<>]+")
     private val secret = Regex("(?i)\\b(token|cookie|authorization|sessionid|password)\\s*[:=]\\s*[^\\s,;\"\\\\]+")
-    private val renderKeys = setOf("version", "message", "activity", "time", "hostVersion", "hostCode", "resourceProfile",
-        "topGlass", "bottomGlass", "completedSamples", "topGlassEnabled", "bottomGlassEnabled", "immersiveNavigationEnabled",
-        "metrics", "windowFrameDurations", "topParts", "paneSources", "backgroundLayers", "discovery", "systemNavigation")
+    private val renderKeys = setOf("version", "message", "time", "hostVersion", "hostCode", "resourceProfile",
+        "completedSamples",
+        "topGlass", "bottomGlass", "topGlassEnabled", "bottomGlassEnabled",
+        "immersiveNavigationEnabled", "immersiveStatusBarEnabled",
+        "metrics", "windowFrameDurations", "topParts", "topDockBinding", "bottomDockBinding", "paneSources",
+        "backgroundLayers", "discovery", "systemNavigation")
 
     data class Archive(val file: File, val hasRoot: Boolean)
     private data class RootResult(val status: String, val parts: Map<String, String> = emptyMap())
@@ -39,7 +40,7 @@ internal object DiagnosticExport {
         val root = readRoot()
         val pm = context.packageManager
         val targets = JSONObject()
-        for (name in listOf(HOST_PACKAGE, LITE, DYLT)) targets.put(name, packageInfo(pm, name, apkIdentity = name != DYLT))
+        targets.put(HOST_PACKAGE, packageInfo(pm, HOST_PACKAGE, apkIdentity = true))
         val prefs = ModuleSettings.preferences(context)
         val runtime = JSONObject().put("lastReportTimeMs", prefs.getLong(ModuleSettings.RUNTIME_TIME, 0))
             .put("moduleVersion", prefs.getString(ModuleSettings.RUNTIME_MODULE, null) ?: JSONObject.NULL)
@@ -49,6 +50,9 @@ internal object DiagnosticExport {
             .put("topMounted", prefs.getBoolean(ModuleSettings.RUNTIME_TOP, false))
             .put("bottomMounted", prefs.getBoolean(ModuleSettings.RUNTIME_BOTTOM, false))
             .put("completedSamples", prefs.getLong(ModuleSettings.RUNTIME_SAMPLES, -1).takeIf { it >= 0 } ?: JSONObject.NULL)
+        prefs.getString(ModuleSettings.RUNTIME_FEED, null)?.let { feed ->
+            runCatching { JSONObject(feed) }.getOrNull()?.let { runtime.put("feed", it) }
+        }
         val attach = prefs.getString(ModuleSettings.DIAGNOSTIC_ATTACH, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
         val report = JSONObject().put("schema", 1).put("exportTimeMs", System.currentTimeMillis())
             .put("module", JSONObject().put("package", BuildConfig.APPLICATION_ID)
@@ -59,6 +63,11 @@ internal object DiagnosticExport {
             .put("packages", targets).put("lastAttachDecision", attach ?: JSONObject.NULL).put("lastRuntimeReport", runtime)
             .put("switches", JSONObject().put("topGlass", prefs.getBoolean(ModuleSettings.TOP_GLASS, true))
                 .put("bottomGlass", prefs.getBoolean(ModuleSettings.BOTTOM_GLASS, true))
+                .put("immersiveNavigation", prefs.getBoolean(ModuleSettings.IMMERSIVE_NAVIGATION, true))
+                .put("immersiveStatusBar", prefs.getBoolean(ModuleSettings.IMMERSIVE_STATUS_BAR, true))
+                .put("sidebarGlass", prefs.getString("sidebar_glass", "true") == "true")
+                .put("sidebarAvatarGlass", prefs.getString("sidebar_avatar", "true") == "true")
+                .put("hideAvatar", prefs.getString("hide_sidebar_avatar", "false") == "true")
                 .put("layoutDiagnostics", prefs.getString("feed_layout_diagnostics", "false") == "true"))
             .put("rootStatus", root.status)
             .put("hostSettingsGrant", ModuleSettings.hostSettingsGrant)
@@ -81,7 +90,7 @@ internal object DiagnosticExport {
                         sources.put(name, "included")
                     }
                 }
-                add("feed-layout.txt", prefs.getString(ModuleSettings.FEED_LAYOUT_REPORT, null))
+                add("feed-layout.txt", feedLayoutReport(prefs.getString(ModuleSettings.FEED_LAYOUT_REPORT, null)))
                 add("lsposed-module.log", root.parts["module"])
                 add("lsposed-framework.log", root.parts["framework"])
                 add("filtered-logcat.log", root.parts["logcat"])
@@ -152,13 +161,48 @@ internal object DiagnosticExport {
         JSONObject().apply { for (key in renderKeys) if (source.has(key)) put(key, source.get(key)) }.toString(2)
     }.getOrNull()
 
+    private fun feedLayoutReport(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val lines = raw.lineSequence().toList()
+        val header = lines.firstOrNull()?.substringBefore("; candidates=")?.trim()
+        val probeStart = lines.indexOfFirst { it.startsWith("sidebar-probe ") }
+        val selected = buildList {
+            header?.takeIf { it.isNotBlank() }?.let(::add)
+            if (probeStart >= 0) addAll(lines.drop(probeStart).take(32))
+        }
+        return selected.joinToString("\n").take(8000).takeIf { it.isNotBlank() }
+    }
+
     private fun layoutReport(raw: String?): String? = runCatching {
         val source = JSONObject(raw ?: return null)
         val nodes = source.optJSONArray("nodes") ?: return null
-        val keys = listOf("index", "parent", "depth", "class", "id", "resource", "bounds", "visibility", "alpha", "source", "available")
+        val all = (0 until nodes.length()).mapNotNull { nodes.optJSONObject(it) }
+        val byIndex = all.associateBy { it.optInt("index", -1) }
+        val relevantResources = setOf("MainBottomTabContainer", "a99", "cta", "root_view", "BottomTab",
+            "i4j", "i8+", "avatar_live_layout", "user_avatar", "follow_button", "music_entry", "music_cover",
+            "gv8", "comment_action", "d_k", "share_action", "cu9")
+        val selected = all.filter { node ->
+            node.optString("resource").substringAfterLast('/') in relevantResources ||
+                node.optString("class").contains("BottomTab") ||
+                node.optString("class").contains("MainBottomTabContainer") ||
+                node.optString("class").contains("LiveCircleView") ||
+                node.optString("source") in setOf("surface", "texture", "image")
+        }
+        val retained = LinkedHashSet<Int>()
+        for (node in selected) {
+            var current: JSONObject? = node
+            while (current != null) {
+                val index = current.optInt("index", -1)
+                if (index < 0 || !retained.add(index)) break
+                current = byIndex[current.optInt("parent", -1)]
+            }
+        }
+        val keys = listOf("index", "parent", "depth", "class", "id", "resource", "bounds", "xyxy",
+            "visibility", "visibilityName", "isShown", "alpha", "selected", "activated", "clickable",
+            "navLabel", "textColor", "source", "available", "listener", "viewSize", "surfaceFrame", "drawable")
         val structure = JSONArray()
-        for (i in 0 until nodes.length()) {
-            val node = nodes.optJSONObject(i) ?: continue
+        for (node in all) {
+            if (node.optInt("index", -1) !in retained) continue
             structure.put(JSONObject().apply { for (key in keys) if (node.has(key)) put(key, node.get(key)) })
         }
         JSONObject().put("time", source.optLong("time")).put("version", source.optString("version"))
@@ -184,31 +228,33 @@ internal object DiagnosticExport {
             done
             db=/data/adb/lspd/config/modules_config.db
             if command -v sqlite3 >/dev/null && [ -r "${'$'}db" ]; then
-              sqlite3 -readonly "${'$'}db" "SELECT 'module',module_pkg_name,user_id,enabled FROM modules_state WHERE module_pkg_name IN ('${BuildConfig.APPLICATION_ID}','$DYLT') AND user_id=$user; SELECT 'scope',module_pkg_name,app_pkg_name,user_id FROM scope WHERE module_pkg_name IN ('${BuildConfig.APPLICATION_ID}','$DYLT') AND app_pkg_name IN ('$HOST_PACKAGE','$LITE') AND user_id=$user;" 2>/dev/null || echo scope_query=unavailable
+              sqlite3 -readonly "${'$'}db" "SELECT 'module',module_pkg_name,user_id,enabled FROM modules_state WHERE module_pkg_name='${BuildConfig.APPLICATION_ID}' AND user_id=$user; SELECT 'scope',module_pkg_name,app_pkg_name,user_id FROM scope WHERE module_pkg_name='${BuildConfig.APPLICATION_ID}' AND app_pkg_name='$HOST_PACKAGE' AND user_id=$user;" 2>/dev/null || echo scope_query=unavailable
             else
               echo scope_query=unavailable
             fi
             printf '%s\n' '==SLEEPY:module=='
             for dir in /data/adb/lspd/log.old /data/adb/lspd/log; do
-              ls -1t "${'$'}dir"/modules_*.log 2>/dev/null | head -n 2 | while IFS= read -r f; do
-                grep -F '[${BuildConfig.APPLICATION_ID},SleepyDouyin,' "${'$'}f" | grep -E 'independent adapter loaded|Surface contracts|adapter attach host|host resources profile|unrecognized target version|startup ' | tail -n 24 | cut -c 1-768
-                tail -n 8000 "${'$'}f" | grep -F '[${BuildConfig.APPLICATION_ID},SleepyDouyin,' | tail -n 200 | cut -c 1-768
-                grep -F 'Logd maybe crashed' "${'$'}f" | tail -n 8 | cut -c 1-256
+              ls -1t "${'$'}dir"/modules_*.log 2>/dev/null | head -n 1 | while IFS= read -r f; do
+                tail -n 5000 "${'$'}f" | grep -F '[${BuildConfig.APPLICATION_ID},SleepyDouyin,' | grep -iE 'loaded|attach|resource profile|unrecognized|error|exception|failed|crash|surface' | tail -n 72 | cut -c 1-512
+                grep -F 'Logd maybe crashed' "${'$'}f" | tail -n 4 | cut -c 1-256
               done
             done
             printf '%s\n' '==SLEEPY:framework=='
             for dir in /data/adb/lspd/log.old /data/adb/lspd/log; do
-              ls -1t "${'$'}dir"/verbose_*.log 2>/dev/null | head -n 2 | while IFS= read -r f; do
-                tail -n 12000 "${'$'}f" | grep -E 'LSPosed|LSPosedFramework|zn-daemon|zn-injector' | grep -E 'SleepyDouyin|cold577\.sleepyliquid|ss\.android\.ugc\.aweme|zygisk_lsposed|library injected|inject success|Start hooking' | tail -n 160 | cut -c 1-768
+              ls -1t "${'$'}dir"/verbose_*.log 2>/dev/null | head -n 1 | while IFS= read -r f; do
+                tail -n 5000 "${'$'}f" | grep -E 'SleepyDouyin|cold577\.sleepyliquid|ss\.android\.ugc\.aweme' | grep -iE 'inject|hook|scope|error|exception|failed|crash' | tail -n 48 | cut -c 1-512
               done
             done
+            printf '%s\n' '==SLEEPY:crash=='
+            logcat -d -b crash -t 600 -v threadtime 2>/dev/null |
+                grep -A 40 -B 2 -F 'Process: $HOST_PACKAGE' | tail -n 72 | cut -c 1-512
             printf '%s\n' '==SLEEPY:logcat=='
-            logcat -d -b main -t 6000 -v threadtime 'SleepyDouyin:V' 'LSPosed:V' 'LSPosed-Bridge:V' 'LSPosedFramework:V' '*:S' 2>/dev/null |
-                grep -E 'SleepyDouyin|cold577\.sleepyliquid|ss\.android\.ugc\.aweme' | tail -n 180 | cut -c 1-768
+            logcat -d -b main -t 1200 -v threadtime 'SleepyDouyin:V' 'LSPosed:V' 'LSPosed-Bridge:V' 'LSPosedFramework:V' '*:S' 2>/dev/null |
+                grep -E 'SleepyDouyin|cold577\.sleepyliquid|ss\.android\.ugc\.aweme' | grep -iE 'fatal|exception|error|failed|crash|loaded|attach|source success|source unavailable' | tail -n 72 | cut -c 1-512
             printf '%s\n' '==SLEEPY:render=='
-            [ ! -f '$root/sleepy-independent-render.json' ] || head -c 65536 '$root/sleepy-independent-render.json'
+            [ ! -f '$root/sleepy-independent-render.json' ] || head -c 16384 '$root/sleepy-independent-render.json'
             printf '\n%s\n' '==SLEEPY:layout=='
-            [ ! -f '$root/sleepy-independent-contract.json' ] || head -c 400000 '$root/sleepy-independent-contract.json'
+            [ ! -f '$root/sleepy-independent-contract.json' ] || head -c 262144 '$root/sleepy-independent-contract.json'
             printf '\n%s\n' '==SLEEPY:end=='
         """.trimIndent()
         val process = try { ProcessBuilder(su, "-c", script).redirectErrorStream(true).start() }

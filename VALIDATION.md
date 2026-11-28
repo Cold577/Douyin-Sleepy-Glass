@@ -1,3 +1,118 @@
+# SleepyLiquid 0.3.114 / code 128 — Douyin 41.3.0 Release rebuild — 2026-11-28
+
+- Updated the root Gradle project from 0.3.113 / code 127 to 0.3.114 / code 128. The Release identity assertion and current-version documentation now match the build configuration.
+- `scripts/build-release.ps1` passed `assembleRelease`, zipalign, V2 signing, certificate verification for SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`, package identity, API 102 metadata, Douyin-only scope, arm64-only native libraries, permission checks, and R8 resource shrinking. The script now reads `jar.exe` from `JAVA_HOME` and accepts the current `apksigner` signer-certificate output format.
+- Installed 0.3.114 over the existing package on the OPPO PDSM00 (`PVPJOZEQRGHQD6G6`). LSPosed 2.1.1 / API 102 reported the module enabled with only `com.ss.android.ugc.aweme` in scope. A clean Douyin cold start loaded the module APK's arm64 native library, reached the Home feed, rendered the glass top and bottom controls, and produced no Douyin or module crash-buffer entry.
+- The module settings page reported Douyin 41.3.0 (410301) and a host attach report. The first pre-cold-start launch logged startup-manager blocks for the module SettingsProvider and fell back to cached settings. The clean cold start did not repeat those Provider errors. No frame-rate or power measurements were taken.
+- APK: `outputs/0.3.114-release/SleepyLiquid-0.3.114.apk`, 2,769,975 bytes, SHA-256 `d47067cf5d785bf3561d48422fdfb7f3a7f5bea08657f849c343a0a4dbe062b8`.
+
+---
+# SleepyLiquid 0.3.113 / code 127 — Douyin 41.3.0 music panel and daily ring — 2026-11-27
+
+- The reported music clip had its ordinary music panel e+_ marked GONE and its sibling music panel still visible. The module now identifies the sibling by its disc hierarchy and hides the complete panel under the existing music switch.
+- The reported daily ring remained visible with the avatar hidden in 0.3.112. This release maps the native i_v ring on 41.3.0 and applies the daily suppression when either the daily-entry switch or the avatar hiding switch is enabled.
+- Installed 0.3.113 on the OPPO PDSM00. In the Recommendation feed, a laid-out i_v ColorRingView (145 × 145 px) was INVISIBLE while the avatar was GONE. The alternate music panel stayed GONE across the sampled items. On a clip with an independent sibling in the same music frame, that sibling remained visible. The separate four-channel top Dock was visible on the initial and subsequent items. The exact reported works were captured before the update and were not reopened on the final build.
+- Runtime assembly, cached host tests, sample Debug and module Debug passed. The signed Release passed R8 shrinking, 16 KB zipalign, APK Signature Scheme v2, arm64-only and LSPosed API 102 metadata with Douyin-only scope. R8 listed 335 removed resources.
+- APK: outputs/0.3.113-release/SleepyLiquid-0.3.113.apk, 2,769,975 bytes, SHA-256 c0d936393b1fd8d1b805c01aac2167d93bbca8482bf3a3cf1668d8bb9195ad46.
+
+---
+
+# SleepyLiquid 0.3.109 / code 123 — Douyin 41.3.0 comments and Dock — 2026-11-27
+
+- Compared the supplied DYLT 1.8.5.3 APK and the installed Douyin 41.3.0 / 410301 host. SleepyLiquid applies a translucent tint to the host comment sheet, using the host palette for contrast. The two version-specific video scaling service methods skip requests for the comment panel while the option is enabled. The comment sheet adds no frame capture, blur, or shader.
+- On OPPO PDSM00 (Android 15, 1080 × 2400), version 0.3.109 installed over the previous candidate and Douyin reopened with module UI visible. In Recommendation, the same active video surface measured `[0,471][1080,1911]` with the comment sheet visible and again after closing it. View scale remained 1.0 and vertical translation remained 0. The light palette retained the host's dark comment text.
+- The Groupon viewport reached y=2400 on first entry and after switching to Messages and back. The Messages frame reached y=2400 after releasing its native 125 px bottom margin. Both scrolling lists retained bottom padding and drew content behind the Dock. The Messages margin and list padding restored on exit in the previous candidate with the same Messages implementation.
+- The settings card and four 26 dp sidebar icon styles were visually checked in this iteration. Native Like and Collect actions, the dark comment palette, and long-term power or frame timing were not individually measured on the final APK.
+- Gradle runtime assembly, cached host tests (38 tests, no failures), sample Debug and module Debug passed. Release R8, 16 KB zipalign, APK Signature Scheme v2, arm64-only, and LSPosed API 102 metadata with the Douyin-only scope passed. R8 listed 335 unreachable resources.
+- APK `outputs/0.3.109-release/SleepyLiquid-0.3.109.apk`, 2,769,975 bytes, SHA-256 `d7476290aef1414b9987961f5603533503cfad1e3c5cf8bea8a8911301dbff1c`.
+
+---
+
+# SleepyLiquid 0.3.99 — Douyin 41.3.0 feed viewport stability — 2026-11-27
+
+- The 0.3.98 report captured a 146 px viewport gap and measured spacer despite a requested spacer height of zero. Both screenshots show the same video and foreground changing vertical position while the Dock stays fixed. The revised implementation anchors the verified Home pager to its parent bottom and hides the native spacer visually while leaving its height to the host. Standard and optimized relative layouts are supported. The Dock keeps its 60 dp default and saved custom values. The existing `X.1U7Q` video producer binding is packaged.
+- `./gradlew.bat :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --offline --no-configuration-cache --console=plain` passed. Host test results were up to date. The Release script passed R8 shrinking, zipalign, the configured V2 signing certificate, package identity, manifest checks, API 102 and Douyin-only scope, and arm64 checks. R8 recorded 335 unreachable resources.
+- APK `outputs/0.3.99-release/SleepyLiquid-0.3.99-code113-Douyin41.3.0.apk`, 2,737,207 bytes, SHA-256 `c2ffaa848182f75bc97ff5de9581aff5ae529120392ea361950909bc3607f98c`.
+- ADB reported no connected device. Playback stability, visible coverage below the Dock, restoring the native viewport, and pane rendering during consecutive videos require device validation.
+
+---
+
+# SleepyLiquid 0.3.98 — Douyin 41.3.0 feed bottom spacer and playback frames — 2026-11-27
+
+- Restored the default Dock height to 60 dp and retained saved height preferences. The active Home feed now collapses the matching 41.3.0 `BottomSpace` under the viewport, restoring its original height when the scene changes or the Dock is disabled.
+- Added the verified 41.3.0 `X.1U7Q` player binding to the existing frame resolver. The throttled runtime report now includes the feed viewport gap, spacer height, and the frame status of each glass pane, with no screenshots or feed text.
+- `./gradlew.bat :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --offline --no-configuration-cache --console=plain` passed. The up-to-date host test results record 38 tests, 0 failures, and 0 errors. Release assembly and R8 shrinking passed through `scripts/build-release.ps1`; the script excludes `lintVitalRelease`.
+- The signed Release APK passed zipalign, APK Signature Scheme v2, the configured release certificate, the package identity `io.github.cold577.sleepyliquid` version `0.3.98` / code `112`, Release manifest checks, arm64-only native code, and API 102 metadata with scope `com.ss.android.ugc.aweme`. The APK contains the updated player binding and diagnostic fields. R8 recorded 335 unreachable resources.
+- APK `outputs/0.3.98-release/SleepyLiquid-0.3.98-code112-Douyin41.3.0.apk`, 2,737,207 bytes, SHA-256 `3dc3a8af263eee33fe7e66bed806d5aa7ea9f8dffbe60bc7b342b9e1850fd552`.
+- ADB returned no connected devices. Device acceptance is pending for the area below the Dock, glass rendering across consecutive Recommendation videos, and restoration when switching away from the Home feed. No runtime power measurements were taken.
+
+---
+
+# SleepyLiquid 0.3.97 — Douyin 41.3.0 navigation and feed video — 2026-11-27
+
+- Navigation keeps its native controls when replacement layout or selection cannot be established. The bottom Dock defaults to 50 dp and its actual bounds drive feed foreground and seek-bar clearance. Mall and Messages keep their native bottom reserve until the corresponding scrolling list can take it over.
+- Feed discovery scopes the video producer, photo detection, and sidebar to the centered vertical feed item. Mall, Messages, and Profile prefer their own content roots when selected.
+- Runtime assembly, cached host tests, sample Debug assembly, and module Debug assembly passed. The final Release compiled and passed R8 shrinking, zipalign, signature scheme v2, package identity, manifest, API 102 metadata, Douyin-only scope, and arm64 checks. The resource report contains 335 entries.
+- APK `outputs/0.3.97-release/SleepyLiquid-0.3.97-code111-Douyin41.3.0-nav-video.apk` is 2,737,207 bytes with SHA-256 `3ca78efa67b63a5fefdf7859f421012176c722906f2952f7fa9b57abbbc2f615`.
+- ADB had no connected device at acceptance. Continuous Recommendation video rendering, sidebar positioning, and Mall, Messages, and Profile navigation require device verification.
+
+---
+
+# SleepyLiquid 0.3.96 — Douyin 41.3.0 comment backdrop — 2026-11-27
+
+- Reworked the comment panel background as a host Drawable replacement following the inspected DYLT approach: capture the visible feed `TextureView` on demand, render through an 8dp `RenderEffect` blur, and apply a light/dark translucent tint while preserving the host panel's rounded corners. Sampling is limited to one frame per 100ms at no more than 480x900. The original background is restored and the captured bitmap and scheduled refresh are released when disabled, when the panel closes, or when the target changes. When no readable TextureView is present, the panel uses a translucent fallback.
+- The source capture is narrower than DYLT's ancestor-RenderNode recording, which can include non-TextureView sibling content. SurfaceView-only and other non-TextureView scenes use the translucent fallback and need a device-driven follow-up if they occur on the target feed.
+- Updated the setting description to match the sampling and blur behavior. This change is limited to the comment panel. Top-bar, bottom Dock, and other-page fixes were not modified or re-verified in this pass.
+- Validation command `./gradlew.bat :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --no-configuration-cache --console=plain` passed. `:runtime:testAndroidHostTest` was up to date. Release packaging and the acceptance checks in `scripts/build-release.ps1` passed for package `io.github.cold577.sleepyliquid`, version `0.3.96` / code `110`, zipalign, APK Signature Scheme v2, the configured release certificate, LSPosed API 102 metadata, the existing `com.ss.android.ugc.aweme` scope, arm64-only native library, and R8 resource shrinking.
+- Release APK `outputs/0.3.96-release/SleepyLiquid-0.3.96-code110-Douyin41.3.0-comment-dylt-style.apk`: 2,720,823 bytes; SHA-256 `2b204c76a1b0ac1116b4629a5f242697abc2a69d73a07a157936d40de5fdb544`. R8 reported 335 unreachable resources in `outputs/0.3.96-release/SleepyLiquid-0.3.96-code110-Douyin41.3.0-comment-dylt-style.resources-removed.txt`.
+- ADB reported no connected devices during final validation. The Release APK was not installed. The target device's comment-panel appearance, behavior on media without a readable TextureView, setting-off restoration, and runtime cost remain unverified. No Git commit or remote upload was performed.
+
+---
+
+# SleepyLiquid 0.3.93 — Douyin 41.3.0 navigation and comment sampling — 2026-11-26
+
+- Fixed three code paths from the 0.3.92 device report. The comment sheet now retains one Gaussian sampling pane while it covers the home feed, including when global translucent-only mode is enabled. Sampling stops again when the sheet closes. Non-home bottom destinations now select their own content root, and the top glass binding hides the same inferred native channel host used by the renderer.
+- Added opt-in feed-layout diagnostics for the selected bottom destination, active content root, visible SurfaceView/TextureView/photo candidates, final pane source, dock binding state, and backdrop layers. No view text or image pixels are recorded. Bottom-tab click diagnostics record whether `performClick()` was accepted.
+- Validation command `./gradlew.bat :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --console=plain` passed. The release script completed with exit code 0.
+- Release artifact `outputs/SleepyLiquid-0.3.93-code107-Douyin41.3.0-home-dock-comment-fix.apk`: 2,720,823 bytes; SHA-256 `e4f796fc78c96d07e0a1f2a6b2ec54431c1de242982ef7caf1911a3c9761d300`.
+- APK checks passed for package `io.github.cold577.sleepyliquid`, version `0.3.93` / code `107`, zipalign, APK Signature Scheme v2, signer SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`, API 102 Xposed metadata, scope limited to `com.ss.android.ugc.aweme`, arm64-only native library, and R8 resource shrinking. The generated resource-removal report contains 335 entries at `outputs/SleepyLiquid-0.3.93-code107-Douyin41.3.0-home-dock-comment-fix.resources-removed.txt`.
+- ADB reported no connected devices. The comment appearance, Mall/Messages/Me destination rendering, top-bar layout, and click behavior remain pending on-device acceptance. The Recommendation page's exact media producer is not established. Use the opt-in feed-layout diagnostic on that page before changing candidate filters. No package installation or remote upload was performed.
+
+---
+
+# SleepyLiquid 0.3.92 — Douyin 41.3.0 home fixes — 2026-11-26
+
+- Scope is limited to the Douyin home feed: video backdrop sampling, bottom Dock behavior, system status-bar integration, and hiding the live-avatar indicator with its author avatar. Search's second-level screen is outside this change.
+- The explicit diagnostics export now retains the data needed for these checks: current module and Douyin identity, LSPosed scope/injection errors, bounded app crash context, Dock binding and placement, pane-selected media source and frame publication, background-layer class/visibility/geometry/alpha, system-bar flags/insets, and targeted sidebar visibility. Generic progress-bar candidates, unrelated installed packages, broad log tails, and unfiltered hierarchy nodes are omitted. No screenshots, video frames, view text, or content IDs are exported.
+- Validation command `./gradlew.bat :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --no-configuration-cache --console=plain` passed. Release assembly completed successfully.
+- Release artifact `outputs/SleepyLiquid-0.3.92-code106-Douyin41.3.0-home-fixes.apk`: 2,720,823 bytes; SHA-256 `67237618f9a524b5d457319eb444c3dd657aa7180425d890c09a1aea42b62a4a`.
+- APK checks passed: package `io.github.cold577.sleepyliquid`, version `0.3.92` / code `106`, zipalign, APK Signature Scheme v2 with the existing certificate `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`, API 102 Xposed metadata, only `com.ss.android.ugc.aweme` scope, arm64-only native library, and R8 removal report with 335 unreachable resources.
+- Device verification is pending because ADB currently has no connected device. Install this build, reopen Douyin, enable the targeted layout diagnostic if needed, reproduce one photo and one video feed item, then export a fresh diagnostic ZIP. Video blur, bottom Dock placement, status-bar behavior, live-avatar hiding, and power use are not yet claimed as device-verified.
+
+---
+
+# SleepyLiquid 0.3.90 — Douyin 41.3.0 mapping correction — 2026-11-26
+
+- The supplied diagnostics confirm module 0.3.90/code 104 is loaded in Douyin 41.3.0/code 410301 under LSPosed API 102 and the host resource profile resolves 60/60 entries. The retained runtime report has both navigation panes unmounted. Screenshots show the native right-side controls.
+- Compared the 41.3.0 APK resource table and captured bottom navigation hierarchy. Corrected the bottom-controls ID from `cs8` to `cta` (`0x7f0a16c7`), and corrected top icon/left host/right host to `0x7f0abc1e`, `0x7f0abc55`, and `0x7f0abc85`.
+- The opt-in feed-layout diagnostic now records candidate sidebar control classes, resource names, bounds, parent IDs, scene membership, selected glyph counts, and top/bottom mount targets. It records no view text or image content.
+- Validation command `./gradlew.bat :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --no-configuration-cache --console=plain` passed. The host-test task was up to date. Release build command `./scripts/build-release.ps1 -OutputPath ./outputs/SleepyLiquid-0.3.90-code104-Douyin41.3.0-mapping-fix.apk` passed with package identity `io.github.cold577.sleepyliquid` / `0.3.90` / code `104`. APK size is 2,704,439 bytes. SHA-256: `0b8e4ea3c9069f78e4eb3154657e8271e67e20b0473a880c3d6b290f9272feca`.
+- APK acceptance passed: zipalign, APK Signature Scheme v2, signer SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`, libxposed API 102 metadata, scope limited to `com.ss.android.ugc.aweme`, arm64-only native library, and Release package identity. R8 reported 335 unreachable resources in `outputs/SleepyLiquid-0.3.90-code104-Douyin41.3.0-mapping-fix.resources-removed.txt`.
+- The previous APK remains present with its original SHA-256 `3432df0cf40920e7dea2ecc5d5f17d338d5be50ea3845bb70a769ed1d9627525`. No device was connected during this build. The corrected top/bottom panes and feed-sidebar rendering still need on-device verification. The supplied diagnostic did not include the right-side control hierarchy, so their runtime matching remains unconfirmed.
+
+---
+
+# SleepyLiquid 0.3.90 — Douyin 41.3.0 — 2026-11-25
+
+- Source target remains 0.3.90 / code 104. Added a strict 41.3.0 / 410301 resource profile from the supplied APK and inspected device hierarchy. APK SHA-256: `f3f48b0e6ca811bd9ff7775054860f9e09cb47710020aab177efe1828db5cfad`.
+- Implemented controls for avatar/music glass outlines, per-item glass and hide switches, native follow-button alpha, comment-panel background alpha, favorite-state glyph restoration, and touch-only double-tap confirmation for like, comment, collect, and share. The module settings use a neutral palette and Gaussian glass configuration.
+- Validation command: `./gradlew.bat :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --no-configuration-cache --console=plain` completed successfully. An initial offline attempt stopped because JUnit 4.13.2 was not cached; the successful retry resolved dependencies online. No test files were added.
+- Release build command: `./scripts/build-release.ps1 -OutputPath ./outputs/SleepyLiquid-0.3.90-code104-Douyin41.3.0.apk` completed successfully using the local protected signing material. APK size is 2,704,439 bytes. SHA-256: `3432df0cf40920e7dea2ecc5d5f17d338d5be50ea3845bb70a769ed1d9627525`.
+- APK acceptance passed: identity `io.github.cold577.sleepyliquid` / `0.3.90` / code `104`, zipalign, APK Signature Scheme v2, signer SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`, LSPosed API 102 metadata, scope limited to `com.ss.android.ugc.aweme`, arm64-only native library, no ProfileInstaller receiver, and only the package-scoped AndroidX receiver permission. R8 reported 335 unreachable resources in `outputs/SleepyLiquid-0.3.90-code104-Douyin41.3.0.resources-removed.txt`.
+- The supplied Douyin APK hash is `f3f48b0e6ca811bd9ff7775054860f9e09cb47710020aab177efe1828db5cfad`. The earlier connected-device capture matched this package; the phone was disconnected during final validation. Attachment, click behavior, selected-star rendering, readability, and power use remain pending. The module was not installed or enabled.
+
+---
+
 # SleepyLiquid 0.3.85 — 2026-11-20
 
 - Signed release 0.3.85 / code 99 assembled, passed APK signature and Xposed metadata checks, and was installed as an in-place update. The installed APK SHA-256 matched `9a4336244f78bf2f0aaa37451090ada65c484c32f8d359c87fe2d47d520b6899`.
@@ -208,3 +323,67 @@ Validated on 2026-11-14 before initial public publication:
 The initial build exposed and corrected a graphics-layer CompositingStrategy import in the independent backend. The app still uses its separate existing backend. No iOS native equivalence, every-frame timing match, full production-control extraction, API 26 device acceptance, package release or Maven distribution is claimed.
 
 No hosted workflow is configured for this initial source publication. Contributors can run the focused commands in README and CONTRIBUTING; a successful source build is separate from device optics acceptance.
+# SleepyLiquid 0.3.94 — Comment panel translucent-only — 2026-11-27
+
+- Changed the comment panel to a fixed translucent tint with no backdrop capture or blur. The panel starts in lightweight mode, and the video sampler pauses while comments cover the feed, then resumes when the panel closes. The settings description now reflects that behavior.
+- Static JADX inspection of the supplied `DYLT.apk` (package `io.github.xzdw.dylt`, version `1.8.5.3`) found its comment adapter installs a custom `GlassDrawable` as the panel background and applies `RenderEffect` blur to native and Compose input-bar targets. The local change uses the existing lightweight material path rather than copying DYLT code. Static inspection does not establish the APK's runtime behavior.
+- Validation command `./gradlew.bat :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --no-configuration-cache --console=plain` passed. Release build and acceptance script `./scripts/build-release.ps1 -OutputPath ./outputs/SleepyLiquid-0.3.94-code108-Douyin41.3-comment-translucent.apk` passed after adding the configured JDK `bin` directory to `PATH`.
+- Release artifact `outputs/SleepyLiquid-0.3.94-code108-Douyin41.3-comment-translucent.apk`: 2,720,823 bytes; SHA-256 `a9dfbc50b19a223e6d947073127aae82d0e782c88abe3ccd89cfea3dec938310`.
+- APK checks passed for package `io.github.cold577.sleepyliquid`, version `0.3.94` / code `108`, zipalign, APK Signature Scheme v2 and the existing release certificate, LSPosed API 102 metadata, scope limited to `com.ss.android.ugc.aweme`, and arm64-only native library. The R8 resource-removal report contains 335 entries at `outputs/SleepyLiquid-0.3.94-code108-Douyin41.3-comment-translucent.resources-removed.txt`.
+- No Android device was connected during final validation. The APK was not installed, and the translucent appearance still needs on-device confirmation.
+
+# SleepyLiquid 0.3.93 — Douyin 41.3.0 navigation and comment sampling — 2026-11-26
+
+## SleepyLiquid 0.3.100 / code 114 — Douyin 41.3 navigation and settings
+
+- Checked the 41.3 APK layout for the destination host and native bottom line. The previous diagnostic's latest snapshot was the Recommended feed with a 146 px viewport gap. The other destinations are represented by screenshots.
+- The adapter now selects the active destination and its visible list for backdrop sampling. Insets are moved only on matched page geometry. The existing Dock dimensions and the native home BottomSpace height are retained.
+- Updated home top-channel binding and scoped glass to recognized profile-header actions. Restored the original purple settings backdrop and kept optical rendering enabled on the settings navigation Dock while switching pages.
+- The existing Gradle validation command passed with 38 runtime host tests in the available reports, zero failures or errors. Release packaging passed R8, resource shrinking, zipalign, APK v2 certificate and package identity checks. APK inspection confirmed modern libxposed API 102, the single Douyin scope, and arm64-v8a only. R8 reported 335 unreachable resources.
+- APK: outputs/0.3.100-release/SleepyLiquid-0.3.100.apk (2,737,207 bytes), SHA-256 16a8293e42028c5bc50ab2861d38c59a8e7eb9c41b41d018ad0fdd21442e56da.
+- ADB detected no device. On-device rendering, residual edges, top action coverage, and power remain unverified. The diagnostic export includes bounded recent destination states.
+
+## SleepyLiquid 0.3.101 / code 115 — Translucent comment readability
+
+- The translucent comment panel applies white text to its native text views and an off-white hint to the input. The sampled backdrop uses a fixed dark tint. Closing the comments or disabling translucency restores the stored colors of views still styled by the module.
+- While the panel is visible, the status bar uses the dark-mode icon appearance. Dismissal restores the previous appearance flag. The status bar layout uses the existing inset policy.
+- Gradle validation and Release packaging succeeded. The existing runtime host reports show 38 tests with zero failures or errors. Release validation passed R8, resource shrinking, zipalign, v2 signature, and package identity checks. The APK contains libxposed API 102 metadata, the single Douyin scope, and only arm64-v8a native code. The resource removal report lists 335 entries.
+- APK `outputs/0.3.101-release/SleepyLiquid-0.3.101.apk` is 2,753,591 bytes. SHA-256 `a2a8c2a81470dcfbc4d8296170ee44f4bd0e8dd57cfff39744d8f2e1a7ab030b`.
+- ADB listed no device. Comment contrast, scrolling, and restoration after dismissal still require device verification.
+
+## SleepyLiquid 0.3.102 / code 116 — Douyin 41.3.0
+
+- The 12:31 diagnostic from 0.3.101 showed frames for the two home top buttons and an ambiguous-selection fallback for the channel Dock. The binding now deduplicates native channel views by label, checks the host's styled selection when the exact selection is unavailable, and retains the channel Dock without a selected lens when it cannot identify one selected label.
+- The message and group-buy screenshots show their lists ending within the Dock area. The supplied diagnostic captured only the home destination. The adapter now locates the visible group-buy branch and maps the alternate 41.3 bottom destination host. It transfers matching nested bottom margins or padding into the active list and records the remaining visible gap per destination.
+- The comment panel uses a softly blurred media snapshot and a translucent gray gradient with white text. It can read a SurfaceView or TextureView, keeps a translucent fallback if no frame is available, and drops the prior repeated capture loop. A successful snapshot stays fixed while the panel is open. The status-bar behavior carries over from 0.3.101.
+- Gradle validation and Release packaging passed. The existing host reports show 38 tests, zero failures or errors. APK checks passed for V2 signing, zipalign, LSPosed API 102, Douyin-only scope, and arm64-v8a. The resource removal report contains 335 entries.
+- APK `outputs/0.3.102-release/SleepyLiquid-0.3.102.apk` is 2,753,591 bytes. SHA-256 `aea66a0e0662d8f606b864824c461aebd09f309e58aaccb6ff3636ffc55615af`.
+- ADB listed no device. The rendered panel, channel selection and page edges still require on-device validation.
+
+## SleepyLiquid 0.3.103 / code 117 — Douyin 41.3.0
+
+- Retains the attached home title and navigation binding across incomplete layout scans. The existing pre-draw callback suppresses host alpha changes on the compact row while the replacement Dock owns it.
+- Recognizes Friends as a Dock destination or home channel. The selected page can transfer a Dock-sized margin, padding, fixed frame height, or explicit bottom clip into scrollable padding. The runtime report records the chosen path and remaining visible gap.
+- The comment sheet uses a bounded, static media snapshot over its entire rounded background with a 10% white layer and a 1 px light inner edge. It styles the verified 41.3.0 composer only within the active comment sheet.
+- Runtime and Debug validation passed. The existing runtime host reports contain 38 tests with zero failures and errors. Release passed R8, resource shrinking, APK v2 verification, 16 KB native alignment, API 102 metadata, Douyin-only scope and arm64-v8a checks. R8 listed 335 unreachable resources.
+- APK: outputs/0.3.103-release/SleepyLiquid-0.3.103.apk (2,753,591 bytes). SHA-256: fdd105ee9d13e6221b0fe3326b7da49ae63e8237ef2e20f53223587af3327a69.
+- The attached report is from 0.3.102 on RMX6688. ADB did not list a device during 0.3.103 packaging. On-device validation of comment contrast, top Dock stability, bottom coverage and power is pending.
+
+## SleepyLiquid 0.3.104 / code 118 — Douyin 41.3.0
+
+- The comment sheet reads the intersecting rectangle from the current player Surface with PixelCopy at half resolution or lower. It uses a texture-backed Android RenderEffect with a 10 dp target radius and a low-amplitude displacement. It caps active reads at about 12 Hz, slows to about 6 Hz during vertical comment gestures when the saver is enabled, and stops publishing unchanged frames. Inactive frame content gets occasional bounded probes while playback callbacks continue. Closing the sheet stops scheduling and releases its renderer and output Surface. An unavailable Surface leaves the tinted panel available.
+- The horizontal Dock option holds the lower Dock background cache during a horizontal drag. It leaves the independent comment Surface scheduler in its current state. The native top tab row stays in place, and the separate four-dot action opens the channel drawer.
+- The music hide option targets the verified feed music root and uses GONE. Sidebar actions remain native. Like appearance observes the native ImageView. For 41.3.0, collectible state follows the feed presenter’s two native selection UI-binding methods. Native animations remain visible during playback.
+- Gradle runtime and Debug build checks passed. The existing runtime host reports contain 38 tests with zero failures and errors. The Release script passed R8 and resource shrinking, package identity, the existing certificate with APK Signature Scheme v2, LSPosed API 102 metadata, Douyin-only scope, and arm64-v8a packaging. The APK passed an additional 16 KB zipalign check. R8 listed 335 unreachable resources.
+- APK: outputs/0.3.104-release/SleepyLiquid-0.3.104.apk (2,769,975 bytes). SHA-256: b06098e99ce289373be9018e1708687b24b87ebf4c500ef7b101be6f7c893818.
+- ADB listed no device. Live comment synchronization, gesture isolation, album container visibility, native selection transitions, top-tab stability, residual destination bottom fills, and GPU/power behavior remain to be checked on a 41.3.0 device. The supplied earlier diagnostic recorded the Home destination.
+
+## SleepyLiquid 0.3.105 / code 119 — Douyin 41.3.0 — 2026-11-27
+
+- Restored the home top glass menu/search buttons and the compact channel capsule plus four-dot drawer. Native navigation continues through the original click handlers. Incomplete channel discovery leaves native tabs visible.
+- Refined the four feed-side glass silhouettes and retained native action state and animations. Verified the 41.3 listen entry layout IDs 0x7f0a6a90 and 0x7f0a6a9a. Both listen and music-panel hide options default to on and hide their own roots with GONE.
+- Removes the verified opaque dark bottom_space fill only near the active Group Buy/Friends Dock, restoring it when the page changes. The Settings navigation backing renders a bounded dark alert material, and the bottom-Dock settings use the existing Sleepy liquid controls.
+- Gradle runtime assembly, runtime Android host tests, sample Debug and module Debug succeeded with --offline --no-configuration-cache --console=plain. Cached host-test reports contain 38 tests with zero failures, errors or skips.
+- Release built via scripts/build-release.ps1 with R8, native strip and resource shrinking. Verified the existing V2 signer, the 16 KB zip alignment, package io.github.cold577.sleepyliquid, version 0.3.105 / code 119, API 102 LSPosed metadata, the R8-mapped DEX entry, Douyin-only scope and a single arm64-v8a library. R8 listed 335 unreachable resources.
+- APK outputs/0.3.105-release/SleepyLiquid-0.3.105.apk, 2,769,975 bytes. SHA-256 de2f8e3c89e6a9954549039320eede8742c229a365e89ab8ab3b21267e529a89. The resource list is alongside the APK.
+- ADB listed no connected device. The target-device layout, control interactions and rendered appearance, frame times, and power remain unverified. Local delivery only.

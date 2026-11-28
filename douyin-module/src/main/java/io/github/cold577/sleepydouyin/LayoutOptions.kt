@@ -63,7 +63,7 @@ internal fun BackdropEffectScope.renderModuleGlass(
 /** Shared, bounded settings contract for the app and the scoped host. */
 internal object LayoutOptions {
     val defaults = linkedMapOf(
-        "top_mode" to "collapsed", "top_count" to "2", "top_menu" to "true", "top_search" to "true",
+        "top_mode" to "expanded", "top_count" to "4", "top_menu" to "true", "top_search" to "true",
         "top_width" to "0", "top_scale" to "100", "top_offset" to "0", "top_order" to "", "top_drawer" to "true",
         "drawer_order" to "", "bottom_style" to "both", "bottom_height" to "60", "bottom_offset" to "0",
         "hidden_bottom" to "", "label_overrides" to "{}", "material_mode" to "auto",
@@ -73,11 +73,16 @@ internal object LayoutOptions {
         "publish_button" to "true", "selected_accent" to "false", "accent_color" to "FE2C55",
         "control_drop" to "false", "publish_as_profile" to "false", "dock_icon_revision" to "0",
         "shortcut_enabled" to "false", "shortcut_action" to "share",
-        "sidebar_glass" to "true", "sidebar_like" to "true", "sidebar_comment" to "true",
-        "sidebar_collect" to "true", "sidebar_share" to "true",
+        "sidebar_glass" to "true", "sidebar_avatar" to "true", "sidebar_like" to "true",
+        "sidebar_comment" to "true", "sidebar_collect" to "true", "sidebar_share" to "true",
+        "sidebar_music" to "true", "follow_translucent" to "true", "comment_background" to "true",
+        "hide_sidebar_avatar" to "false", "hide_sidebar_follow" to "false",
+        "hide_sidebar_like" to "false", "hide_sidebar_comment" to "false",
+        "hide_sidebar_collect" to "false", "hide_sidebar_share" to "false",
+        "hide_sidebar_music" to "true", "double_tap_like_confirmation" to "false",
         "hide_feed_suggestions" to "true",
         "hide_feed_collections" to "false", "feed_layout_diagnostics" to "false",
-        "hide_avatar_daily" to "false", "hide_feed_listen" to "false",
+        "hide_avatar_daily" to "false", "hide_feed_listen" to "true",
     )
     val numericRanges = mapOf("top_count" to 1..4, "top_width" to -20..20,
         "top_scale" to 85..110, "top_offset" to -15..15, "bottom_height" to 45..76,
@@ -102,7 +107,7 @@ internal object LayoutOptions {
 }
 
 internal val ModuleSettings.Appearance.topMode get() = if (hideChannels) "hidden" else
-    LayoutOptions.value(options, "top_mode").takeIf { it in setOf("expanded", "collapsed", "hidden") } ?: "collapsed"
+    LayoutOptions.value(options, "top_mode").takeIf { it in setOf("expanded", "collapsed", "hidden") } ?: "expanded"
 internal fun ModuleSettings.Appearance.option(key: String) = LayoutOptions.value(options, key)
 internal fun ModuleSettings.Appearance.number(key: String, min: Int, max: Int) = LayoutOptions.number(options, key, min, max)
 internal fun ModuleSettings.Appearance.flag(key: String) = option(key) == "true"

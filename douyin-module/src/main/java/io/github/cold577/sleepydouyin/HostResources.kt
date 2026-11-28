@@ -13,6 +13,7 @@ internal object HostResources {
         V410("41.0.0", "41.0.0/410000 resource table"),
         V411("41.1.0", "41.1.0/410101 resource table"),
         V412("41.2.0", "41.2.0/410201 resource table"),
+        V413("41.3.0", "41.3.0/410301 resource table"),
         UNKNOWN(null, "unrecognized resource table")
     }
     private data class RoleIds(val v410: Int, val v411: Int, val v412: Int) {
@@ -20,6 +21,7 @@ internal object HostResources {
             Profile.V410 -> v410
             Profile.V411 -> v411
             Profile.V412 -> v412
+            Profile.V413 -> 0
             Profile.UNKNOWN -> 0
         }
     }
@@ -82,10 +84,43 @@ internal object HostResources {
         "p38" to RoleIds(0x7f0a6b6c, 0x7f0a6b2a, 0x7f0a6a83), // p38 → p2f → px_
         "p4d" to RoleIds(0x7f0a6b75, 0x7f0a6b34, 0x7f0a6a8c), // p4d → p2o → pyg
     )
+    private val ids413 = mapOf(
+        "i6" to 0x7f0a01db, "bottom_space" to 0x7f0a0bed, "a9=" to 0x7f0a0c61,
+        "bi8" to 0x7f0a0e2d, "cfd" to 0x7f0a13e8, "cu9" to 0x7f0a16c7,
+        "dfi" to 0x7f0a1a88, "d_k" to 0x7f0a204e, "egf" to 0x7f0a210c,
+        "ekx" to 0x7f0a226b, "comment_container" to 0x7f0a2442,
+        "comment_action" to 0x7f0a258c, "comment_panel" to 0x7f0a2442,
+        "comment_header" to 0x7f0a2555, "comment_sheet_413" to 0x7f0a4211, "comment_composer_413" to 0x7f0a24ba,
+        "comment_composer_edit_413" to 0x7f0a2459, "comment_composer_field_413" to 0x7f0a16b5,
+        "gv8" to 0x7f0a304f, "i=d" to 0x7f0a3ed5, "i=t" to 0x7f0a3ee6,
+        "i+i" to 0x7f0a3f54, "i+o" to 0x7f0a3f59, "i+q" to 0x7f0a3f5b,
+        "jww" to 0x7f0a4304, "lt3" to 0x7f0a4f74, "mht" to 0x7f0a5422,
+        "oj_" to 0x7f0a611d, "okd" to 0x7f0a6123, "p0a" to 0x7f0a69e8,
+        "p_l" to 0x7f0a6bac, "qdq" to 0x7f0a6c94, "ro0" to 0x7f0a74a5,
+        "uj8" to 0x7f0a86a1, "share_container" to 0x7f0a9cc7,
+        "share_action" to 0x7f0aa8f4, "x5b" to 0x7f0a9cd3, "yaq" to 0x7f0a9e48,
+        "0p0" to 0x7f0aaeff, "1os" to 0x7f0ab375, "1o6" to 0x7f0ab383,
+        "2sx" to 0x7f0abc1e, "2t-" to 0x7f0abc55, "2vg" to 0x7f0abc85,
+        "2wc" to 0x7f0abaed, "5e1" to 0x7f0acaf2, "5_6" to 0x7f0acff9,
+        "6n8" to 0x7f0ad2ba, "6r7" to 0x7f0ad359, "6tb" to 0x7f0ad352, "home_feed_pager" to 0x7f0acc69,
+        "msg_et" to 0x7f0a7bf4, "mxl" to 0x7f0a568e, "mwq" to 0x7f0a5667,
+        "csw" to 0x7f0a165d, "cmv" to 0x7f0a1567, "fiw" to 0x7f0a27af,
+        "weu" to 0x7f0a9279, "i8+" to 0x7f0a3ec2, "jcp" to 0x7f0a3fe9,
+        "user_avatar" to 0x7f0ad2af, "p38" to 0x7f0a6a90, "p4d" to 0x7f0a6a9a,
+        "follow_button" to 0x7f0a4552, "music_entry" to 0x7f0a2710,
+        "music_cover" to 0x7f0a7cc5, "music_entry_frame" to 0x7f0ad208,
+        "music_alternate_disc_413" to 0x7f0a7db4, "music_alternate_cover_413" to 0x7f0a7db2,
+        "avatar_live_layout" to 0x7f0a1117,
+        "dock_destination_413" to 0x7f0ab382, "bottom_tab_line_413" to 0x7f0a16b6,
+        "profile_main_list_413" to 0x7f0a3f54,
+        "groupon_viewport_413" to 0x7f0a2127, "groupon_fragment_413" to 0x7f0a4313,
+        "inbox_host_413" to 0x7f0a69f7, "top_channel_overflow_413" to 0x7f0ad286,
+    )
     private val anchors = mapOf(
         Profile.V410 to listOf(0x7f0a5059 to "lt3", 0x7f0abca6 to "2wc", 0x7f0accda to "5e1"),
         Profile.V411 to listOf(0x7f0a4ffe to "lrp", 0x7f0abbf8 to "2rx", 0x7f0acc14 to "4+3"),
         Profile.V412 to listOf(0x7f0a4f73 to "ln_", 0x7f0abaec to "2la", 0x7f0acaf1 to "46z"),
+        Profile.V413 to listOf(0x7f0a4f74 to "ln_", 0x7f0abaed to "2la", 0x7f0acaf2 to "46z"),
     )
 
     private fun profile(resources: Resources): Profile = profiles.getOrPut(resources) {
@@ -110,12 +145,26 @@ internal object HostResources {
     }
 
     fun id(resources: Resources, roleKey: String): Int = synchronized(profiles) {
-        roles[roleKey]?.forProfile(profile(resources)) ?: 0
+        val detected = profile(resources)
+        if (detected == Profile.V413) ids413[roleKey] ?: 0 else {
+            val legacyRole = when (roleKey) {
+                "comment_action" -> "comment_container"
+                "share_action" -> "share_container"
+                "comment_panel", "follow_button", "music_entry", "music_cover" -> return@synchronized 0
+                else -> roleKey
+            }
+            roles[legacyRole]?.forProfile(detected) ?: 0
+        }
     }
 
     fun describe(resources: Resources): String = synchronized(profiles) {
         val detected = profile(resources)
-        "host resources profile=${detected.label} resolved=${if (detected == Profile.UNKNOWN) 0 else roles.size}/${roles.size}"
+        val resolved = when (detected) {
+            Profile.V413 -> ids413.size
+            Profile.UNKNOWN -> 0
+            else -> roles.size
+        }
+        "host resources profile=${detected.label} resolved=$resolved/${if (detected == Profile.V413) ids413.size else roles.size}"
     }
 }
 
@@ -126,6 +175,7 @@ internal class HostResourceIds(resources: Resources) {
     val authorAvatarRoot = HostResources.id(resources, "i8+")
     val authorDailyRing = HostResources.id(resources, "jcp")
     val authorAvatar = HostResources.id(resources, "user_avatar")
+    val authorLiveAvatar = HostResources.id(resources, "avatar_live_layout")
     val feedListenEntry = HostResources.id(resources, "p38")
     val feedListenLabel = HostResources.id(resources, "p4d")
     val suggestionRow = HostResources.id(resources, "csw")
@@ -144,17 +194,27 @@ internal class HostResourceIds(resources: Resources) {
     val mallPage = HostResources.id(resources, "ekx")
     val comment = HostResources.id(resources, "comment_container")
     val like = HostResources.id(resources, "gv8")
+    val commentAction = HostResources.id(resources, "comment_action")
+    val commentPanel = HostResources.id(resources, "comment_panel")
+    val commentHeader = HostResources.id(resources, "comment_header")
+    val commentSheet = HostResources.id(resources, "comment_sheet_413")
+    val commentComposer = HostResources.id(resources, "comment_composer_413")
+    val commentComposerEdit = HostResources.id(resources, "comment_composer_edit_413")
+    val commentComposerField = HostResources.id(resources, "comment_composer_field_413")
     val letterboxContainer = HostResources.id(resources, "i=d")
     val letterboxImage = HostResources.id(resources, "i=t")
     val articleLeftMask = HostResources.id(resources, "i+i")
     val articleRightMask = HostResources.id(resources, "i+o")
     val articleTopBar = HostResources.id(resources, "i+q")
     val grouponHost = HostResources.id(resources, "jww")
+    val grouponViewport413 = HostResources.id(resources, "groupon_viewport_413")
+    val grouponFragment413 = HostResources.id(resources, "groupon_fragment_413")
     val topChannels = HostResources.id(resources, "lt3")
     val photoScale = HostResources.id(resources, "mht")
     val liveImage1 = HostResources.id(resources, "oj_")
     val liveImage2 = HostResources.id(resources, "okd")
     val inboxHost = HostResources.id(resources, "p0a")
+    val inboxHost413 = HostResources.id(resources, "inbox_host_413")
     val liveCaption = HostResources.id(resources, "p_l")
     val photoImage = HostResources.id(resources, "qdq")
     val bottomDivider = HostResources.id(resources, "ro0")
@@ -162,11 +222,14 @@ internal class HostResourceIds(resources: Resources) {
     val chatInput = HostResources.id(resources, "mxl")
     val chatBottom = HostResources.id(resources, "mwq")
     val chatPanel = HostResources.id(resources, "uj8")
-    val share = HostResources.id(resources, "share_container")
+    val share = HostResources.id(resources, "share_action")
     val feedImage = HostResources.id(resources, "x5b")
     val mallHost = HostResources.id(resources, "yaq")
     val bottomLabel = HostResources.id(resources, "0p0")
     val dockDestination = HostResources.id(resources, "1os")
+    val dockDestination413 = HostResources.id(resources, "dock_destination_413")
+    val bottomTabLine413 = HostResources.id(resources, "bottom_tab_line_413")
+    val profileMainList413 = HostResources.id(resources, "profile_main_list_413")
     val unreadBadge = HostResources.id(resources, "1o6")
     val topIcon = HostResources.id(resources, "2sx")
     val topLeftHost = HostResources.id(resources, "2t-")
@@ -176,5 +239,13 @@ internal class HostResourceIds(resources: Resources) {
     val bottomMask = HostResources.id(resources, "5_6")
     val topDecoration = HostResources.id(resources, "6n8")
     val topIndicator = HostResources.id(resources, "6r7")
+    val topChannelOverflow413 = HostResources.id(resources, "top_channel_overflow_413")
     val feedPagerParent = HostResources.id(resources, "6tb")
+    val homeFeedPager = HostResources.id(resources, "home_feed_pager")
+    val followButton = HostResources.id(resources, "follow_button")
+    val musicEntry = HostResources.id(resources, "music_entry")
+    val musicCover = HostResources.id(resources, "music_cover")
+    val musicEntryFrame = HostResources.id(resources, "music_entry_frame")
+    val musicAlternateDisc = HostResources.id(resources, "music_alternate_disc_413")
+    val musicAlternateCover = HostResources.id(resources, "music_alternate_cover_413")
 }

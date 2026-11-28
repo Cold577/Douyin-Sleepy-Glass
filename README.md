@@ -2,9 +2,15 @@
 
 抖音独立液态玻璃模块。作者：**Cold577 / Lingion**。Lingion 是 Sleepy 的开发者，Cold577 负责抖音模块适配。
 
-使用 Compose 与 Sleepy 液态玻璃运行库；宿主适配独立编写，不包含 DYLT 的代码、接口或渲染模块。当前版本 **0.3.90 / code104**，包名 `io.github.cold577.sleepyliquid`。
+使用 Compose 与 Sleepy 液态玻璃运行库；宿主适配独立编写，不包含 DYLT 的代码、接口或渲染模块。当前版本 **0.3.114 / code128**，包名 `io.github.cold577.sleepyliquid`。
 
-已发布 APK 的 **0.4.2 重建源码**位于 [reconstruction/0.4.2](reconstruction/0.4.2/README.md)。它由 APK 解码生成，包含可重建的 smali 与资源，不是原始 Kotlin 源码快照。根目录 Gradle 工程仍对应 0.3.90 / code104。
+已发布 APK 的 **0.4.2 重建源码**位于 [reconstruction/0.4.2](reconstruction/0.4.2/README.md)。它由 APK 解码生成，包含可重建的 smali 与资源，不是原始 Kotlin 源码快照。根目录 Gradle 工程对应 0.3.114 / code128。
+
+0.3.110 恢复横向频道玻璃 Dock 和四个操作图标的 Sleepy 玻璃轮廓，处理视频音乐面板整组隐藏与团购切出后的底部占位，并移除「横滑 Dock」设置开关。
+
+0.3.109 在抖音 41.3.0 上把半透明底色应用到评论面板，并在打开评论时保留视频尺寸与位置。团购与消息页列表延伸至 Dock 后方，右侧四个半透明图标统一为 26 dp。
+
+0.3.105 针对抖音 41.3.0 恢复首页紧凑频道胶囊和四点抽屉，调整侧栏玻璃图标，默认隐藏听抖音和音乐面板，按当前页面清理团购与朋友页 Dock 附近的底部纯黑背景。设备验证见 [构建记录](VALIDATION.md)。
 
 0.3.86–0.3.90 增加磨砂玻璃与高斯模糊材质、边缘色散调节，并修正始终半透明时二级页面过渡露出背景的问题。抖音右侧点赞、评论、收藏和分享图标可使用玻璃轮廓，支持单独开关；实际机型、页面和选中状态仍需实机验证。
 
@@ -32,7 +38,7 @@
 
 ## 功能
 
-- 抖音顶栏菜单、频道、搜索分为三个独立玻璃部件；中间四点按钮打开频道抽屉，支持展开、折叠、隐藏、逐项保留和独立排序。
+- 抖音顶栏提供圆形菜单、搜索和四点抽屉，紧凑玻璃胶囊优先显示关注与推荐。频道资料不完整时保留抖音原生频道栏。
 - 抖音底部导航使用 Sleepy Dock，支持跟手交互、文字／图标／图文／分组、高度与边距调节；按实际部件下面的页面、视频或图片区域采样。
 - Dock 默认图文，使用 Lucide 简约线性矢量图标，未读消息显示小红点；已明确保存的导航样式继续保留。
 - 设置软件包含主页、设置、关于；卡片使用 Sheet，底栏使用 Pill，选中态使用 Lens。
@@ -47,19 +53,17 @@
 
 ## 安装与构建
 
-已适配的正式版安装包：抖音 **41.0.0 / 410000**、**41.1.0 / 410101**、**41.2.0 / 410201**。41.2.0 已在一台设备上有普通视频及直播预览运行记录，其他 ROM 与场景仍需验证。同名渠道包需匹配已知资源表，极速版待适配。详见 [41.2.0 适配记录](douyin-module/docs/2026-11-19-0372-douyin-4120.md)。模块最低 Android 13（API33），需要支持 libxposed API102 的 LSPosed 环境；KSU 本身不提供应用内 hook。
+已适配的正式版安装包：抖音 **41.0.0 / 410000**、**41.1.0 / 410101**、**41.2.0 / 410201**。41.2.0 已在一台设备上有普通视频及直播预览运行记录。41.3.0 / 410301 已核对 APK、资源表和设备控件映射，新增适配的设备行为仍待验证，详见 [41.3.0 适配记录](douyin-module/docs/2026-11-25-0413-douyin-4130.md)。同名渠道包需匹配已知资源表，极速版待适配。模块最低 Android 13（API33），需要支持 libxposed API102 的 LSPosed 环境；KSU 本身不提供应用内 hook。
 
-需要 JDK17、Android SDK37。设置 `JAVA_HOME` 与 `ANDROID_HOME`，在根目录运行：
+需要 JDK17、Android SDK37 和本机外置 Release 签名材料。Release 默认执行 R8 混淆、资源瘦身、arm64 ABI 限定、zipalign、V2 签名、证书与模块元数据校验。Windows PowerShell 的完整配置见 [Release 构建规范](docs/release-build.md)。
 
-```sh
-./gradlew :douyin-module:assembleDebug --console=plain
+设置 `JAVA_HOME`、`ANDROID_HOME`、`ANDROID_BUILD_TOOLS`、`SLEEPYLIQUID_SIGNING_STORE` 与 `SLEEPYLIQUID_SIGNING_ALIAS`，并安全输入签名密码后，在仓库根目录运行：
+
+```powershell
+./scripts/build-release.ps1 -OutputPath ./outputs/SleepyLiquid-release.apk
 ```
 
-Windows PowerShell 使用 `./gradlew.bat :douyin-module:assembleDebug --console=plain`。
-
-产物：`douyin-module/build/outputs/apk/debug/douyin-module-debug.apk`。
-安装后在 LSPosed 启用模块，作用域选择抖音，然后重新启动抖音。
-本地 debug 签名密钥不入库；其他电脑构建的 debug APK 可能不能直接覆盖现有安装。
+脚本输出 APK 同目录下的 `.resources-removed.txt` 为 R8 未达资源清单。0.4.2 APK 重建不使用此 Gradle 流程，见 [0.4.2 重建说明](reconstruction/0.4.2/README.md)。
 
 ## 渲染来源与验证
 

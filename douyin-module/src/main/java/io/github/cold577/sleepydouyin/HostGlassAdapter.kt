@@ -1,6 +1,7 @@
 package io.github.cold577.sleepydouyin
 
 import android.view.MotionEvent
+import android.view.View
 
 internal interface HostGlassAdapter {
     fun resume()
@@ -11,4 +12,5 @@ internal interface HostGlassAdapter {
     fun pulse(changed: Boolean = false) {}
     fun stopBurst() {}
     fun touch(event: MotionEvent) {}
+    fun consumeActionClick(view: View): Boolean = false
 }

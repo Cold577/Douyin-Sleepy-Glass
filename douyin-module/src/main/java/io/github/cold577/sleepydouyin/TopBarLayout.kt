@@ -94,33 +94,91 @@ internal class TopBarLayout {
     fun cancelPress() { held?.let { presses[it]?.release(); requestFrame() }; held = null }
     var labels: Set<String> = emptySet()
         private set
+    var channelsHost: ViewGroup? = null
+        private set
+    var diagnosticSummary: String = "not scanned"
+        private set
 
-    fun apply(title: ViewGroup, container: FrameLayout, settings: ModuleSettings.Appearance): Map<String, Rect> {
+    fun apply(title: ViewGroup, container: FrameLayout, settings: ModuleSettings.Appearance): Map<String, Rect>? {
         val hostIds = HostResources.ids(title.resources)
-        val channels = title.findViewById<View>(hostIds.topChannels) ?: return emptyMap()
-        val items = ArrayList<Pair<View, String>>()
-        fun visit(node: View) {
-            if (node.javaClass.simpleName == "HomeTopTabItemViewNew") {
-                val label = node.findViewById<TextView>(hostIds.topLabel)?.text?.toString()?.trim().orEmpty()
-                if (label.isNotEmpty()) items.add(node to label)
-            } else if (node is ViewGroup) for (i in 0 until node.childCount) visit(node.getChildAt(i))
+        fun descendants(root: View): List<View> = buildList {
+            fun visit(node: View) {
+                add(node)
+                if (node is ViewGroup) for (index in 0 until node.childCount) visit(node.getChildAt(index))
+            }
+            visit(root)
         }
-        visit(channels)
-        labels = items.map { it.second }.toSet()
+        fun within(view: View, ancestor: View): Boolean =
+            generateSequence(view as View?) { it.parent as? View }.any { it === ancestor }
+        val titleNodes = descendants(title)
+        val navLabels = DouyinModule.NAV_LABELS
+        val navItems = titleNodes.filter { node -> node.javaClass.simpleName == "HomeTopTabItemViewNew" &&
+            generateSequence(node.parent as? View) { it.parent as? View }.takeWhile { it !== title }
+                .all { it.visibility == View.VISIBLE || it.id == hostIds.topChannels } }
+            .mapNotNull { item ->
+                val label = descendants(item).filterIsInstance<TextView>()
+                    .firstOrNull { it.id == hostIds.topLabel }
+                    ?: descendants(item).filterIsInstance<TextView>().firstOrNull {
+                        it.text.toString().trim() in navLabels
+                    }
+                label?.text?.toString()?.trim()?.takeIf { it in navLabels }?.let { item to it }
+            }
+        val mappedChannels = titleNodes.filterIsInstance<ViewGroup>().filter { it.id == hostIds.topChannels }
+            .maxByOrNull { candidate -> navItems.count { (item, _) -> within(item, candidate) } }
+            ?.takeIf { candidate -> navItems.any { (item, _) -> within(item, candidate) } }
+        val inferredChannels = navItems.firstOrNull()?.first?.let { first ->
+            generateSequence(first.parent as? View) { it.parent as? View }
+                .takeWhile { it !== title }
+                .filterIsInstance<ViewGroup>()
+                .firstOrNull { candidate -> navItems.all { (item, _) -> within(item, candidate) } }
+        }
+        val channels = mappedChannels ?: inferredChannels
+        diagnosticSummary = "channels=${channels?.let { resourceName(it) } ?: "-"} " +
+            "mapped=${mappedChannels != null} tabViews=${navItems.size} labels=${navItems.map { it.second }.distinct().size}"
+        if (channels == null || navItems.isEmpty() || container.width <= 0 || container.height <= 0) return null
+        if (channelsHost?.isAttachedToWindow == true && channels !== channelsHost && navItems.size < 2) return null
+        labels = navItems.filter { (item, _) -> within(item, channels) }.map { it.second }.toSet()
         fun hide(node: View, hidden: Boolean, mode: Int = View.INVISIBLE) {
             if (hidden) {
                 visibility.putIfAbsent(node, node.visibility)
                 if (node.visibility != mode) node.visibility = mode
             } else visibility.remove(node)?.let { if (node.visibility != it) node.visibility = it }
         }
-        items.forEach { (view, label) -> hide(view, label in settings.hiddenLabels, View.GONE) }
-        hide(channels, settings.topMode == "hidden")
-        title.findViewById<View>(hostIds.topDecoration)?.let { hide(it, true) }
-        title.findViewById<View>(hostIds.topIndicator)?.let { hide(it, true) }
-        val leftHost = title.findViewById<ViewGroup>(hostIds.topLeftHost) ?: return emptyMap()
-        val rightHost = title.findViewById<ViewGroup>(hostIds.topRightHost) ?: return emptyMap()
-        val left = leftHost.findViewById<View>(hostIds.topIcon) ?: return emptyMap()
-        val right = rightHost.findViewById<View>(hostIds.topIcon) ?: return emptyMap()
+        fun edgeHost(leftEdge: Boolean): ViewGroup? {
+            val titleBounds = Rect()
+            if (!title.getGlobalVisibleRect(titleBounds)) return null
+            val candidates = titleNodes.filterIsInstance<ViewGroup>().mapNotNull { host ->
+                if (host === title || host.width <= 0 || host.width > title.width * .22f) return@mapNotNull null
+                val bounds = Rect()
+                if (!host.getGlobalVisibleRect(bounds)) return@mapNotNull null
+                val center = bounds.exactCenterX()
+                val edgeDistance = if (leftEdge) center - titleBounds.left else titleBounds.right - center
+                val edgeLimit = (titleBounds.width() * .18f).coerceAtLeast(1f)
+                if (edgeDistance > edgeLimit) return@mapNotNull null
+                val icons = descendants(host).filterIsInstance<ImageView>()
+                if (icons.isEmpty()) return@mapNotNull null
+                host to (bounds.width().toLong() * bounds.height())
+            }
+            return candidates.minByOrNull { it.second }?.first
+        }
+        fun iconIn(host: ViewGroup): View? = host.findViewById<View>(hostIds.topIcon)
+            ?: descendants(host).firstOrNull { it is ImageView }
+        fun side(id: Int, left: Boolean): Pair<ViewGroup, View>? {
+            val mapped = title.findViewById<ViewGroup>(id)?.takeIf { it.width > 0 && (it.isShown || it in visibility) }
+            val host = mapped?.takeIf { iconIn(it) != null } ?: edgeHost(left) ?: return null
+            return host to (iconIn(host) ?: return null)
+        }
+        val sides = listOfNotNull(side(hostIds.topLeftHost, true)?.let { Triple("top-menu", it.first, it.second) },
+            side(hostIds.topRightHost, false)?.let { Triple("top-search", it.first, it.second) })
+        val inverse = Matrix()
+        if (!ScreenGeometry.matrix(container).invert(inverse)) {
+            diagnosticSummary += " invalidContainerMatrix=true"
+            return null
+        }
+        channelsHost = channels
+        fun boundsText(view: View): String = Rect().also { view.getGlobalVisibleRect(it) }.toShortString()
+        diagnosticSummary += " sideHosts=${sides.joinToString { resourceName(it.second) }}" +
+            " sideBounds=${sides.joinToString { boundsText(it.second) }} regionsReady=true"
         // Only the title branch may overflow. No feed/player/window layout rules change.
         var branch: ViewGroup? = container
         while (branch != null) {
@@ -131,34 +189,27 @@ internal class TopBarLayout {
             branch = node.parent as? ViewGroup
         }
         val density = title.resources.displayMetrics.density
-        for ((host, inward) in listOf(leftHost to 8f, rightHost to -8f)) {
+        pressIcons.clear()
+        pressHosts.clear()
+        for ((name, host, icon) in sides) {
+            val inward = if (name == "top-menu") 8f else -8f
             val original = translations.getOrPut(host) { host.translationX }
             val target = original + inward * density
             if (host.translationX != target) host.translationX = target
-        }
-        // Glyph size changes independently of its parent's touch target.
-        for (icon in listOf(left, right)) {
             scales.getOrPut(icon) { icon.scaleX to icon.scaleY }
-            val name = if (icon === left) "top-menu" else "top-search"
             applyPressScale(name, icon)
             if (icon is ImageView) iconTints.getOrPut(icon) { IconTint(icon.colorFilter) }
+            val enabled = settings.flag(if (name == "top-menu") "top_menu" else "top_search")
+            hide(host, !enabled)
+            pressIcons[name] = icon
+            if (enabled) pressHosts[name] = host
         }
-        hide(leftHost, !settings.flag("top_menu")); hide(rightHost, !settings.flag("top_search"))
-        pressIcons["top-menu"] = left; pressIcons["top-search"] = right
-        pressHosts.clear()
-        if (settings.flag("top_menu")) pressHosts["top-menu"] = leftHost
-        if (settings.flag("top_search")) pressHosts["top-search"] = rightHost
-        val inverse = Matrix()
-        if (!ScreenGeometry.matrix(container).invert(inverse)) return emptyMap()
         fun local(node: View): RectF = RectF(0f, 0f, node.width.toFloat(), node.height.toFloat()).also {
             Matrix().apply { setConcat(inverse, ScreenGeometry.matrix(node)) }.mapRect(it)
         }
         val inset = (2 * density).roundToInt()
         val height = container.height
         val diameter = (height - inset * 2).coerceAtMost((40 * density).roundToInt()).coerceAtLeast(1)
-        val hasMenu = settings.flag("top_menu")
-        val hasSearch = settings.flag("top_search")
-        val hasChannels = settings.topMode != "hidden"
         fun circle(node: View): Rect {
             val safe = (8 * density).roundToInt()
             val half = (diameter + 1) / 2
@@ -168,31 +219,35 @@ internal class TopBarLayout {
             val top = (height - diameter) / 2
             return Rect(center - diameter / 2, top, center + (diameter + 1) / 2, top + diameter)
         }
-        val menu = circle(leftHost); val search = circle(rightHost)
-        centerGlyph(left, menu, container, inverse)
-        centerGlyph(right, search, container, inverse)
         val result = linkedMapOf<String, Rect>()
-        if (hasMenu) result["top-menu"] = menu
-        if (hasSearch) result["top-search"] = search
-        if (hasChannels) {
-            val availableLeft = if (hasMenu) menu.right + 8 * density else 12 * density
-            val availableRight = if (hasSearch) search.left - 8 * density else container.width - 12 * density
-            val maximumWidth = (availableRight - availableLeft).coerceAtLeast(96 * density)
-            val count = minOf(settings.number("top_count", 1, 4),
-                items.count { it.second !in settings.hiddenLabels }.coerceAtLeast(1))
-            // Keep the circle and capsule shapes, joined at their optical edges.
-            // Hidden choices must not reserve empty space in the visible group.
-            val drawerWidth = if (settings.flag("top_drawer")) 48 else 0
-            val width = ((drawerWidth + count * 42) * density +
-                settings.number("top_width", -20, 20) * density).coerceIn(96 * density, maximumWidth)
-            val body = minOf((height - inset * 2).toFloat(), 40 * density)
-            val y = height / 2f + settings.number("top_offset", -15, 15) * density
-            val x = (availableLeft + availableRight) / 2f
-            result["top-channels"] = Rect((x - width / 2).roundToInt(), (y - body / 2).roundToInt(),
-                (x + width / 2).roundToInt(), (y + body / 2).roundToInt())
+        for ((name, host, icon) in sides) {
+            val region = circle(host)
+            centerGlyph(icon, region, container, inverse)
+            if (name in pressHosts) result[name] = region
         }
+        if (channels !== container && !within(container, channels) && channels.isShown &&
+            settings.topMode != "hidden") {
+            val gap = (8 * density).roundToInt()
+            val left = (result["top-menu"]?.right ?: gap) + gap
+            val right = (result["top-search"]?.left ?: container.width - gap) - gap
+            val count = minOf(settings.number("top_count", 1, 4), labels.count { it !in settings.hiddenLabels })
+            val minimumWidth = (96 * density).roundToInt()
+            val drawerWidth = if (settings.flag("top_drawer")) 48 else 0
+            if (count > 0 && right - left >= minimumWidth) {
+                val width = ((drawerWidth + count * 42 + settings.number("top_width", -20, 20)) * density)
+                    .roundToInt().coerceIn(minimumWidth, right - left)
+                val x = (left + right - width) / 2
+                val y = (height - diameter) / 2 + (settings.number("top_offset", -15, 15) * density).roundToInt()
+                result["top-channels"] = Rect(x, y, x + width, y + diameter)
+            }
+        }
+        diagnosticSummary += " regions=${result.keys.joinToString(",")}"
         return result
     }
+
+    private fun resourceName(view: View): String = runCatching {
+        view.resources.getResourceEntryName(view.id)
+    }.getOrDefault("-")
 
     /** Apply the channel theme to native side glyphs before the same frame is drawn. */
     fun updateForeground(dark: Boolean) {
@@ -258,6 +313,8 @@ internal class TopBarLayout {
     }
 
     fun restore() {
+        channelsHost = null
+        labels = emptySet()
         if (framePending) choreographer.removeFrameCallback(frame)
         framePending = false; frameTime = 0L; held = null
         presses.values.forEach { it.reset() }

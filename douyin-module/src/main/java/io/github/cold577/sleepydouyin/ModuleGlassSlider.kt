@@ -252,6 +252,8 @@ internal fun ModuleGlassSlider(value: Float, onChange: (Float) -> Unit,
                 // the parameter row for every spring frame. Idle has no shader.
                 drawRoundRect(Color.White.copy(alpha = 1f - motion.lift * (if (lightweight) .26f else 1f)),
                     cornerRadius = CornerRadius(size.height / 2))
+                drawRoundRect(colors.onSurface.copy(alpha = .38f),
+                    cornerRadius = CornerRadius(size.height / 2), style = Stroke(1.dp.toPx()))
             })
     }
 }

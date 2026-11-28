@@ -18,7 +18,7 @@ internal data class PaneDockSpec(
 )
 
 /** Retains native navigation targets and real unread counts. */
-internal class HostDockBinding(val native: View, private val pane: GlassPane, private val compact: Boolean,
+internal class HostDockBinding(val native: View, val pane: GlassPane?, private val compact: Boolean,
     private val decoration: View? = null, private val openDrawer: (() -> Unit)? = null,
     private val afterAction: () -> Unit) {
     private val hostIds = HostResources.ids(native.resources)
@@ -32,14 +32,22 @@ internal class HostDockBinding(val native: View, private val pane: GlassPane, pr
     private var publisher: View? = null
     private var quickAction: DockAction? = null
     private var quickPresentation: DockAction? = null
+    private var lastClick = "none"
     private data class BadgeState(var seenAt: Long, var zeros: Int, var text: String?)
     private val unread = java.util.WeakHashMap<View, BadgeState>()
     private var settings = ModuleSettings.Appearance()
     private var closed = false
+    var presenting = false
+        private set
+    var selectedChannel: String? = null
+        private set
+    private var selectedLabel: String? = null
     private var description = JSONObject().put("state", "awaiting-native-tabs")
     private var windowStart = 0
     private val select: (Int) -> Unit = { index ->
-        targets.getOrNull(index)?.takeIf { it.isAttachedToWindow && it.isEnabled }?.performClick()
+        val target = targets.getOrNull(index)
+        val accepted = target?.takeIf { it.isAttachedToWindow && it.isEnabled }?.performClick() == true
+        lastClick = "tabIndex=$index attached=${target?.isAttachedToWindow == true} accepted=$accepted"
         afterAction()
     }
     private val publish: () -> Unit = {
@@ -47,7 +55,7 @@ internal class HostDockBinding(val native: View, private val pane: GlassPane, pr
         afterAction()
     }
     fun update(appearance: ModuleSettings.Appearance, force: Boolean = false) {
-        settings = appearance; pane.setAppearance(appearance); refresh(force)
+        settings = appearance; pane?.setAppearance(appearance); refresh(force)
     }
     fun setShortcut(action: DockAction?) {
         quickAction = action
@@ -59,13 +67,14 @@ internal class HostDockBinding(val native: View, private val pane: GlassPane, pr
         }
         if (previous !== quickPresentation) refresh(force = true)
     }
-    fun isHomeDestination(): Boolean = description.optString("selected") == "首页"
+    fun selectedDestination(): String? = selectedLabel.takeUnless { compact }
+    fun isHomeDestination(): Boolean = selectedDestination() == "首页"
     fun drawerItems(): List<ChannelAction> {
         val order = LayoutOptions.ordered(settings.options, "drawer_order")
         return catalog.filter { it.second !in settings.hiddenLabels && it.first.isEnabled }
             .sortedWith(compareBy<Triple<View, String, TextView>> {
                 order.indexOf(it.second).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE
-            }).map { (target, label, _) -> ChannelAction(label, NativeTopTabState.selected(target) == true) {
+            }).map { (target, label, _) -> ChannelAction(label, label == selectedChannel) {
                 if (target.isAttachedToWindow && target.isEnabled) target.performClick()
                 afterAction()
             } }
@@ -76,33 +85,89 @@ internal class HostDockBinding(val native: View, private val pane: GlassPane, pr
         if (!force && now - lastRead < 120) return
         lastRead = now
         val nodes = descendants(native)
-        val entries = nodes.filter { if (compact) it.javaClass.simpleName == "HomeTopTabItemViewNew"
-            else it.javaClass.name == "com.ss.android.ugc.aweme.homepage.tab.ui.bottom.BottomTab" }
+        val knownLabels = if (compact) DouyinModule.NAV_LABELS else NAVIGATION_LABELS
+        val entries = nodes.filter { if (compact) it.javaClass.simpleName == "HomeTopTabItemViewNew" &&
+            generateSequence(it.parent as? View) { parent -> parent.parent as? View }
+                .takeWhile { parent -> parent !== native }.all { parent -> parent.visibility == View.VISIBLE && parent.alpha > 0f }
+            else it.javaClass.simpleName == "BottomTab" && it.isShown }
             .mapNotNull { target ->
                 val label = descendants(target).filterIsInstance<TextView>()
-                    .firstOrNull { it.id == if (compact) hostIds.topLabel else hostIds.bottomLabel } ?: return@mapNotNull null
+                    .firstOrNull { it.id == (if (compact) hostIds.topLabel else hostIds.bottomLabel) &&
+                        it.text.toString().trim() in knownLabels }
+                    ?: descendants(target).filterIsInstance<TextView>().firstOrNull { it.text.toString().trim() in knownLabels }
+                    ?: return@mapNotNull null
                 val text = label.text.toString().trim()
                 if (text.isEmpty()) null else Triple(target, text, label)
             }.sortedBy { (target, _, _) -> IntArray(2).also { target.getLocationOnScreen(it) }[0] }
-        catalog = entries
+        fun visibleTab(entry: Triple<View, String, TextView>): Boolean =
+            entry.first.isShown && entry.first.alpha > 0f
+        val selections = sequence {
+            if (compact) {
+                yield(entries.filter { NativeTopTabState.selected(it.first) == true })
+                if (hostIds.homeFeedPager != 0) yield(entries.filter { NativeTopTabState.selected(it.first, styled = true) == true })
+            }
+            yield(entries.filter { (target, _, label) -> target.isSelected || label.isSelected })
+            yield(entries.filter { (target, _, label) -> target.isActivated || label.isActivated })
+        }
+        val selected = selections.map { candidates ->
+            candidates.filter(::visibleTab).ifEmpty { candidates }
+        }.firstOrNull { candidates ->
+            val first = candidates.firstOrNull() ?: return@firstOrNull false
+            candidates.all { if (compact) it.second == first.second else it.first === first.first }
+        }.orEmpty()
+        val selectedEntry = selected.firstOrNull()
+        val nextCatalog = if (compact) entries.groupBy { it.second }.values.map { copies ->
+            copies.firstOrNull { it === selectedEntry } ?: copies.firstOrNull(::visibleTab) ?: copies.first()
+        } else entries
         if (!compact) {
             val labels = entries.map { it.second }.toSet()
             if (labels.isNotEmpty() && labels != reported) { reported = labels; ModuleSettings.reportBottomLabels(native.context, labels) }
         }
-        val selected = entries.filter { (target, _, label) -> if (compact) NativeTopTabState.selected(target) == true
-            else target.isSelected || target.isActivated || label.isSelected || label.isActivated }
-        description = JSONObject().put("items", JSONArray(entries.map { it.second })).put("selectedCount", selected.size)
-        if (entries.isEmpty() || (!compact && entries.size !in 3..5) || selected.size != 1) {
-            description.put("state", "native-fallback-ambiguous-selection")
-            releasePresentation(); pane.setDock(null); targets = emptyList(); publisher = null
+        val activeLabel = selectedEntry?.second
+        description = JSONObject().put("items", JSONArray(entries.map { it.second }))
+            .put("tabViews", nodes.count { it.javaClass.simpleName == "BottomTab" })
+            .put("labelMatches", entries.size).put("selectedCount", selected.size)
+        if (pane == null) {
+            catalog = nextCatalog
+            selectedChannel = activeLabel?.takeIf { it in DouyinModule.NAV_LABELS }
+                ?: selectedChannel?.takeIf { label -> catalog.any { it.second == label } }
+            description.put("state", "native-channels").put("selected", selectedChannel ?: JSONObject.NULL)
             return
         }
-        val current = selected.single().first
+        if (compact && nextCatalog.none { it.first.isEnabled && visibleTab(it) }) {
+            releasePresentation()
+            pane.setDock(null)
+            catalog = nextCatalog
+            targets = emptyList()
+            selectedChannel = activeLabel?.takeIf { it in DouyinModule.NAV_LABELS }
+                ?: selectedChannel?.takeIf { label -> catalog.any { it.second == label } }
+            description.put("state", "native-fallback-incomplete-catalog")
+            return
+        }
+        val canShowUnselected = compact && hostIds.homeFeedPager != 0 && nextCatalog.size >= 2
+        if (entries.isEmpty() || (!compact && entries.size !in 3..5) || (selectedEntry == null && !canShowUnselected)) {
+            if (presenting && native.isAttachedToWindow && targets.any { it.isAttachedToWindow }) {
+                description.put("state", "dock-retained")
+                syncNativePresentation()
+                return
+            }
+            description.put("state", "native-fallback-ambiguous-selection")
+            releasePresentation(); pane.setDock(null)
+            catalog = emptyList(); targets = emptyList(); publisher = null
+            selectedLabel = null; selectedChannel = null
+            return
+        }
+        catalog = nextCatalog
+        val current = selectedEntry?.first ?: catalog.firstOrNull { it.second == selectedChannel }?.first
+        if (activeLabel != null) {
+            selectedLabel = activeLabel.takeIf { it in NAVIGATION_LABELS }
+            selectedChannel = activeLabel.takeIf { compact && it in DouyinModule.NAV_LABELS }
+        }
         val hiddenBottom = LayoutOptions.ordered(settings.options, "hidden_bottom").toSet()
         val profile = entries.firstOrNull { it.second == "我" && it.first.visibility == View.VISIBLE && it.first.isEnabled }?.first
         val profileButton = !compact && settings.flag("publish_button") && settings.flag("publish_as_profile") && profile != null
         val order = LayoutOptions.ordered(settings.options, "top_order")
-        val visible = entries.filter { (target, label, _) ->
+        val visible = catalog.filter { (target, label, _) ->
             if (compact) label !in settings.hiddenLabels else label !in hiddenBottom &&
                 !(profileButton && label == "我") && target.visibility == View.VISIBLE
         }.let { list -> if (compact && order.isNotEmpty()) list.sortedBy {
@@ -118,9 +183,16 @@ internal class HostDockBinding(val native: View, private val pane: GlassPane, pr
                     window = window.dropLast(1) + visible.first { it.first === current }
             } else {
                 val index = visible.indexOfFirst { it.first === current }
-                windowStart = if (index < 0) 0 else (index - count / 2).coerceIn(0, (visible.size - count).coerceAtLeast(0))
+                windowStart = (if (index < 0) windowStart else index - count / 2)
+                    .coerceIn(0, (visible.size - count).coerceAtLeast(0))
                 window = visible.drop(windowStart).take(count)
             }
+        }
+        if (compact && window.isEmpty()) {
+            releasePresentation()
+            pane.setDock(null)
+            targets = emptyList()
+            return
         }
         targets = window.map { it.first }
         publisher = if (compact || !settings.flag("publish_button")) null else if (profileButton) profile else nodes.firstOrNull {
@@ -142,8 +214,8 @@ internal class HostDockBinding(val native: View, private val pane: GlassPane, pr
                 labelGap = if (compact) 2f else 1f)
         }
         pane.appearance.followForeground(window.map { it.third })
-        native.alpha = 0f; decoration?.alpha = 0f
-        native.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        presenting = true
+        syncNativePresentation()
         pane.setDock(PaneDockSpec(items, window.indexOfFirst { it.first === current }, compact,
             if (compact) DockForeground(labelsRaised = true) else DockForeground(settings.raisedLabels, settings.raisedIcons, settings.raisedBadges),
             select, if (publisher != null) publish else null, if (compact && settings.flag("top_drawer")) openDrawer else null, settings,
@@ -151,11 +223,15 @@ internal class HostDockBinding(val native: View, private val pane: GlassPane, pr
             publishLabel = if (profileButton) "个人主页" else "发布",
             publishSelected = profileButton && current === profile,
             shortcut = if (!compact && settings.flag("shortcut_enabled")) quickPresentation else null))
-        description.put("state", "dock").put("selected", selected.single().second)
+        description.put("state", if (selectedEntry == null) "dock-awaiting-selection" else "dock")
+            .put("selected", activeLabel ?: JSONObject.NULL)
             .put("window", JSONArray(window.map { it.second })).put("mode", if (compact) settings.topMode else style)
             .put("shortcut", quickPresentation?.label).put("shortcutEnabled", quickPresentation?.enabled ?: false)
     }
-    fun describe(): JSONObject = description
+    fun describe(): JSONObject = JSONObject(description.toString())
+        .put("panePresented", pane?.view?.visibility == View.VISIBLE)
+        .put("nativeAlpha", native.alpha)
+        .put("lastClick", lastClick)
     private fun readBadge(target: View, now: Long): BadgeState? {
         val badge = descendants(target).firstOrNull { node ->
             node.id == hostIds.unreadBadge && generateSequence<View>(node) { it.parent as? View }
@@ -175,14 +251,34 @@ internal class HostDockBinding(val native: View, private val pane: GlassPane, pr
         }
         return null
     }
+    fun syncNativePresentation() {
+        if (!presenting || !native.isAttachedToWindow) return
+        if (native.alpha != 0f) native.alpha = 0f
+        if (decoration != null && decoration.alpha != 0f) decoration.alpha = 0f
+        if (native.importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS)
+            native.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    }
+
     private fun releasePresentation() {
+        if (!presenting) return
+        presenting = false
         if (native.alpha == 0f) native.alpha = alpha
         if (decoration?.alpha == 0f && decorationAlpha != null) decoration.alpha = decorationAlpha
         native.importantForAccessibility = accessibility
     }
-    fun close() { if (!closed) { closed = true; releasePresentation(); pane.setDock(null) } }
+    fun close() {
+        if (!closed) {
+            closed = true
+            releasePresentation()
+            pane?.setDock(null)
+        }
+    }
     private fun descendants(root: View): List<View> = buildList {
         fun visit(node: View) { add(node); if (node is ViewGroup) for (i in 0 until node.childCount) visit(node.getChildAt(i)) }
         visit(root)
+    }
+
+    private companion object {
+        val NAVIGATION_LABELS = setOf("首页", "商城", "朋友", "消息", "我", "团购")
     }
 }

@@ -25,6 +25,7 @@ internal data class ModuleAppState(
     val topGlass: Boolean,
     val bottomGlass: Boolean,
     val immersive: Boolean,
+    val immersiveStatusBar: Boolean,
     val hideChannels: Boolean,
     val hiddenLabels: Set<String>,
     val labels: List<String>,
@@ -120,6 +121,7 @@ private fun loadState(context: Context, prefs: SharedPreferences, host: Installe
         topGlass = prefs.getBoolean(ModuleSettings.TOP_GLASS, true),
         bottomGlass = prefs.getBoolean(ModuleSettings.BOTTOM_GLASS, true),
         immersive = prefs.getBoolean(ModuleSettings.IMMERSIVE_NAVIGATION, true),
+        immersiveStatusBar = prefs.getBoolean(ModuleSettings.IMMERSIVE_STATUS_BAR, true),
         hideChannels = prefs.getBoolean(ModuleSettings.HIDE_CHANNELS, false),
         hiddenLabels = hidden,
         labels = (ModuleSettings.defaultLabels + prefs.getStringSet(ModuleSettings.KNOWN_LABELS, emptySet()).orEmpty().sorted() + hidden.sorted()).distinct(),
@@ -129,7 +131,7 @@ private fun loadState(context: Context, prefs: SharedPreferences, host: Installe
         raisedBadges = prefs.getBoolean(ModuleSettings.RAISED_BADGES, true),
         options = LayoutOptions.defaults.mapValues { (key, default) ->
             if (key == "top_mode" && !prefs.contains(key) && prefs.getBoolean(ModuleSettings.HIDE_CHANNELS, false)) "hidden"
-            else prefs.getString(key, default) ?: default },
+            else prefs.getString(key, default)?.takeUnless { key == "top_mode" && it == "native" } ?: default },
         host = host, statusTitle = title, statusDetail = detail, confirmed = matching,
         device = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
         feedLayoutReport = prefs.getString(ModuleSettings.FEED_LAYOUT_REPORT, "").orEmpty(),

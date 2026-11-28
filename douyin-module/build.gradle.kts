@@ -6,12 +6,20 @@ plugins {
 android {
     namespace = "io.github.cold577.sleepydouyin"
     compileSdk = 37
+    packaging {
+        resources {
+            excludes += "/DebugProbesKt.bin"
+        }
+    }
     defaultConfig {
         applicationId = "io.github.cold577.sleepyliquid"
         minSdk = 33
         targetSdk = 35
-        versionCode = 104
-        versionName = "0.3.90"
+        versionCode = 128
+        versionName = "0.3.114"
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
     buildFeatures { compose = true; buildConfig = true }
     val releaseStorePath = System.getenv("SLEEPYLIQUID_SIGNING_STORE")
@@ -31,7 +39,12 @@ android {
         getByName("release") {
             signingConfig = signingConfigs.getByName("publication")
             isDebuggable = false
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
     compileOptions {

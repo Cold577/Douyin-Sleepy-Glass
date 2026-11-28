@@ -3,12 +3,13 @@ package io.github.cold577.sleepydouyin
 import android.view.Surface
 import android.view.SurfaceView
 import android.graphics.Bitmap
+import android.graphics.Point
 import java.lang.ref.Reference
 import java.lang.reflect.Field
 import java.lang.reflect.Modifier
 import java.util.WeakHashMap
 
-/** Read host-owned bindings from the inspected 41.0.0, 41.1.0 and 41.2.0 contracts.
+/** Read host-owned bindings from the inspected Douyin 41.x contracts.
  * Never create a Surface, invoke allocating getters or change player options.
  * Feed and live contracts are optional independently. Reflection discovery is
  * cached per class; a missing live field does not discard the feed binding.
@@ -42,6 +43,8 @@ internal class VideoSurfaceResolver(private val loader: ClassLoader) {
 
     private val container = type("com.ss.android.ugc.aweme.player.sdk.util.SurfaceControlContainer")
     private val pixels = field(container, "mSurface", Surface::class.java)
+    private val bufferWidth = field(container, "LIZJ", Int::class.javaPrimitiveType)
+    private val bufferHeight = field(container, "LIZLLL", Int::class.javaPrimitiveType)
     private val bindings = DouyinCompatibility.bindingCandidates.firstNotNullOfOrNull { name ->
         val owner = type(name) ?: return@firstNotNullOfOrNull null
         val map = field(owner, "LJFF", Map::class.java) ?: return@firstNotNullOfOrNull null
@@ -146,10 +149,23 @@ internal class VideoSurfaceResolver(private val loader: ClassLoader) {
             return liveCandidates(view).firstOrNull()?.surface
         }
         val holder = view.holder.surface
-        val map = read(bindings, null) as? Map<*, *> ?: return holder.takeIf { it.isValid }
-        val reference = map[holder] as? Reference<*>
-        val target = reference?.get() ?: return holder.takeIf { it.isValid }
+        val target = boundControl(holder) ?: return holder.takeIf { it.isValid }
         // A bound but unavailable video buffer is not the holder's empty buffer.
         return (read(pixels, target) as? Surface)?.takeIf { it.isValid }
+    }
+
+    private fun boundControl(holder: Surface): Any? {
+        val map = read(bindings, null) as? Map<*, *> ?: return null
+        return (map[holder] as? Reference<*>)?.get()
+    }
+
+    fun bufferSize(view: SurfaceView, surface: Surface, into: Point): Boolean {
+        val control = boundControl(view.holder.surface) ?: return false
+        if (read(pixels, control) !== surface) return false
+        val width = read(bufferWidth, control) as? Int ?: return false
+        val height = read(bufferHeight, control) as? Int ?: return false
+        if (width <= 0 || height <= 0) return false
+        into.set(width, height)
+        return true
     }
 }

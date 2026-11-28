@@ -1,9 +1,11 @@
 package io.github.cold577.sleepydouyin
 
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntRect
@@ -12,14 +14,17 @@ import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassCachedOutlineProfi
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassExactContour
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassExactContourShape
 
-internal enum class SidebarIcon(val option: String, val nativeClass: String, val fill: Float = .82f) {
+internal enum class SidebarIcon(val option: String, val nativeClass: String, val fill: Float = .88f,
+    val replacesGlyph: Boolean = true) {
+    Avatar("sidebar_avatar", "", 1f, false),
     Like("sidebar_like", "DiggAnimationView"),
     Comment("sidebar_comment", "FeedCommentImageView"),
-    Collect("sidebar_collect", "FeedCollectAnimationView", .50f),
+    Collect("sidebar_collect", "FeedCollectAnimationView"),
     Share("sidebar_share", "FeedShareImageView"),
+    Music("sidebar_music", "", 1f, false),
 }
 
-internal data class SidebarIconBounds(val icon: SidebarIcon, val bounds: IntRect)
+internal data class SidebarIconBounds(val icon: SidebarIcon, val bounds: IntRect, val accent: Int = 0)
 
 /** The CPU clip and Sleepy optics use the same closed silhouette. */
 internal class SidebarIconShape(private val icon: SidebarIcon) : Shape, LiquidGlassExactContourShape {
@@ -35,6 +40,11 @@ internal class SidebarIconShape(private val icon: SidebarIcon) : Shape, LiquidGl
     private val entries = ArrayList<Entry>(4)
     private val glyph = Path().apply {
         when (icon) {
+            SidebarIcon.Avatar, SidebarIcon.Music -> {
+                fillType = PathFillType.EvenOdd
+                addOval(Rect(.5f, .5f, 23.5f, 23.5f))
+                addOval(Rect(3.1f, 3.1f, 20.9f, 20.9f))
+            }
             SidebarIcon.Like -> {
                 moveTo(12f, 4.2f)
                 cubicTo(7.8f, -.6f, .5f, 1.2f, .35f, 7.9f)

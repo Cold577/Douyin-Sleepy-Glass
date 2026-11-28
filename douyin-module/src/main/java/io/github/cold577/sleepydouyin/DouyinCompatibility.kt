@@ -8,6 +8,7 @@ internal object DouyinCompatibility {
     data class Build(val name: String, val code: Long, val note: String)
 
     val adaptedBuilds = listOf(
+        Build("41.3.0", 410301L, "41.3.0/410301 resource table inspected; device attachment and feature behavior pending."),
         Build("41.2.0", 410201L, "普通视频已有取帧记录；直播预览已补取帧路径，待实机确认。"),
         Build("41.1.0", 410101L, "普通视频已有接入和取帧记录。"),
         Build("41.0.0", 410000L, "保留原有适配。"),
@@ -17,7 +18,7 @@ internal object DouyinCompatibility {
 
     fun includes(host: InstalledHost): Boolean = adaptedBuilds.any { it.name == host.name && it.code == host.code }
 
-    val bindingCandidates = listOf("X.1E0b", "X.1I4H", "X.1I5f")
+    val bindingCandidates = listOf("X.1U7Q", "X.1E0b", "X.1I4H", "X.1I5f")
 
     fun status(host: InstalledHost?, connected: Boolean): String = when {
         host == null -> "待安装"

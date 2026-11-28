@@ -18,7 +18,6 @@ import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.selection.selectableGroup
@@ -129,7 +128,8 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     private var presentationVisible = true
     // Side glyphs share the host's coordinates. Only interactive
     // Docks need a window-level carrier for their expanding lens and shadow.
-    private val renderHost = if (name == "top-menu" || name == "top-search" || name == "channel-drawer" || name == FEED_SIDEBAR_PANE || name.startsWith("article-glass")) container
+    private val renderHost = if (name == "top-menu" || name == "top-search" || name == "channel-drawer" || name.startsWith("profile-top-") ||
+        name == FEED_SIDEBAR_PANE || name.startsWith("article-glass")) container
         else activity.window.decorView as FrameLayout
     private var region = Rect(0, 0, container.width, container.height)
     private val placementRect = RectF()
@@ -159,8 +159,8 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         visibility = View.INVISIBLE
         setContent { PaneMaterial(image, appearance.dark, separate, dock, bodyHeight, settings, drawer, sidebarButtons, name, nativePress, lightweight.value) }
     }
-    private val touchCarrier = if (name == "bottom") DockTouchCarrier(activity).apply {
-        tag = "sleepy-independent-pane-bottom-carrier"
+    private val touchCarrier = if (name == "bottom" || name == "top-channels") DockTouchCarrier(activity).apply {
+        tag = "sleepy-independent-pane-$name-carrier"
         addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
     } else null
     private val positionedView: View = touchCarrier ?: view
@@ -184,11 +184,12 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         }
     }
 
-    fun bounds(): Rect? = ScreenGeometry.bounds(view)?.takeIf {
-        it.height() < when (name) {
+    fun bounds(): Rect? = ScreenGeometry.bounds(view)?.takeIf { bounds ->
+        val maximumHeight = when (name) {
             "channel-drawer", FEED_SIDEBAR_PANE -> container.rootView.height * 3 / 4
             else -> container.rootView.height / 3
         }
+        bounds.height() <= maximumHeight
     }
 
     fun ownsSampleSource(source: View): Boolean = sampleOwner?.let { owner ->
@@ -211,8 +212,16 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     }
 
     fun bodyBounds(): Rect = RectF(region).let { rect ->
+        fitBottomDock(rect)
         ScreenGeometry.matrix(container).mapRect(rect)
         Rect().also { rect.roundOut(it) }
+    }
+
+    private fun fitBottomDock(rect: RectF) {
+        if (name != "bottom" || dock.value == null) return
+        val density = container.resources.displayMetrics.density
+        rect.top = rect.bottom - settings.value.number("bottom_height", 45, 76) * density
+        rect.offset(0f, -settings.value.number("bottom_offset", -15, 45) * density)
     }
     fun setPresentationVisible(value: Boolean) {
         if (presentationVisible == value) return
@@ -235,8 +244,9 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     }
 
     fun placeSidebar(bounds: Rect, buttons: List<SidebarIconBounds>) {
-        sidebarButtons.value = buttons.map { (icon, rect) ->
-            SidebarIconBounds(icon, IntRect(rect.left - bounds.left, rect.top - bounds.top,
+        sidebarButtons.value = buttons.map { button ->
+            val rect = button.bounds
+            button.copy(bounds = IntRect(rect.left - bounds.left, rect.top - bounds.top,
                 rect.right - bounds.left, rect.bottom - bounds.top))
         }
         place(bounds)
@@ -245,7 +255,8 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     /** Anchor geometry and optical recording bounds are deliberately separate. */
     fun syncPlacement() {
         if (closed) return
-        var shown = presentationVisible && resumed && visible && container.isShown && container.getGlobalVisibleRect(visiblePixels)
+        val hasContent = (name != "bottom" && name != "top-channels") || dock.value != null
+        var shown = hasContent && presentationVisible && resumed && visible && container.isShown && container.getGlobalVisibleRect(visiblePixels)
         var ancestor: View? = container
         while (shown && ancestor != null) {
             if (ancestor.alpha <= 0f) shown = false
@@ -255,6 +266,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         touchCarrier?.visibility = view.visibility
         if (!separate && dock.value != null) region.set(0, 0, container.width, container.height)
         val rect = placementRect.apply { set(region) }
+        fitBottomDock(rect)
         if (renderHost !== container) {
             ScreenGeometry.matrix(container).mapRect(rect)
             renderHost.getLocationOnScreen(hostOrigin)
@@ -263,17 +275,14 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         val density = container.resources.displayMetrics.density
         // A thicker Dock grows upward from the same native safe bottom edge.
         // Its optical carrier never participates in the player's measurement.
-        if (name == "bottom" && dock.value != null) {
-            rect.top = rect.bottom - settings.value.number("bottom_height", 45, 76) * density
-            rect.offset(0f, -settings.value.number("bottom_offset", -15, 45) * density)
-        }
         bodyHeight.value = rect.height() / density
         val overflow = ((if (dock.value != null) 40f else if (nativePress != null) 10f else 0f) * density).roundToInt()
         // Bottom already has horizontal safe margins; the channel Dock needs room at both ends.
         rect.inset(if (separate) -overflow.toFloat() else 0f, -overflow.toFloat())
         val placement = placementPixels.also { rect.roundOut(it) }
-        touchCarrier?.hitBounds?.set(8f * density, rect.top + overflow - placement.top,
-            placement.width() - 8f * density, rect.bottom - overflow - placement.top)
+        val inputInset = if (name == "top-channels") overflow.toFloat() else 8f * density
+        touchCarrier?.hitBounds?.set(inputInset, rect.top + overflow - placement.top,
+            placement.width() - inputInset, rect.bottom - overflow - placement.top)
         val params = positionedView.layoutParams as FrameLayout.LayoutParams
         if (params.width != placement.width() || params.height != placement.height() ||
             params.leftMargin != placement.left || params.topMargin != placement.top) {
@@ -286,6 +295,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     fun setDock(spec: PaneDockSpec?) {
         if (closed || dock.value == spec) return
         dock.value = spec
+        if (spec == null && name == "bottom") restoreNativeFills()
         view.importantForAccessibility = if (spec == null) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             else View.IMPORTANT_FOR_ACCESSIBILITY_YES
         if (!separate) {
@@ -295,14 +305,18 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     }
 
     fun refreshNativeFills() {
+        if (name == "bottom" && dock.value == null) return
         // Article controls replace their exact mask leaves. The surrounding page keeps its own background.
-        if (name.startsWith("article-glass") || name == FEED_SIDEBAR_PANE) return
+        if (name.startsWith("article-glass") || name.startsWith("profile-top-") || name.startsWith("top-") ||
+            name == FEED_SIDEBAR_PANE) return
         fun clear(node: View) {
             if (node.tag?.toString()?.startsWith("sleepy-independent-pane-") == true) return
             val bg = node.background
-            if (node is ViewGroup && bg is ColorDrawable && bg.alpha != 0) {
-                backgrounds[node] = bg
-                node.background = null
+            if (node is ViewGroup && bg != null) {
+                if (bg is ColorDrawable && bg.alpha != 0) {
+                    backgrounds[node] = bg
+                    node.background = null
+                }
             }
             if (node is ViewGroup) for (i in 0 until node.childCount) clear(node.getChildAt(i))
         }
@@ -363,11 +377,15 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         if (closed) return
         if (visible) visibleResets++
         view.visibility = View.INVISIBLE
-        for ((node, drawable) in backgrounds) if (node.background == null) node.background = drawable
-        backgrounds.clear()
+        restoreNativeFills()
         visible = false
         image.value = null
         lastBitmap = null // Published bitmaps are released by Compose/GC, never recycled while GPU may use them.
+    }
+
+    private fun restoreNativeFills() {
+        for ((node, drawable) in backgrounds) if (node.background == null) node.background = drawable
+        backgrounds.clear()
     }
 
     fun close() {
@@ -413,7 +431,7 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
     }
     val material = remember(isDark, options, separate, name) {
         (when {
-            name == FEED_SIDEBAR_PANE -> hostGlassStyle(colors, isDark).copy(dispersion = 2.4)
+            name == FEED_SIDEBAR_PANE -> hostGlassStyle(colors, isDark).copy(dispersion = 1.4)
             separate -> hostTopGlassStyle(colors, isDark)
             else -> hostBottomGlassStyle(colors, isDark)
         }).configured(options)
@@ -425,14 +443,16 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
         val spec = dock.value
         if (name == FEED_SIDEBAR_PANE) {
             val density = androidx.compose.ui.platform.LocalDensity.current
-            sidebarButtons.value.forEach { (icon, button) ->
+            sidebarButtons.value.forEach { (icon, button, accent) ->
                 key(icon) {
                     val shape = remember(icon) { SidebarIconShape(icon) }
+                    val flat = if (accent == 0) translucentTint(isDark, .30f) else Color(accent).copy(alpha = .75f)
+                    val iconMaterial = if (accent == 0) material else material.copy(tint = Color(accent).copy(alpha = .52f))
                     Box(Modifier.absoluteOffset { IntOffset(button.left, button.top) }
                         .size(with(density) { button.width.toDp() }, with(density) { button.height.toDp() })
-                        .moduleGlass(lightweight || image.value == null, translucentTint(isDark, .30f), sampled, { shape }, effects = {
+                        .moduleGlass(lightweight || image.value == null, flat, sampled, { shape }, effects = {
                             val profile = shape.opticalProfile(size, this.density)
-                            renderModuleGlass(context, material, options, outline = profile.path, cachedOutlineProfile = profile)
+                            renderModuleGlass(context, iconMaterial, options, outline = profile.path, cachedOutlineProfile = profile)
                         }))
                 }
             }

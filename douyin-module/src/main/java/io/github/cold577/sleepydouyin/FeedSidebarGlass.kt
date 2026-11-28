@@ -1,29 +1,59 @@
 package io.github.cold577.sleepydouyin
 
 import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.drawable.Animatable
+import android.graphics.drawable.Drawable
 import android.graphics.Rect
 import android.graphics.RectF
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.RelativeLayout
 import androidx.compose.ui.unit.IntRect
 import kotlin.math.roundToInt
 
 internal const val FEED_SIDEBAR_PANE = "feed-sidebar"
 
-internal class FeedSidebarGlass(private val activity: Activity, ids: HostResourceIds) {
+internal class FeedSidebarGlass(private val activity: Activity, private val ids: HostResourceIds, private val nativeCollectState: (View) -> Boolean?) {
     private data class Target(val control: View, val glyph: View, val icon: SidebarIcon)
+    private data class HiddenControl(val view: View, val option: String, var visibility: Int)
 
-    private val roles = mapOf(ids.like to SidebarIcon.Like, ids.comment to SidebarIcon.Comment,
-        ids.collect to SidebarIcon.Collect, ids.share to SidebarIcon.Share).filterKeys { it != 0 }
+    private val roles = mapOf(
+        ids.authorAvatarRoot to SidebarIcon.Avatar,
+        ids.like to SidebarIcon.Like,
+        ids.commentAction to SidebarIcon.Comment,
+        ids.collect to SidebarIcon.Collect,
+        ids.share to SidebarIcon.Share,
+    ).filterKeys { it != 0 }
+    private val candidateIds = (roles.keys + ids.followButton + ids.authorLiveAvatar + ids.musicEntry +
+        ids.musicEntryFrame + ids.musicCover).filter { it != 0 }.toSet()
+    private fun role(control: View): SidebarIcon? = roles[control.id] ?: if (musicGlyph(control) != null) SidebarIcon.Music else null
+    private fun musicGlyph(control: View): View? = control.findView(ids.musicCover) ?: control.findGlyph("MusicCoverView")
+    private val actionIds = setOf(ids.like, ids.commentAction, ids.collect, ids.share).filter { it != 0 }.toSet()
+    val diagnosticIds: Set<Int> get() = candidateIds
+    var diagnosticSummary: String = "not scanned"
+        private set
     private var controls: List<View> = emptyList()
     private var targets: List<Target> = emptyList()
+    private var actionControls: List<View> = emptyList()
     private var presented = true
     private var resumed = true
     private var owner: View? = null
-    private val hidden = LinkedHashMap<View, Float>()
-    private val activeGlyphs = HashSet<View>(4)
+    private val hiddenGlyphs = LinkedHashMap<View, Float>()
+    private val hiddenControls = LinkedHashMap<View, HiddenControl>()
+    private val followAlphas = LinkedHashMap<View, Float>()
+    private val activeGlyphs = HashSet<View>(6)
+    private data class NativeIconFrame(val drawable: Drawable, val stateIndex: Drawable?, val tint: Int?,
+        val progress: Int, val accent: Int)
+    private val nativeIconFrames = java.util.WeakHashMap<ImageView, NativeIconFrame>()
+    private val iconProbe by lazy { Bitmap.createBitmap(12, 12, Bitmap.Config.ARGB_8888) }
+    private val iconCanvas by lazy { Canvas(iconProbe) }
+    private val animationMethods = HashMap<Class<*>, Pair<java.lang.reflect.Method?, java.lang.reflect.Method?>>()
     private val containerMatrix = Matrix()
     private val inverse = Matrix()
     private val targetMatrix = Matrix()
@@ -33,45 +63,141 @@ internal class FeedSidebarGlass(private val activity: Activity, ids: HostResourc
     var pane: GlassPane? = null
         private set
 
-    /** Use the tracked native IDs only, inside the selected feed item. */
-    fun candidates(nodes: List<View>, screenWidth: Int): List<View> = nodes.filter { node ->
-        node.id in roles && node.width in 1..(screenWidth / 3) && node.height > 0 &&
-            node.getGlobalVisibleRect(visible) && visible.centerX() > screenWidth * .68f
+    /** Use inspected IDs only, inside the selected feed item. */
+    fun candidates(nodes: List<View>, screenWidth: Int): List<View> {
+        val native = nodes.filter { node ->
+            (node.id in candidateIds || node.javaClass.simpleName == "MusicCoverView") &&
+                node.width in 1..(screenWidth / 3) && node.height > 0 &&
+                node.getGlobalVisibleRect(visible) && visible.centerX() > screenWidth * .68f
+        }
+        fun isMusicOwner(owner: ViewGroup): Boolean =
+            owner.getGlobalVisibleRect(visible) && visible.centerX() > screenWidth * .68f &&
+                visible.centerY() > owner.rootView.height * .55f &&
+                (actionIds + ids.authorAvatarRoot + ids.followButton).none { id -> owner.findView(id) != null }
+
+        val mappedMusic = native.filterIsInstance<ViewGroup>().filter { owner ->
+            (owner.id == ids.musicEntry || owner.id == ids.musicEntryFrame) &&
+                isMusicOwner(owner) && musicGlyph(owner) != null
+        }
+        val music = native.asSequence().filter {
+            it.id == ids.musicCover || it.javaClass.simpleName == "MusicCoverView"
+        }.mapNotNull { glyph ->
+            val cover = glyph.parent as? ViewGroup ?: return@mapNotNull null
+            val candidates = generateSequence(cover) { it.parent as? ViewGroup }.take(3)
+                .takeWhile { it.width in 1..(screenWidth / 3) }
+                .filter(::isMusicOwner).toList()
+            val mappedPanel = (cover.parent as? ViewGroup)?.takeIf { panel ->
+                panel.id == ids.musicEntry && (panel.parent as? View)?.id == ids.musicEntryFrame &&
+                    cover.javaClass.simpleName == "MusicCoverContainerLayout" &&
+                    panel.height in 1..(screenWidth / 3) &&
+                    (actionIds + ids.authorAvatarRoot + ids.followButton).none { panel.findView(it) != null }
+            }
+            mappedPanel ?: candidates.firstOrNull { it.id == ids.musicEntry }
+                ?: candidates.firstOrNull { it.id == ids.musicEntryFrame }
+                ?: candidates.firstOrNull { owner ->
+                    cover.javaClass.simpleName == "MusicCoverContainerLayout" && owner !== cover &&
+                        owner.childCount >= 3 && owner.javaClass.simpleName in setOf("RelativeLayout", "FrameLayout")
+                } ?: cover.takeIf { it.javaClass.simpleName == "MusicCoverContainerLayout" && isMusicOwner(it) }
+        }.distinct().toList()
+        val musicOwners = (music + mappedMusic).distinct().filter { owner ->
+            owner !in mappedMusic || music.none { it.isInside(owner) || owner.isInside(it) } || owner in music
+        }
+        val alternateMusicPanels = if (ids.musicAlternateDisc == 0) emptyList() else buildList {
+            for (frame in nodes) {
+                if (frame.id != ids.musicEntryFrame || frame !is ViewGroup) continue
+                for (index in 0 until frame.childCount) {
+                    val panel = frame.getChildAt(index)
+                    if (panel.isShown && isAlternateMusicPanel(panel) && panel.getGlobalVisibleRect(visible) &&
+                        visible.centerY() > panel.rootView.height * .55f) add(panel)
+                }
+            }
+        }
+        return native.filter { it.id in roles || it.id == ids.followButton || it.id == ids.authorLiveAvatar } +
+            musicOwners + alternateMusicPanels
     }
+
+    private fun isAlternateMusicPanel(control: View): Boolean {
+        if (control.id != View.NO_ID || control !is RelativeLayout || ids.musicAlternateDisc == 0 ||
+            (control.parent as? View)?.id != ids.musicEntryFrame) return false
+        val disc = control.findView(ids.musicAlternateDisc) as? FrameLayout ?: return false
+        return disc.parent === control && disc.findView(ids.musicAlternateCover) is ImageView
+    }
+
+    fun actionAt(screenX: Float, screenY: Float): View? = actionControls.firstOrNull { control ->
+        control.isShown && control.getGlobalVisibleRect(visible) && visible.contains(screenX.toInt(), screenY.toInt())
+    }
+
+    fun actionControlFor(view: View): View? = actionControls.firstOrNull { isActionDescendant(view, it) }
+
+    fun isActionDescendant(view: View, control: View): Boolean =
+        view === control || generateSequence(view.parent as? View) { it.parent as? View }.any { it === control }
 
     fun update(item: View?, candidates: List<View>, settings: ModuleSettings.Appearance): Boolean {
         val previous = pane
+        val native = if (item == null) emptyList() else candidates.filter { it.isInside(item) }
+            .distinctBy { role(it) ?: it.id }
+        restoreDisabledControls(settings, item)
+        applyHiddenControls(candidates.filter { item != null && it.isInside(item) }, settings)
+        updateFollowTransparency(native, settings.flag("follow_translucent"))
+        val visibleNative = native.filter { control ->
+            hiddenTargets(control).none { it in hiddenControls } && control.visibility == View.VISIBLE
+        }
+        actionControls = visibleNative.filter { it.id in actionIds }
+
         if (item == null || !settings.flag("sidebar_glass")) {
-            close()
+            diagnosticSummary = "item=${item != null} glass=${settings.flag("sidebar_glass")} " +
+                "candidateViews=${candidates.size} scoped=${native.size} pane=none hidden=${hiddenControlSummary()}"
+            closePane()
             return previous != null
         }
-        val native = candidates.filter { it.isInside(item) }.distinctBy { it.id }.sortedBy { roles.getValue(it.id).ordinal }
-        val selected = native.mapNotNull { control ->
-            val icon = roles.getValue(control.id)
-            if (!settings.flag(icon.option)) null
-            else control.findGlyph(icon.nativeClass)?.let { Target(control, it, icon) }
+        val glassControls = visibleNative.filter { role(it) != null }
+        var missingGlyph = 0
+        var blockedGlyph = 0
+        val selected = glassControls.mapNotNull { control ->
+            val icon = role(control) ?: return@mapNotNull null
+            if (!settings.flag(icon.option)) return@mapNotNull null
+            val glyph = when (icon) {
+                SidebarIcon.Avatar -> control.findView(ids.authorAvatar)
+                SidebarIcon.Music -> musicGlyph(control)
+                else -> control.findGlyph(icon.nativeClass)
+            } ?: run { missingGlyph++; return@mapNotNull null }
+            if (icon.replacesGlyph && !glyph.canReplaceIn(control)) {
+                blockedGlyph++
+                return@mapNotNull null
+            }
+            Target(control, glyph, icon)
         }
-        val container = native.firstOrNull()?.let { first ->
-            generateSequence(first.parent as? View) { it.parent as? View }
+        val container = selected.firstOrNull()?.let { first ->
+            generateSequence(first.control.parent as? View) { it.parent as? View }
                 .takeWhile { it.isInside(item) }
                 .filterIsInstance<FrameLayout>()
-                .firstOrNull { host -> host.height > 0 && native.all { it !== host && it.isInside(host) } }
+                .firstOrNull { host -> host.height > 0 && selected.all { it.control !== host && it.control.isInside(host) } }
         }
         if (container == null || selected.isEmpty()) {
-            close()
+            diagnosticSummary = "item=true glass=true candidateViews=${candidates.size} scoped=${native.size} " +
+                "visible=${visibleNative.size} roleViews=${glassControls.size} selected=${selected.size} " +
+                "missingGlyph=$missingGlyph blockedGlyph=$blockedGlyph container=${container != null} pane=none " +
+                "hidden=${hiddenControlSummary()}"
+            closePane()
             return previous != null
         }
-        if (owner !== item || previous?.container !== container || controls != native) {
-            close()
-            val firstControlIndex = native.minOf { button ->
-                val child = generateSequence(button) { it.parent as? View }.first { it.parent === container }
+        val selectedControls = selected.map { it.control }
+        if (owner !== item || previous?.container !== container || controls != selectedControls) {
+            closePane()
+            val firstControlIndex = selected.minOf { target ->
+                val child = generateSequence(target.control) { it.parent as? View }.first { it.parent === container }
                 container.indexOfChild(child)
             }
-            controls = native
+            controls = selectedControls
             owner = item
             pane = GlassPane(container, activity, FEED_SIDEBAR_PANE, insertIndex = firstControlIndex,
                 separate = true, sampleOwner = item, initialLightweight = settings.flag("render_translucent_only"))
         }
+        diagnosticSummary = "item=true glass=true candidateViews=${candidates.size} scoped=${native.size} " +
+            "visible=${visibleNative.size} roleViews=${glassControls.size} selected=${selected.size} " +
+            "missingGlyph=$missingGlyph blockedGlyph=$blockedGlyph container=${container.javaClass.simpleName} " +
+            "pane=${pane != null} followAlpha=${followAlphas.values.firstOrNull()?.let { it * .55f } ?: -1f} " +
+            "hidden=${hiddenControlSummary()}"
         targets = selected
         pane?.setAppearance(settings)
         syncPlacement()
@@ -95,12 +221,13 @@ internal class FeedSidebarGlass(private val activity: Activity, ids: HostResourc
         val density = container.resources.displayMetrics.density
         for ((control, glyph, icon) in targets) {
             if (!glyph.isShown || glyph.width <= 0 || glyph.height <= 0 || !glyph.isInside(control) ||
-                !control.isInside(container) || !glyph.getGlobalVisibleRect(visible) ||
-                !glyph.canReplaceIn(control)) continue
+                !control.isInside(container) || !glyph.getGlobalVisibleRect(visible)) continue
+            if (icon.replacesGlyph && !glyph.canReplaceIn(control)) continue
             targetMatrix.reset()
             glyph.transformMatrixToGlobal(targetMatrix)
             targetMatrix.postConcat(inverse)
-            val side = minOf(glyph.width, glyph.height) * icon.fill
+            val side = if (icon.replacesGlyph) 26f * density
+                else minOf(glyph.width, glyph.height) * icon.fill
             val insetX = (glyph.width - side) / 2f
             val insetY = (glyph.height - side) / 2f
             targetBox.set(insetX, insetY, insetX + side, insetY + side)
@@ -108,17 +235,20 @@ internal class FeedSidebarGlass(private val activity: Activity, ids: HostResourc
             if (targetBox.width() < 12f * density || targetBox.height() < 12f * density) continue
             val bounds = IntRect(targetBox.left.roundToInt(), targetBox.top.roundToInt(),
                 targetBox.right.roundToInt(), targetBox.bottom.roundToInt())
-            buttons.add(SidebarIconBounds(icon, bounds))
+            val native = if (icon == SidebarIcon.Like || icon == SidebarIcon.Collect) {
+                nativeActionFrame(control, glyph, icon)
+            } else ActionFrame()
+            buttons.add(SidebarIconBounds(icon, bounds, native.accent))
             region.union(bounds.left, bounds.top, bounds.right, bounds.bottom)
-            activeGlyphs.add(glyph)
+            if (icon.replacesGlyph && !native.showNative) activeGlyphs.add(glyph)
         }
         if (buttons.isEmpty()) { hidePane(); return }
         current.placeSidebar(region, buttons)
         current.setPresentationVisible(true)
-        // The overlay must be laid out before it can replace the native glyph. The host
-        // keeps its actual hit target, state, count and accessibility label throughout.
         val ready = current.view.isShown && current.view.width > 0 && current.view.height > 0
-        val iterator = hidden.iterator()
+        diagnosticSummary = "${diagnosticSummary.substringBefore(" placed=")} placed=${buttons.size} ready=$ready " +
+            "paneVisibility=${current.view.visibility} paneBounds=${current.bounds()?.toShortString() ?: "-"}"
+        val iterator = hiddenGlyphs.iterator()
         while (iterator.hasNext()) {
             val (glyph, alpha) = iterator.next()
             if (glyph !in activeGlyphs || !ready) {
@@ -128,7 +258,7 @@ internal class FeedSidebarGlass(private val activity: Activity, ids: HostResourc
         }
         if (ready) for (glyph in activeGlyphs) {
             if (glyph.transitionAlpha > 0f) {
-                hidden[glyph] = glyph.transitionAlpha
+                hiddenGlyphs[glyph] = glyph.transitionAlpha
                 glyph.transitionAlpha = 0f
             }
         }
@@ -153,12 +283,20 @@ internal class FeedSidebarGlass(private val activity: Activity, ids: HostResourc
     }
 
     fun close() {
+        closePane()
+        restoreHiddenControls()
+        restoreFollowTransparency()
+        actionControls = emptyList()
+    }
+
+    private fun closePane() {
         restoreGlyphs()
         pane?.close()
         pane = null
         owner = null
         controls = emptyList()
         targets = emptyList()
+        nativeIconFrames.clear()
         activeGlyphs.clear()
     }
 
@@ -167,15 +305,178 @@ internal class FeedSidebarGlass(private val activity: Activity, ids: HostResourc
         pane?.setPresentationVisible(false)
     }
 
+    private fun applyHiddenControls(nodes: List<View>, settings: ModuleSettings.Appearance) {
+        for (control in nodes) {
+            if (control.id == ids.followButton && settings.flag("hide_sidebar_follow")) {
+                hiddenControls.putIfAbsent(control, HiddenControl(control, "hide_sidebar_follow", control.visibility))
+                control.visibility = View.GONE
+                continue
+            }
+            if (control.id == ids.authorLiveAvatar && settings.flag("hide_sidebar_avatar")) {
+                hiddenControls.putIfAbsent(control, HiddenControl(control, "hide_sidebar_avatar", control.visibility))
+                control.visibility = View.GONE
+                continue
+            }
+            val option = if (isAlternateMusicPanel(control)) "hide_sidebar_music"
+                else "hide_${(role(control) ?: continue).option}"
+            if (settings.flag(option)) {
+                for (target in hiddenTargets(control)) {
+                    hiddenControls.putIfAbsent(target, HiddenControl(target, option, target.visibility))
+                    if (target.visibility != View.GONE) target.visibility = View.GONE
+                }
+            }
+        }
+    }
+
+    private fun hiddenTargets(control: View): List<View> = when (roles[control.id]) {
+        SidebarIcon.Avatar -> listOfNotNull(
+            control.findView(ids.authorAvatar),
+            control.findView(ids.authorLiveAvatar),
+        ).ifEmpty { listOf(control) }
+        else -> listOf(control)
+    }
+
+    fun refreshHiddenControls() {
+        for ((view, entry) in hiddenControls) {
+            if (view.isAttachedToWindow && view.visibility == View.VISIBLE) {
+                entry.visibility = View.VISIBLE
+                view.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun restoreDisabledControls(settings: ModuleSettings.Appearance, item: View?) {
+        hiddenControls.values.toList().forEach { entry ->
+            if (!settings.flag(entry.option) || !entry.view.isAttachedToWindow ||
+                item == null || !entry.view.isInside(item)) restoreHiddenControl(entry)
+        }
+        if (!settings.flag("follow_translucent")) restoreFollowTransparency()
+    }
+
+    private fun restoreHiddenControls() {
+        hiddenControls.values.toList().forEach(::restoreHiddenControl)
+    }
+
+    private fun restoreHiddenControl(entry: HiddenControl) {
+        if (entry.view.visibility == View.GONE) entry.view.visibility = entry.visibility
+        hiddenControls.remove(entry.view)
+    }
+
+    private fun hiddenControlSummary(): String = hiddenControls.values.take(8).joinToString(
+        prefix = "[", postfix = "]",
+    ) { entry ->
+        val view = entry.view
+        val resource = if (isAlternateMusicPanel(view)) "music_alternate_413"
+            else runCatching { view.resources.getResourceEntryName(view.id) }.getOrNull() ?: view.id.toString()
+        "$resource:${visibilityName(view)}:shown=${view.isShown}"
+    }
+
+    private fun visibilityName(view: View): String = when (view.visibility) {
+        View.VISIBLE -> "VISIBLE"
+        View.INVISIBLE -> "INVISIBLE"
+        else -> "GONE"
+    }
+
+    private fun updateFollowTransparency(nodes: List<View>, enabled: Boolean) {
+        val follow = nodes.filter { it.id == ids.followButton }
+        followAlphas.keys.toList().forEach { view ->
+            if (!enabled || !view.isAttachedToWindow || view !in follow) restoreFollowAlpha(view)
+        }
+        if (!enabled) return
+        for (view in follow) {
+            if (view !in followAlphas) followAlphas[view] = view.alpha
+            view.alpha = followAlphas.getValue(view) * .55f
+        }
+    }
+
+    private fun restoreFollowTransparency() {
+        followAlphas.keys.toList().forEach(::restoreFollowAlpha)
+    }
+
+    private fun restoreFollowAlpha(view: View) {
+        followAlphas.remove(view)?.let { view.alpha = it }
+    }
+
     private fun restoreGlyphs() {
-        hidden.forEach { (glyph, alpha) -> if (glyph.transitionAlpha == 0f) glyph.transitionAlpha = alpha }
-        hidden.clear()
+        hiddenGlyphs.forEach { (glyph, alpha) -> if (glyph.transitionAlpha == 0f) glyph.transitionAlpha = alpha }
+        hiddenGlyphs.clear()
+    }
+
+    private data class ActionFrame(val accent: Int = 0, val showNative: Boolean = false)
+
+    private fun nativeActionFrame(control: View, glyph: View, icon: SidebarIcon): ActionFrame {
+        val image = glyph as? ImageView ?: return ActionFrame(showNative = glyph.isSelected || control.isSelected)
+        val drawable = image.drawable
+        val (isAnimating, getProgress) = animationMethods.getOrPut(image.javaClass) {
+            val methods = image.javaClass.methods
+            methods.firstOrNull { it.name == "isAnimating" && it.parameterCount == 0 } to
+                methods.firstOrNull { it.name == "getProgress" && it.parameterCount == 0 }
+        }
+        val animated = (drawable as? Animatable)?.isRunning == true ||
+            isAnimating?.let { runCatching { it.invoke(image) == true }.getOrDefault(false) } == true
+        val nativeSelected = if (icon == SidebarIcon.Collect) nativeCollectState(image) else null
+        val selected = nativeSelected ?: (image.isSelected || control.isSelected || image.isActivated || control.isActivated)
+        if (animated) return ActionFrame(nativeIconFrames[image]?.accent ?: 0, showNative = true)
+        val progress = getProgress?.let { runCatching { (it.invoke(image) as? Number)?.toFloat() }.getOrNull() }
+        if (drawable == null) return ActionFrame(showNative = selected)
+        val tint = image.imageTintList?.getColorForState(image.drawableState, Color.TRANSPARENT)
+        val stateIndex = drawable.current
+        val before = nativeIconFrames[image]
+        val compareProgress = progress?.let { (it * 40).toInt() } ?: -1
+        val cached = before?.takeIf { it.drawable === drawable && it.stateIndex === stateIndex &&
+            it.tint == tint && it.progress == compareProgress }
+        val accent = cached?.accent ?: findNativeAccent(image, drawable).also {
+            nativeIconFrames[image] = NativeIconFrame(drawable, stateIndex, tint, compareProgress, it)
+        }
+        val selectionAccent = if (nativeSelected == false) 0 else accent
+        return ActionFrame(selectionAccent, showNative = selected && selectionAccent == 0)
+    }
+
+    private fun findNativeAccent(image: ImageView, drawable: Drawable): Int {
+        if (image.drawable !== drawable || image.width <= 0 || image.height <= 0) return 0
+        val bounds = drawable.copyBounds()
+        if (bounds.isEmpty) return 0
+        return runCatching {
+            iconProbe.eraseColor(Color.TRANSPARENT)
+            val save = iconCanvas.save()
+            try {
+                iconCanvas.scale(12f / bounds.width(), 12f / bounds.height())
+                iconCanvas.translate(-bounds.left.toFloat(), -bounds.top.toFloat())
+                drawable.draw(iconCanvas)
+            } finally {
+                iconCanvas.restoreToCount(save)
+            }
+            var weight = 0
+            var red = 0
+            var green = 0
+            var blue = 0
+            for (y in 0 until 12) for (x in 0 until 12) {
+                val pixel = iconProbe.getPixel(x, y)
+                val r = Color.red(pixel)
+                val g = Color.green(pixel)
+                val b = Color.blue(pixel)
+                if (Color.alpha(pixel) < 120 || r < 150 || r - minOf(g, b) < 68 || b > g + 80) continue
+                weight++
+                red += r; green += g; blue += b
+            }
+            if (weight < 12) 0 else Color.rgb(red / weight, green / weight, blue / weight)
+        }.getOrDefault(0)
     }
 
     private fun View.findGlyph(className: String, depth: Int = 0): View? {
-        if (javaClass.simpleName == className) return this
-        if (this is ViewGroup && depth < 4) for (index in 0 until childCount) {
+        if (javaClass.simpleName == className ||
+            generateSequence<Class<*>>(javaClass.superclass) { it.superclass }.take(4).any { it.simpleName == className }) return this
+        if (this is ViewGroup && depth < 5) for (index in 0 until childCount) {
             getChildAt(index).findGlyph(className, depth + 1)?.let { return it }
+        }
+        return null
+    }
+
+    private fun View.findView(id: Int): View? {
+        if (id == 0) return null
+        if (this.id == id) return this
+        if (this is ViewGroup) for (index in 0 until childCount) {
+            this.getChildAt(index).findView(id)?.let { return it }
         }
         return null
     }
@@ -183,8 +484,7 @@ internal class FeedSidebarGlass(private val activity: Activity, ids: HostResourc
     private fun View.canReplaceIn(control: View): Boolean {
         var view = this
         while (true) {
-            if (view.alpha < .99f || view.isSelected || view.isActivated ||
-                (view.transitionAlpha < .99f && view !in hidden)) return false
+            if (view.alpha <= .05f || (view.transitionAlpha < .05f && view !in hiddenGlyphs)) return false
             if (view === control) return true
             view = view.parent as? View ?: return false
         }

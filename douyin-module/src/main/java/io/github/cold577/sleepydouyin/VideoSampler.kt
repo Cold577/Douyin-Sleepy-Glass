@@ -74,6 +74,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
     private var swipeSaver = false
     private var swipeInFeed = false
     private var swipeResumeAt = 0L
+    private var dockBackdropHeld = false
     private var feedDragging = false
     private var feedSettlesAt = 0L
     private val inFlight: Int get() = producerSlots.values.sumOf { slots -> slots.count { it.busy } }
@@ -87,6 +88,15 @@ internal class VideoSampler(private val root: View, private val report: (String)
         private set
     private var sequence = 0L
     private val publishedSources = HashMap<GlassPane, View?>()
+    private data class PaneFrameDiagnostic(
+        val selected: View?,
+        val bounds: Rect,
+        val frameAvailable: Boolean,
+        val frameSerial: Long,
+        val publication: String,
+        val retryDelayMs: Long,
+    )
+    private val paneFrameDiagnostics = HashMap<GlassPane, PaneFrameDiagnostic>()
     private data class PaneInput(val bounds: Rect, val media: View?, val serial: Long,
         val baseColor: Int, val scene: LocalBackdrop.Frame)
     private val publishedInputs = HashMap<GlassPane, PaneInput>()
@@ -121,14 +131,38 @@ internal class VideoSampler(private val root: View, private val report: (String)
 
     fun describeLayers(): JSONArray = backdrop.describe()
     fun metrics(): JSONObject = lastMetrics
-    fun describeSources(): JSONObject = JSONObject().also { result ->
+    fun frameStatus(): JSONObject = JSONObject().also { result ->
         for (pane in panes) {
-            val media = publishedSources[pane]
-            result.put(pane.name, JSONObject().put("class", media?.javaClass?.name)
-                .put("identity", media?.let { System.identityHashCode(it) })
-                .put("bounds", media?.let { node -> Rect().also { node.getGlobalVisibleRect(it) }.toShortString() }))
+            val state = paneFrameDiagnostics[pane]
+            val status = when {
+                renderingSuppressed() -> "translucent"
+                playbackBackdropHeld -> "paused"
+                else -> state?.publication ?: "not-sampled"
+            }
+            result.put(pane.name, JSONObject()
+                .put("source", state?.selected?.javaClass?.simpleName ?: paneMedia[pane]?.javaClass?.simpleName)
+                .put("status", status)
+                .put("frameAvailable", !renderingSuppressed() && state?.frameAvailable == true))
         }
     }
+    fun describeSources(): JSONObject = JSONObject().also { result ->
+        for (pane in panes) {
+            val state = paneFrameDiagnostics[pane]
+            result.put(pane.name, JSONObject()
+                .put("configuredCandidate", sourceDescription(paneMedia[pane]))
+                .put("selectedSource", sourceDescription(state?.selected))
+                .put("publishedSource", sourceDescription(publishedSources[pane]))
+                .put("bounds", state?.bounds?.toShortString())
+                .put("frameAvailable", state?.frameAvailable ?: false)
+                .put("frameSerial", state?.frameSerial ?: 0L)
+                .put("publication", state?.publication ?: "not-sampled")
+                .put("retryDelayMs", state?.retryDelayMs ?: 0L))
+        }
+    }
+    private fun sourceDescription(media: View?): JSONObject = JSONObject()
+        .put("class", media?.javaClass?.name)
+        .put("identity", media?.let(System::identityHashCode))
+        .put("bounds", media?.let { node -> Rect().also { node.getGlobalVisibleRect(it) }.toShortString() })
     fun needsSourceDiscovery(): Boolean = source?.let { !it.isShown || it.alpha <= 0f } == true ||
         paneMedia.any { (pane, media) -> media != null && (!media.isShown || pane.bounds()?.let { bounds ->
             Rect().let { visible -> !media.getGlobalVisibleRect(visible) || !Rect.intersects(bounds, visible) }
@@ -207,6 +241,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
                 it.reset(); bands.remove(it)?.recycle()
                 publishedSources.remove(it)
                 publishedInputs.remove(it)
+                paneFrameDiagnostics.remove(it)
                 livePlaceholders.remove(it)
             }
             this.source = source
@@ -218,7 +253,10 @@ internal class VideoSampler(private val root: View, private val report: (String)
             lastLiveComposeAt = 0L
             backdrop = LocalBackdrop(backgroundLayers, contentRoots)
             publishedInputs.clear()
-            if (sceneChanged) nextFrameTime = 0
+            if (sceneChanged) {
+                paneFrameDiagnostics.clear()
+                nextFrameTime = 0
+            }
         }
         return changed
     }
@@ -234,7 +272,15 @@ internal class VideoSampler(private val root: View, private val report: (String)
         active = true
         request()
     }
-    fun onHostDraw() { dirty = true; request() }
+    fun onHostDraw() {
+        if (!dockBackdropHeld) { dirty = true; request() }
+    }
+
+    fun holdDockBackdrop(held: Boolean) {
+        if (dockBackdropHeld == held) return
+        dockBackdropHeld = held
+        if (!held) request()
+    }
     private fun cancelScheduled() {
         handler.removeCallbacks(next)
         if (framePending) choreographer.removeFrameCallback(frame)
@@ -250,6 +296,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
         liveGlass.reset(); livePlaceholders.clear(); liveBackdropSource = null
         liveBackdrop = LocalBackdrop(emptyList())
         publishedInputs.clear()
+        dockBackdropHeld = false
         feedDragging = false; feedSettlesAt = 0L; swipeInFeed = false; swipeResumeAt = 0L
         pulseUntil = 0
         carouselDragging = false
@@ -295,11 +342,12 @@ internal class VideoSampler(private val root: View, private val report: (String)
     }
 
     private fun band(pane: GlassPane, bounds: Rect): Bitmap {
-        // Keep the narrow sidebar crop proportional; the normal band budget is for horizontal bars.
-        val scale = if (pane.name == FEED_SIDEBAR_PANE) minOf(1f, 384f / bounds.height()) else 1f
-        val width = (bounds.width() * scale).roundToInt().coerceIn(1, 384)
-        val height = (bounds.height().toFloat() * width / bounds.width()).roundToInt()
-            .coerceIn(4, if (pane.name == FEED_SIDEBAR_PANE) 384 else 128)
+        val maxHeight = if (pane.name == FEED_SIDEBAR_PANE) 384 else 128
+        val paneWidth = bounds.width().coerceAtLeast(1)
+        val paneHeight = bounds.height().coerceAtLeast(1)
+        val scale = minOf(1f, 384f / paneWidth, maxHeight.toFloat() / paneHeight)
+        val width = (paneWidth * scale).roundToInt().coerceIn(1, 384)
+        val height = (paneHeight * scale).roundToInt().coerceIn(4, maxHeight)
         val previous = bands[pane]
         if (previous != null && previous.width == width && previous.height == height) return previous
         previous?.recycle()
@@ -307,7 +355,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
     }
 
     private fun jobs(): List<Pair<GlassPane, Rect>> = panes.mapNotNull { pane ->
-        pane.bounds()?.let { pane to it }
+        if (dockBackdropHeld && pane.name == "bottom") null else pane.bounds()?.let { pane to it }
     }
 
     private fun publishLivePlaceholder(jobs: List<Pair<GlassPane, Rect>>) {
@@ -339,12 +387,19 @@ internal class VideoSampler(private val root: View, private val report: (String)
             }
             val moving = feedDragging || SystemClock.uptimeMillis() < feedSettlesAt
             for ((pane, bounds) in jobs) {
+                if (dockBackdropHeld && pane.name == "bottom") continue
                 val source = media[pane]
                 val frame = frames[source]
+                var publication = if (source == null) "static-or-no-media" else if (frame == null) "frame-unavailable" else "pending"
+                val retryDelay = source?.let(reader::retryDelay) ?: 0L
                 val previousSource = publishedSources[pane]
                 val liveChanged = (isLive(source) || isLive(previousSource)) && previousSource !== source
                 val obsoleteLiveFrame = isLive(source) && completedFrames.containsKey(source) && frame == null
-                if (source != null && frame == null && reader.retryDelay(source) == 0L && !liveChanged && !obsoleteLiveFrame) continue
+                if (source != null && frame == null && retryDelay == 0L && !liveChanged && !obsoleteLiveFrame) {
+                    paneFrameDiagnostics[pane] = PaneFrameDiagnostic(source, Rect(bounds), false, 0L,
+                        "waiting-for-frame", retryDelay)
+                    continue
+                }
                 val localScene = LocalBackdrop.Frame(scene.layers.filter {
                     Rect.intersects(it.visible, bounds) && pane.acceptsBackdropLayer(it.view)
                 })
@@ -355,12 +410,17 @@ internal class VideoSampler(private val root: View, private val report: (String)
                 // must all agree before an unchanged band can skip software drawing/copying.
                 if (localScene.reusable && publishedInputs[pane] == input) {
                     pane.sampleRetainedAppearance()
+                    publication = "retained"
+                    paneFrameDiagnostics[pane] = PaneFrameDiagnostic(source, Rect(bounds), frame != null,
+                        if (frame == null) 0L else completedSerial[source] ?: 0L, publication, retryDelay)
                     continue
                 }
                 runCatching {
                     val staging = band(pane, bounds)
                     localScene.renderInto(staging, bounds, source, frame?.pixels, paint, input.baseColor)
-                    if (pane.offer(staging)) {
+                    val offered = pane.offer(staging)
+                    publication = if (offered) "offered" else "unchanged"
+                    if (offered) {
                         if (moving) metricMotionUpdates++
                         if (pane.name == "bottom") metricBottomUpdates++
                     }
@@ -368,7 +428,12 @@ internal class VideoSampler(private val root: View, private val report: (String)
                     publishedInputs[pane] = input
                     publishedSources[pane] = source
                     if (source == null || frame != null) lastPublishedOwner = contentOwner
-                }.onFailure { report("local scene render failed: $it") }
+                }.onFailure {
+                    publication = "render-failed"
+                    report("local scene render failed: $it")
+                }
+                paneFrameDiagnostics[pane] = PaneFrameDiagnostic(source, Rect(bounds), frame != null,
+                    if (frame == null) 0L else completedSerial[source] ?: 0L, publication, retryDelay)
             }
         } finally { metricComposeNs += SystemClock.elapsedRealtimeNanos() - started }
     }

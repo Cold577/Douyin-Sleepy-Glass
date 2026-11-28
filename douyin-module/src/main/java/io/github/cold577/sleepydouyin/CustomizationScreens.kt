@@ -94,7 +94,7 @@ internal fun ColumnScope.CustomizationSettings(state: ModuleAppState, route: Str
                 SettingsDivider()
                 SettingsLink("底栏 Dock", "导航样式、尺寸、发布与快捷按钮") { navigate("bottom") }
                 SettingsDivider()
-                SettingsLink("视频右侧按钮", "点赞、评论、收藏、分享的图标玻璃") { navigate("sidebar") }
+                SettingsLink("视频右侧按钮", "点赞、评论、收藏、分享的玻璃图标") { navigate("sidebar") }
             }
             SectionHeading("内容与显示")
             SettingsCard {
@@ -184,12 +184,17 @@ private fun OptionChoices(state: ModuleAppState, title: String, key: String, cho
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
         androidx.compose.runtime.key(key) {
-            ModuleSleepyDock(items, choices.indexOfFirst { it.first == state.option(key) },
-                { index -> state.setOption(key, choices[index].first) },
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = title },
-                backdrop = backdrop, heightDp = 44f, edgeMargin = 0f, shadowRoom = 8f,
-                opticalSideRoom = 12f, hostShadowScale = 0f, fitLensToItem = true,
-                foreground = DockForeground(labelsRaised = true), allowVerticalScroll = true)
+            val colors = MaterialTheme.colorScheme
+            MaterialTheme(colorScheme = colors.copy(
+                secondaryContainer = colors.primary.copy(alpha = if (LocalModuleDark.current) .28f else .16f)
+            )) {
+                ModuleSleepyDock(items, choices.indexOfFirst { it.first == state.option(key) },
+                    { index -> state.setOption(key, choices[index].first) },
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = title },
+                    backdrop = backdrop, heightDp = 44f, edgeMargin = 0f, shadowRoom = 8f,
+                    opticalSideRoom = 12f, hostShadowScale = 0f, fitLensToItem = true,
+                    foreground = DockForeground(labelsRaised = true), allowVerticalScroll = true)
+            }
         }
     }
 }
@@ -346,18 +351,14 @@ private fun ColumnScope.TopSettings(state: ModuleAppState, navigate: (String) ->
             state.setBoolean(ModuleSettings.TOP_GLASS, it)
         }
         SettingsDivider()
-        OptionChoices(state, "频道显示", "top_mode", listOf("expanded" to "展开", "collapsed" to "折叠", "hidden" to "隐藏"))
-        Text(when (state.option("top_mode")) {
-            "expanded" -> "展开：按频道顺序显示，以当前频道为中心，最多显示下方设置的数量；其余频道可从四点抽屉选择。"
-            "collapsed" -> "折叠：优先显示关注和推荐，并保留当前频道；总数不超过下方设置的数量。其他频道可从四点抽屉选择。"
-            else -> "隐藏：移除中间频道胶囊和四点抽屉。左右菜单、搜索由下面的开关独立控制；恢复展开或折叠后可再次选择频道。"
-        }, Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OptionSwitch(state, "显示频道抽屉", "关闭后移除四点按钮，释放顶栏空间", "top_drawer")
+        OptionChoices(state, "频道显示", "top_mode",
+            listOf("expanded" to "玻璃 Dock", "collapsed" to "紧凑 Dock", "hidden" to "原生"))
+        SettingsDivider()
+        OptionSwitch(state, "显示频道抽屉", "四点按钮打开频道列表。", "top_drawer")
         SettingsDivider()
         OptionNumber(state, "显示频道数量", "top_count", 1, 4, unit = "个")
         SettingsDivider()
-        SettingsLink("顶栏频道顺序", "逐项调整显示顺序") { navigate("top_order") }
+        SettingsLink("顶栏频道顺序", "调整胶囊内的频道顺序") { navigate("top_order") }
         SettingsDivider()
         SettingsLink("抽屉频道顺序", "单独调整抽屉顺序") { navigate("drawer_order") }
     }
@@ -373,7 +374,7 @@ private fun ColumnScope.TopSettings(state: ModuleAppState, navigate: (String) ->
         SettingsDivider()
         OptionNumber(state, "顶栏上下位置", "top_offset", -15, 15, description = "负值向上，正值向下")
         SettingsDivider()
-        OptionNumber(state, "整体缩放", "top_scale", 85, 110, 5, "%")
+        OptionNumber(state, "顶栏胶囊缩放", "top_scale", 85, 110, 5, unit = "%")
     }
 }
 
@@ -419,9 +420,9 @@ private fun ColumnScope.BottomSettings(state: ModuleAppState) {
 
 @Composable
 private fun ColumnScope.SidebarSettings(state: ModuleAppState, openMaterial: () -> Unit) {
-    SectionHeading("图标玻璃")
+    SectionHeading("液态组件")
     SettingsCard {
-        OptionSwitch(state, "右侧图标玻璃", "玻璃填充图标轮廓，计数和点按保持原样。", "sidebar_glass")
+        OptionSwitch(state, "右侧组件玻璃", "四个操作图标沿用 Sleepy 玻璃轮廓，头像和音乐封面可单独设置。", "sidebar_glass")
         SettingsDivider()
         val material = if (state.option("render_translucent_only") == "true") "始终半透明" else when (state.option("material_finish")) {
             "frosted" -> "磨砂玻璃"
@@ -430,27 +431,60 @@ private fun ColumnScope.SidebarSettings(state: ModuleAppState, openMaterial: () 
         }
         SettingsLink("玻璃材质", "当前：$material · 与顶栏、底栏共用", openMaterial)
     }
-    if (state.option("sidebar_glass") == "true") {
-        SectionHeading("应用到哪些按钮")
-        SettingsCard {
-            OptionSwitch(state, "点赞", null, "sidebar_like")
-            SettingsDivider()
-            OptionSwitch(state, "评论", null, "sidebar_comment")
-            SettingsDivider()
-            OptionSwitch(state, "收藏", null, "sidebar_collect")
-            SettingsDivider()
-            OptionSwitch(state, "分享", null, "sidebar_share")
-        }
+    SectionHeading("单独控制玻璃")
+    SettingsCard {
+        OptionSwitch(state, "头像边框", null, "sidebar_avatar")
+        SettingsDivider()
+        OptionSwitch(state, "点赞", null, "sidebar_like")
+        SettingsDivider()
+        OptionSwitch(state, "评论", null, "sidebar_comment")
+        SettingsDivider()
+        OptionSwitch(state, "收藏", null, "sidebar_collect")
+        SettingsDivider()
+        OptionSwitch(state, "分享", null, "sidebar_share")
+        SettingsDivider()
+        OptionSwitch(state, "音乐封面", null, "sidebar_music")
+    }
+    SectionHeading("控件与背景")
+    SettingsCard {
+        OptionSwitch(state, "关注加号半透明", "只调整原生按钮透明度，不绘制玻璃。", "follow_translucent")
+        SettingsDivider()
+        OptionSwitch(state, "评论区半透明背景", "使用半透明背景并保留视频尺寸（抖音 41.3.0）。", "comment_background")
+    }
+    SectionHeading("单独隐藏控件")
+    SettingsCard {
+        OptionSwitch(state, "隐藏头像", null, "hide_sidebar_avatar")
+        SettingsDivider()
+        OptionSwitch(state, "隐藏关注加号", null, "hide_sidebar_follow")
+        SettingsDivider()
+        OptionSwitch(state, "隐藏点赞和计数", null, "hide_sidebar_like")
+        SettingsDivider()
+        OptionSwitch(state, "隐藏评论和计数", null, "hide_sidebar_comment")
+        SettingsDivider()
+        OptionSwitch(state, "隐藏收藏和计数", null, "hide_sidebar_collect")
+        SettingsDivider()
+        OptionSwitch(state, "隐藏分享和计数", null, "hide_sidebar_share")
+        SettingsDivider()
+        OptionSwitch(state, "隐藏右下角音乐面板", "连同封面、同款入口和文字一起隐藏。", "hide_sidebar_music")
     }
 }
 
 @Composable
 private fun ColumnScope.InteractionSettings(state: ModuleAppState) {
+    SectionHeading("操作确认")
+    SettingsCard {
+        OptionSwitch(state, "双击确认侧边操作", "点赞、评论、收藏和分享需要双击；辅助功能点击保持直接生效。",
+            "double_tap_like_confirmation")
+    }
     SectionHeading("触感与沉浸")
     SettingsCard {
         OptionSwitch(state, "切换触感反馈", "跟手滑动经过导航项时反馈", "dock_haptics")
         SettingsDivider()
         SettingSwitch("底部沉浸", "内容延伸至系统手势区域", state.immersive) { state.setBoolean(ModuleSettings.IMMERSIVE_NAVIGATION, it) }
+        SettingsDivider()
+        SettingSwitch("状态栏沉浸", "状态栏透明并跟随顶部明暗调整图标", state.immersiveStatusBar) {
+            state.setBoolean(ModuleSettings.IMMERSIVE_STATUS_BAR, it)
+        }
     }
 }
 
@@ -518,7 +552,7 @@ private fun ColumnScope.EntrySettings(state: ModuleAppState) {
             }
         }
     }
-    Disclosure("entry_top", "顶栏频道", "保留 " + state.labels.count { it !in state.hiddenLabels } + " / " + state.labels.size + " 个频道") {
+    Disclosure("entry_top", "抽屉频道", "保留 " + state.labels.count { it !in state.hiddenLabels } + " / " + state.labels.size + " 个频道") {
         state.labels.forEachIndexed { index, label ->
             if (index > 0) SettingsDivider()
             SettingSwitch(label, null, label !in state.hiddenLabels) { state.hideLabel(label, !it) }

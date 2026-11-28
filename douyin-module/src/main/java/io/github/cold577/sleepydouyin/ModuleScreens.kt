@@ -51,6 +51,8 @@ internal val LocalSettingsPageScroll = staticCompositionLocalOf<androidx.compose
 internal fun SleepyModuleApp() {
     val state = rememberModuleAppState()
     val lightweight = state.option("render_translucent_only") == "true"
+    val settingsOptions = remember(state.options) { state.options + ("material_finish" to "gaussian") }
+    val dockOptions = remember(state.options) { state.options + ("material_finish" to "liquid") }
     val dark = when (state.option("material_mode")) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val colors = remember(dark) {
         if (dark) darkColorScheme(
@@ -91,12 +93,12 @@ internal fun SleepyModuleApp() {
         CompositionLocalProvider(LocalSettingsBackdrop provides sampledBase,
             LocalSettingsOverlayBackdrop provides overlayScene,
             LocalSettingsControlBackdrop provides sampledBase,
-            LocalModuleDark provides dark, LocalGlassOptions provides state.options, LocalLightweightGlass provides lightweight) {
+            LocalModuleDark provides dark, LocalGlassOptions provides settingsOptions, LocalLightweightGlass provides lightweight) {
             Box(Modifier.fillMaxSize()) {
                 // The source contains the page, but never its navigation consumer.
-                Box(Modifier.fillMaxSize().then(if (lightweight) Modifier else Modifier.graphicsLayer()
+                Box(Modifier.fillMaxSize().graphicsLayer()
                     .notifyBackdropDraw(sceneSignal).layerBackdrop(scene, drawRecordedContent = true)
-                    .onGloballyPositioned { overlayScene.sourceCoordinates = it })) {
+                    .onGloballyPositioned { overlayScene.sourceCoordinates = it }) {
                     // Keep the window covered while the foreground page scales.
                     Box(Modifier.fillMaxSize().then(if (lightweight) Modifier else Modifier.graphicsLayer()
                         .notifyBackdropDraw(baseSignal).layerBackdrop(base, drawRecordedContent = true))
@@ -112,7 +114,7 @@ internal fun SleepyModuleApp() {
                         val pageScroll = rememberSaveable(target, saver = androidx.compose.foundation.ScrollState.Saver) {
                             androidx.compose.foundation.ScrollState(0)
                         }
-                        if (!lightweight) LaunchedEffect(pageScroll, pageEntrance) {
+                        LaunchedEffect(pageScroll, pageEntrance) {
                             snapshotFlow { Triple(pageScroll.value, pageScroll.maxValue, pageEntrance.value) }
                                 .collect { sceneSignal.notifyContentChanged() }
                         }
@@ -121,10 +123,10 @@ internal fun SleepyModuleApp() {
                                 .graphicsLayer {
                                     scaleX = pageEntrance.value; scaleY = pageEntrance.value
                                 }
-                                .then(if (lightweight) Modifier else Modifier.settingsPageBackground(colors.background, dark))
+                                .settingsPageBackground(colors.background, dark)
                                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                                .imePadding().verticalScroll(pageScroll)
-                                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = navigationHeight + 20.dp),
+                                .imePadding().verticalScroll(pageScroll).padding(bottom = navigationHeight + 20.dp)
+                                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
                                 verticalArrangement = Arrangement.spacedBy(18.dp)) {
                                 if (targetSubpage) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
@@ -142,7 +144,11 @@ internal fun SleepyModuleApp() {
                                         style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                                 }
                                 when (target.first) {
-                                    1 -> CustomizationSettings(state, target.second) { settingsRoute = it }
+                                    1 -> if (target.second == "bottom") {
+                                        CompositionLocalProvider(LocalGlassOptions provides dockOptions) {
+                                            CustomizationSettings(state, target.second) { settingsRoute = it }
+                                        }
+                                    } else CustomizationSettings(state, target.second) { settingsRoute = it }
                                     2 -> if (target.third) NoticesPage() else AboutScreen { showNotices = true }
                                     else -> HomeScreen(state)
                                 }
@@ -155,10 +161,13 @@ internal fun SleepyModuleApp() {
                     .onSizeChanged { navigationHeight = with(density) { it.height.toDp() } }
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                     .padding(horizontal = 24.dp, vertical = 16.dp).widthIn(max = 520.dp)) {
-                    GlassNavigation(sampledScene, dark, page, {
-                        page = it; settingsRoute = ""; showNotices = false
-                    },
-                        Modifier.fillMaxWidth())
+                    CompositionLocalProvider(LocalGlassOptions provides dockOptions, LocalLightweightGlass provides false) {
+                        GlassNavigation(sampledScene, dark, page, {
+                            page = it
+                            settingsRoute = ""
+                            showNotices = false
+                        }, Modifier.fillMaxWidth())
+                    }
                 }
             }
         }
@@ -318,6 +327,10 @@ private fun ColumnScope.HomeScreen(state: ModuleAppState) {
         SettingsDivider()
         SettingSwitch("底部沉浸", "内容延伸至系统手势区域", state.immersive) {
             state.setBoolean(ModuleSettings.IMMERSIVE_NAVIGATION, it)
+        }
+        SettingsDivider()
+        SettingSwitch("状态栏沉浸", "状态栏透明并跟随顶部明暗调整图标", state.immersiveStatusBar) {
+            state.setBoolean(ModuleSettings.IMMERSIVE_STATUS_BAR, it)
         }
     }
     Text("设置自动保存，返回抖音后生效。", Modifier.padding(horizontal = 4.dp),

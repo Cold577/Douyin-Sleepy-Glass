@@ -23,7 +23,6 @@ import java.lang.reflect.Modifier
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 
 class DouyinModule : XposedModule() {
     private val adapters = WeakHashMap<Activity, HostGlassAdapter>()
@@ -32,18 +31,19 @@ class DouyinModule : XposedModule() {
     private val activeChats = WeakHashMap<Any, WeakReference<Activity>>()
     private val hookedCallbacks = ConcurrentHashMap.newKeySet<Method>()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val playerEvents = AtomicInteger()
     private val playerPostPending = AtomicBoolean()
     private val sourceChangePending = AtomicBoolean()
+    private val nativeCollectStates = WeakHashMap<View, Boolean>()
+    private var collectStateHookAttempted = false
+    private var commentMotionHookAttempted = false
 
     override fun onPackageReady(param: XposedModuleInterface.PackageReadyParam) {
         if (param.packageName != TARGET || !param.isFirstPackage || !installed.compareAndSet(false, true)) return
         runCatching {
             HostAppearanceReader.connectFramework(getRemotePreferences(FrameworkSettingsPacket.GROUP))
         }.onFailure { log(Log.WARN, TAG, "framework settings listener unavailable", it) }
-        log(Log.INFO, TAG, "independent adapter loaded; framework=$frameworkName module=${BuildConfig.VERSION_NAME}/${BuildConfig.VERSION_CODE}")
         val resolver = runCatching {
-            VideoSurfaceResolver(param.classLoader).also { log(Log.INFO, TAG, it.contractSummary()) }
+            VideoSurfaceResolver(param.classLoader)
         }.onFailure {
             log(Log.WARN, TAG, "player Surface binding unavailable; direct-holder mode only", it)
         }.getOrNull()
@@ -58,7 +58,6 @@ class DouyinModule : XposedModule() {
                     result
                 }
             }
-            log(Log.INFO, TAG, "live client Surface binding observation registered")
         }.onFailure { log(Log.WARN, TAG, "live client observation unavailable", it) }
         runCatching { hookChatLifecycle(param.classLoader) }.onFailure {
             log(Log.WARN, TAG, "chat lifecycle observation unavailable", it)
@@ -103,17 +102,24 @@ class DouyinModule : XposedModule() {
                     val accepted = DouyinCompatibility.supports(host.versionName) && HostResources.matches(resources, host.versionName)
                     if (!reportedAttach) {
                         reportedAttach = true
-                        val outcome = ModuleSettings.reportAttach(activity, host, HostResources.describe(resources), accepted,
+                        ModuleSettings.reportAttach(activity, host, HostResources.describe(resources), accepted,
                             frameworkName, resolver?.contractSummary() ?: "resolver unavailable")
-                        log(Log.INFO, TAG, "startup report_attach=$outcome activity=${activity.javaClass.simpleName}")
                     }
                     if (accepted) {
-                        if (activity !in adapters) log(Log.INFO, TAG,
-                            "adapter attach host=${host.versionName} code=${host.longVersionCode}")
-                        if (activity !in adapters) log(Log.INFO, TAG, HostResources.describe(resources))
+                        if (host.longVersionCode == 410301L && host.versionName == "41.3.0" &&
+                            activity.javaClass.name != ArticleGlassAdapter.ACTIVITY && !commentMotionHookAttempted) {
+                            commentMotionHookAttempted = true
+                            runCatching { hookCommentVideoMotion(param.classLoader) }
+                        }
+                        if (host.versionName == "41.3.0" && activity.javaClass.name != ArticleGlassAdapter.ACTIVITY &&
+                            !collectStateHookAttempted) {
+                            collectStateHookAttempted = true
+                            runCatching { hookNativeCollectState(param.classLoader) }
+                                .onFailure { log(Log.WARN, TAG, "native collect state unavailable", it) }
+                        }
                         adapters.getOrPut(activity) {
-                            if (activity.javaClass.name == ArticleGlassAdapter.ACTIVITY) ArticleGlassAdapter(activity) { message -> log(Log.INFO, TAG, message) }
-                            else DouyinAdapter(activity, frameworkName, resolver) { message -> log(Log.INFO, TAG, message) }
+                            if (activity.javaClass.name == ArticleGlassAdapter.ACTIVITY) ArticleGlassAdapter(activity, ::reportRuntime)
+                            else DouyinAdapter(activity, frameworkName, resolver, nativeCollectStates::get, ::reportRuntime)
                         }.also { it.setChatVisible(activeChats.values.any { owner -> owner.get() === activity }) }.resume()
                     } else log(Log.WARN, TAG,
                         "unrecognized target version=${host.versionName} code=${host.longVersionCode}; " +
@@ -146,6 +152,11 @@ class DouyinModule : XposedModule() {
             if (activity != null && event != null) runCatching { adapters[activity]?.touch(event) }
             chain.proceed()
         }
+        hook(View::class.java.getDeclaredMethod("performClick")).intercept { chain ->
+            val view = chain.thisObject as? View
+            val suppressed = view != null && adapters.values.any { it.consumeActionClick(view) }
+            if (suppressed) true else chain.proceed()
+        }
         hook(Activity::class.java.getDeclaredMethod("onDestroy")).intercept { chain ->
             val activity = chain.thisObject as? Activity
             runCatching { frameRates.remove(activity)?.restore() }
@@ -164,6 +175,10 @@ class DouyinModule : XposedModule() {
             }.onFailure { log(Log.ERROR, TAG, "adapter focus transition failed", it) }
             result
         }
+    }
+
+    private fun reportRuntime(message: String) {
+        if (BuildConfig.DEBUG) log(Log.INFO, TAG, message)
     }
 
     private fun hookChatLifecycle(loader: ClassLoader) {
@@ -186,6 +201,58 @@ class DouyinModule : XposedModule() {
         }
     }
 
+    private fun hookCommentVideoMotion(loader: ClassLoader) {
+        val service = loader.loadClass(
+            "com.ss.android.ugc.aweme.feed.plato.business.contentconsumption.generalvideoscaling.VideoScaleServiceImpl",
+        )
+        val itemParams = loader.loadClass("com.ss.android.ugc.aweme.feed.model.VideoItemParams")
+        val panelType = loader.loadClass("X.16Ff")
+        val comment = panelType.getDeclaredField("COMMENT").get(null) ?: return
+        val scaleParams = loader.loadClass("X.16Fi")
+        val translationParams = loader.loadClass("X.16F8")
+        val scale = service.getDeclaredMethod("LIZJ", itemParams, scaleParams)
+        val translate = service.getDeclaredMethod("LIZ", itemParams, translationParams)
+        val scalePanel = scaleParams.getDeclaredMethod("LIZJ")
+        val translationPanel = translationParams.getDeclaredMethod("LIZLLL")
+        for ((method, panelOf) in listOf(scale to scalePanel, translate to translationPanel)) {
+            if (method.returnType != Void.TYPE || panelOf.returnType != panelType) continue
+            hook(method).intercept { chain ->
+                val translucent = HostAppearanceReader.last?.flag("comment_background")
+                    ?: LayoutOptions.defaults.getValue("comment_background").toBoolean()
+                val isComment = translucent && runCatching {
+                    panelOf.invoke(chain.args[1]) === comment
+                }.getOrDefault(false)
+                if (isComment) null else chain.proceed()
+            }
+        }
+    }
+
+    private fun hookNativeCollectState(loader: ClassLoader) {
+        val feedBinding = Class.forName("X.16wo", false, loader)
+        val collectView = feedBinding.getMethod("LJII")
+        if (!ImageView::class.java.isAssignableFrom(collectView.returnType)) return
+        for ((name, selected) in mapOf("LIZLLL" to true, "LIZJ" to false)) {
+            val method = feedBinding.getMethod(name, Boolean::class.javaPrimitiveType)
+            if (method.returnType != Void.TYPE) continue
+            hook(method).intercept { chain ->
+                val result = chain.proceed()
+                val binding = chain.thisObject
+                if (binding != null && binding.javaClass === feedBinding) {
+                    fun publish(target: Any) = runCatching {
+                        val icon = collectView.invoke(target) as? ImageView
+                        if (icon != null && nativeCollectStates.put(icon, selected) != selected) icon.invalidate()
+                    }
+                    if (Looper.myLooper() == Looper.getMainLooper()) publish(binding)
+                    else {
+                        val pending = WeakReference(binding)
+                        mainHandler.post { pending.get()?.let { publish(it) } }
+                    }
+                }
+                result
+            }
+        }
+    }
+
     private fun hookPlayerDispatchers(loader: ClassLoader) {
         // Both concrete dispatchers are present in the supplied 41.0.0 APK. The legacy
         // FeedPlayerWrapper registration methods are not used by this device's feed path.
@@ -199,7 +266,6 @@ class DouyinModule : XposedModule() {
     }
 
     private fun hookListenerClass(listenerClass: Class<*>) {
-        var added = 0
         for (method in listenerClass.declaredMethods) {
             val name = method.name
             val stop = name in STOP_EVENTS
@@ -208,8 +274,6 @@ class DouyinModule : XposedModule() {
             runCatching {
                 hook(method).intercept { chain ->
                     val result = chain.proceed()
-                    val event = playerEvents.incrementAndGet()
-                    if (event == 1 || event % 120 == 0) log(Log.INFO, TAG, "player event=$name count=$event")
                     // Never log content IDs or other business arguments.
                     if (name in SOURCE_CHANGE_EVENTS) sourceChangePending.set(true)
                     if (playerPostPending.compareAndSet(false, true)) mainHandler.post {
@@ -221,62 +285,94 @@ class DouyinModule : XposedModule() {
                     }
                     result
                 }
-                added++
             }.onFailure { log(Log.WARN, TAG, "callback unavailable: ${method.name}", it) }
         }
-        if (added > 0) log(Log.INFO, TAG, "dispatcher mapped class=${listenerClass.name} callbacks=$added")
     }
 
     private fun dumpContract(activity: Activity) {
         val root = activity.window.decorView
-        val nodes = JSONArray()
+        val ids = HostResources.ids(root.resources)
+        val relevantIds = setOf(
+            ids.authorAvatarRoot, ids.authorAvatar, ids.authorLiveAvatar, ids.followButton,
+            ids.musicEntry, ids.musicCover, ids.like, ids.commentAction, ids.collect, ids.share,
+            ids.bottomContainer, ids.bottomControls, ids.topContainer, ids.topChannels, ids.topIcon,
+            ids.topLeftHost, ids.topRightHost, ids.bottomLabel, ids.dockDestination,
+        ).filter { it != 0 }.toSet()
+        val subtreeIds = setOf(
+            ids.authorAvatarRoot, ids.authorAvatar, ids.authorLiveAvatar, ids.followButton,
+            ids.musicEntry, ids.like, ids.commentAction, ids.collect, ids.share,
+        ).filter { it != 0 }.toSet()
+        val rows = ArrayList<JSONObject>()
+        val selected = LinkedHashSet<Int>()
         var count = 0
-        fun visit(view: View, parent: Int, depth: Int) {
-            if (count >= 6000 || depth > 64 || view.visibility != View.VISIBLE || view.alpha <= 0f ||
+        fun visit(view: View, parent: Int, depth: Int, inTargetSubtree: Boolean) {
+            if (count >= 6000 || depth > 64 ||
                 view.tag?.toString()?.startsWith("sleepy-independent-pane-") == true) return
             val bounds = Rect()
-            if (!view.getGlobalVisibleRect(bounds)) return
-            val index = count++
-            val row = JSONObject().put("index", index).put("parent", parent).put("depth", depth)
-                .put("class", view.javaClass.name).put("id", view.id)
-                .put("resource", runCatching { view.resources.getResourceName(view.id) }.getOrNull())
-                .put("xyxy", JSONArray(listOf(bounds.left, bounds.top, bounds.right, bounds.bottom)))
-                .put("background", view.background?.javaClass?.name).put("clickable", view.isClickable)
-                .put("selected", view.isSelected).put("activated", view.isActivated).put("alpha", view.alpha)
-                .put("visibility", view.visibility).put("isShown", view.isShown)
-                .put("backgroundColor", (view.background as? android.graphics.drawable.ColorDrawable)?.color)
-                .put("layoutSize", JSONArray(listOf(view.layoutParams?.width, view.layoutParams?.height)))
-                .put("padding", JSONArray(listOf(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)))
-            (view.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
-                row.put("margins", JSONArray(listOf(it.leftMargin, it.topMargin, it.rightMargin, it.bottomMargin)))
+            val visible = view.getGlobalVisibleRect(bounds)
+            if (!visible) {
+                val location = IntArray(2)
+                view.getLocationOnScreen(location)
+                bounds.set(location[0], location[1], location[0] + view.width, location[1] + view.height)
             }
-            (view.layoutParams as? android.widget.RelativeLayout.LayoutParams)?.let {
-                row.put("relativeRules", JSONArray(it.rules.toList()))
+            val index = count++
+            val resource = runCatching { view.resources.getResourceName(view.id) }.getOrNull()
+            val simpleClass = view.javaClass.simpleName
+            val bottomTab = simpleClass == "BottomTab" || simpleClass == "HomeTopTabItemViewNew"
+            val liveAvatar = simpleClass.contains("LiveCircleView")
+            val subtree = inTargetSubtree || view.id in subtreeIds || bottomTab || liveAvatar
+            val mediaBounds = visible && bounds.width() > root.width * 0.55 && bounds.height() > root.height * 0.15
+            val mediaSource = mediaBounds && (view is SurfaceView || view is TextureView || view is ImageView)
+            val navLabel = (view as? TextView)?.text?.toString()?.takeIf { it in NAV_LABELS }
+            val row = JSONObject().put("index", index).put("parent", parent).put("depth", depth)
+                .put("class", view.javaClass.name).put("id", view.id).put("resource", resource)
+                .put("xyxy", JSONArray(listOf(bounds.left, bounds.top, bounds.right, bounds.bottom)))
+                .put("clickable", view.isClickable).put("selected", view.isSelected)
+                .put("activated", view.isActivated).put("alpha", view.alpha)
+                .put("visibility", view.visibility)
+                .put("visibilityName", when (view.visibility) {
+                    View.VISIBLE -> "VISIBLE"
+                    View.INVISIBLE -> "INVISIBLE"
+                    else -> "GONE"
+                })
+                .put("isShown", view.isShown)
+            if (navLabel != null && view is TextView) {
+                row.put("navLabel", navLabel).put("textColor", view.currentTextColor).put("textSize", view.textSize)
             }
             if (view is TextureView) {
-                row.put("source", "texture").put("available", view.isAvailable)
+                if (mediaSource || subtree) row.put("source", "texture").put("available", view.isAvailable)
                     .put("listener", view.surfaceTextureListener?.javaClass?.name)
             } else if (view is SurfaceView) {
-                row.put("source", "surface").put("available", view.holder.surface.isValid)
+                if (mediaSource || subtree) row.put("source", "surface").put("available", view.holder.surface.isValid)
                     .put("viewSize", JSONArray(listOf(view.width, view.height)))
                     .put("surfaceFrame", view.holder.surfaceFrame.toShortString())
-            } else if (view is ImageView && bounds.width() > root.width * 0.55 && bounds.height() > root.height * 0.15) {
+            } else if (view is ImageView && mediaSource) {
                 row.put("source", "image").put("drawable", view.drawable?.javaClass?.name)
             }
-            if (view is TextView && view.text.toString() in NAV_LABELS) row.put("navLabel", view.text.toString())
-                .put("textColor", view.currentTextColor).put("textSize", view.textSize)
-                .put("bold", view.typeface?.isBold).put("fakeBold", view.paint.isFakeBoldText)
-            nodes.put(row)
-            if (view is ViewGroup) for (i in 0 until view.childCount) visit(view.getChildAt(i), index, depth + 1)
+            rows.add(row)
+            if (subtree || view.id in relevantIds || navLabel != null || mediaSource ||
+                simpleClass.contains("MainBottomTabContainer")) selected.add(index)
+            if (view is ViewGroup) for (i in 0 until view.childCount)
+                visit(view.getChildAt(i), index, depth + 1, subtree)
         }
-        visit(root, -1, 0)
+        visit(root, -1, 0, false)
+        val byIndex = rows.associateBy { it.optInt("index", -1) }
+        val retained = LinkedHashSet<Int>()
+        for (selectedIndex in selected) {
+            var current: JSONObject? = byIndex[selectedIndex]
+            while (current != null) {
+                val index = current.optInt("index", -1)
+                if (index < 0 || !retained.add(index)) break
+                current = byIndex[current.optInt("parent", -1)]
+            }
+        }
+        val nodes = JSONArray()
+        rows.filter { it.optInt("index", -1) in retained }.forEach(nodes::put)
         val result = JSONObject().put("target", TARGET).put("activity", activity.javaClass.name)
             .put("version", activity.packageManager.getPackageInfo(TARGET, 0).versionName)
-            .put("time", System.currentTimeMillis()).put("nodes", nodes)
+            .put("time", System.currentTimeMillis()).put("nodeCount", count)
+            .put("capturedNodeCount", nodes.length()).put("nodes", nodes)
         File(activity.filesDir, "sleepy-independent-contract.json").writeText(result.toString(2))
-        log(Log.INFO, TAG, "contract saved; nodes=$count sources=" + (0 until nodes.length()).count {
-            nodes.getJSONObject(it).has("source")
-        })
     }
 
     companion object {

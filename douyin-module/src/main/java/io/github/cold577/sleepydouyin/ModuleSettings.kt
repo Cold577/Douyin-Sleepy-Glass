@@ -18,6 +18,7 @@ internal object ModuleSettings {
     const val TOP_GLASS = "top_glass"
     const val BOTTOM_GLASS = "bottom_glass"
     const val IMMERSIVE_NAVIGATION = "immersive_navigation"
+    const val IMMERSIVE_STATUS_BAR = "immersive_status_bar"
     const val RAISED_LABELS = "dock_raised_labels"
     const val RAISED_ICONS = "dock_raised_icons"
     const val RAISED_BADGES = "dock_raised_badges"
@@ -29,12 +30,14 @@ internal object ModuleSettings {
     const val RUNTIME_TOP = "runtime_top"
     const val RUNTIME_BOTTOM = "runtime_bottom"
     const val RUNTIME_SAMPLES = "runtime_samples"
+    const val RUNTIME_FEED = "runtime_feed"
     const val FEED_LAYOUT_REPORT = "feed_layout_report"
     const val DIAGNOSTIC_ATTACH = "diagnostic_attach"
     val defaultLabels = listOf("精选", "推荐", "关注", "朋友", "同城", "热点", "直播", "团购", "经验", "商城", "短剧", "听抖音")
     data class Appearance(val hideChannels: Boolean = false, val hiddenLabels: Set<String> = emptySet(),
         val diagnostics: Boolean = false, val topGlass: Boolean = true,
         val bottomGlass: Boolean = true, val immersiveNavigation: Boolean = true,
+        val immersiveStatusBar: Boolean = true,
         val raisedLabels: Boolean = true, val raisedIcons: Boolean = true, val raisedBadges: Boolean = true,
         val options: Map<String, String> = emptyMap(), val dockArtwork: Bitmap? = null)
     private val uri: Uri = Uri.parse("content://${BuildConfig.APPLICATION_ID}.settings/host-settings")
@@ -57,7 +60,7 @@ internal object ModuleSettings {
         val edit = preferences(context).edit()
         LayoutOptions.defaults.keys.forEach { edit.remove(it) }
         listOf(HIDE_CHANNELS, HIDDEN_LABELS, DIAGNOSTICS, TOP_GLASS, BOTTOM_GLASS,
-            IMMERSIVE_NAVIGATION, RAISED_LABELS, RAISED_ICONS, RAISED_BADGES).forEach { edit.remove(it) }
+            IMMERSIVE_NAVIGATION, IMMERSIVE_STATUS_BAR, RAISED_LABELS, RAISED_ICONS, RAISED_BADGES).forEach { edit.remove(it) }
         // A fresh revision also invalidates a host that still holds the custom bitmap.
         check(edit.putString("dock_icon_revision", java.util.UUID.randomUUID().toString()).commit()) {
             "Unable to persist default settings"
@@ -115,6 +118,7 @@ internal object ModuleSettings {
                 diagnostics = it.getBoolean(DIAGNOSTICS), topGlass = it.getBoolean(TOP_GLASS, true),
                 bottomGlass = it.getBoolean(BOTTOM_GLASS, true),
                 immersiveNavigation = it.getBoolean(IMMERSIVE_NAVIGATION, true),
+                immersiveStatusBar = it.getBoolean(IMMERSIVE_STATUS_BAR, true),
                 raisedLabels = it.getBoolean(RAISED_LABELS, true), raisedIcons = it.getBoolean(RAISED_ICONS, true),
                 raisedBadges = it.getBoolean(RAISED_BADGES, true),
                 options = LayoutOptions.defaults.mapValues { (key, default) -> it.getString(key, default) ?: default },
@@ -131,7 +135,7 @@ internal object ModuleSettings {
     }
     fun reportFeedLayout(context: Context, report: String) {
         runCatching { context.contentResolver.call(uri, "report_feed_layout", null, Bundle().apply {
-            putString(FEED_LAYOUT_REPORT, report.take(6000))
+            putString(FEED_LAYOUT_REPORT, report.take(12000))
         }) }
     }
     fun reportAttach(context: Context, host: android.content.pm.PackageInfo, profile: String, accepted: Boolean,
@@ -147,7 +151,8 @@ internal object ModuleSettings {
                 putString("surface", surface)
             })
         }
-    fun reportRuntime(context: Context, top: Boolean, bottom: Boolean, framework: String, completedSamples: Long): String =
+    fun reportRuntime(context: Context, top: Boolean, bottom: Boolean, framework: String, completedSamples: Long,
+                      feed: String?): String =
         providerOutcome {
             val host = context.packageManager.getPackageInfo(context.packageName, 0)
             context.contentResolver.call(uri, "report_runtime", null, Bundle().apply {
@@ -158,6 +163,7 @@ internal object ModuleSettings {
                 putBoolean(RUNTIME_TOP, top)
                 putBoolean(RUNTIME_BOTTOM, bottom)
                 putLong(RUNTIME_SAMPLES, completedSamples)
+                putString(RUNTIME_FEED, feed)
             })
         }
 
@@ -183,7 +189,7 @@ class SettingsProvider : ContentProvider() {
         }
         if (method == "report_feed_layout") {
             if ("com.ss.android.ugc.aweme" !in packages) throw SecurityException("Only the host reports feed layout")
-            val report = extras?.getString(ModuleSettings.FEED_LAYOUT_REPORT)?.take(6000) ?: return null
+            val report = extras?.getString(ModuleSettings.FEED_LAYOUT_REPORT)?.take(12000) ?: return null
             ModuleSettings.preferences(app).edit().putString(ModuleSettings.FEED_LAYOUT_REPORT, report).apply()
             return Bundle.EMPTY
         }
@@ -212,7 +218,9 @@ class SettingsProvider : ContentProvider() {
                 .putLong(ModuleSettings.RUNTIME_HOST_CODE, code)
                 .putBoolean(ModuleSettings.RUNTIME_TOP, extras.getBoolean(ModuleSettings.RUNTIME_TOP))
                 .putBoolean(ModuleSettings.RUNTIME_BOTTOM, extras.getBoolean(ModuleSettings.RUNTIME_BOTTOM))
-                .putLong(ModuleSettings.RUNTIME_SAMPLES, extras.getLong(ModuleSettings.RUNTIME_SAMPLES, -1)).apply()
+                .putLong(ModuleSettings.RUNTIME_SAMPLES, extras.getLong(ModuleSettings.RUNTIME_SAMPLES, -1))
+                .putString(ModuleSettings.RUNTIME_FEED, extras.getString(ModuleSettings.RUNTIME_FEED)?.takeIf { it.length <= 4096 })
+                .apply()
             return Bundle.EMPTY
         }
         if (method == "report_channels" || method == "report_bottom") {
@@ -235,6 +243,7 @@ class SettingsProvider : ContentProvider() {
             putBoolean(ModuleSettings.TOP_GLASS, prefs.getBoolean(ModuleSettings.TOP_GLASS, true))
             putBoolean(ModuleSettings.BOTTOM_GLASS, prefs.getBoolean(ModuleSettings.BOTTOM_GLASS, true))
             putBoolean(ModuleSettings.IMMERSIVE_NAVIGATION, prefs.getBoolean(ModuleSettings.IMMERSIVE_NAVIGATION, true))
+            putBoolean(ModuleSettings.IMMERSIVE_STATUS_BAR, prefs.getBoolean(ModuleSettings.IMMERSIVE_STATUS_BAR, true))
             putBoolean(ModuleSettings.RAISED_LABELS, prefs.getBoolean(ModuleSettings.RAISED_LABELS, true))
             putBoolean(ModuleSettings.RAISED_ICONS, prefs.getBoolean(ModuleSettings.RAISED_ICONS, true))
             putBoolean(ModuleSettings.RAISED_BADGES, prefs.getBoolean(ModuleSettings.RAISED_BADGES, true))

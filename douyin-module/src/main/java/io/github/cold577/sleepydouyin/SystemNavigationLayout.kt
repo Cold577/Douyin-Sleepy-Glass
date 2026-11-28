@@ -10,76 +10,159 @@ import android.view.WindowManager
 import org.json.JSONObject
 import java.util.WeakHashMap
 
-/** Extend the actual activity content behind the system gesture area. Native tab
- * controls keep their original safe position; the system continues owning gestures.
- */
+/** Extend enabled system bars over the host while keeping content inside safe insets. */
 @Suppress("DEPRECATION")
 internal class SystemNavigationLayout(private val window: Window) {
-    private val originalColor = window.navigationBarColor
-    private val originalDivider = window.navigationBarDividerColor
-    private val originalContrast = window.isNavigationBarContrastEnforced
+    private val originalNavigationColor = window.navigationBarColor
+    private val originalNavigationDivider = window.navigationBarDividerColor
+    private val originalNavigationContrast = window.isNavigationBarContrastEnforced
+    private val originalStatusColor = window.statusBarColor
+    private val originalStatusContrast = window.isStatusBarContrastEnforced
     private val originalUi = window.decorView.systemUiVisibility
     private val originalFlags = window.attributes.flags
     private val originalAppearance = window.insetsController?.systemBarsAppearance ?: 0
     private val margins = WeakHashMap<View, Int>()
     private var applied = false
+    private var statusBarEnabled = false
+    private var navigationBarEnabled = false
+    private var commentStatusAppearance: Int? = null
     var bottomInset = 0
         private set
 
-    fun apply(bottomBar: View?, dark: Boolean) {
-        val firstApply = !applied
-        applied = true
-        val decor = window.decorView
-        val insets = decor.rootWindowInsets
-        bottomInset = insets?.getInsets(WindowInsets.Type.navigationBars())?.bottom ?: 0
-        // Leave keyboard avoidance and the host's resize behavior intact.
-        if (firstApply) window.setDecorFitsSystemWindows(false)
-        val flags = View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-        if (decor.systemUiVisibility and flags != flags) decor.systemUiVisibility = decor.systemUiVisibility or flags
-        if (window.attributes.flags and WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION != 0)
-            window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION)
-        if (window.attributes.flags and WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS == 0)
-            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-        if (window.navigationBarColor != Color.TRANSPARENT) window.navigationBarColor = Color.TRANSPARENT
-        if (window.navigationBarDividerColor != Color.TRANSPARENT) window.navigationBarDividerColor = Color.TRANSPARENT
-        if (window.isNavigationBarContrastEnforced) window.isNavigationBarContrastEnforced = false
-        val mask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        val appearance = if (dark) 0 else mask
-        window.insetsController?.let {
-            if (it.systemBarsAppearance and mask != appearance) it.setSystemBarsAppearance(appearance, mask)
-        }
-        bottomBar?.let { bar ->
-            val params = bar.layoutParams as? ViewGroup.MarginLayoutParams ?: return@let
-            val original = margins.getOrPut(bar) { params.bottomMargin }
-            val expected = original + bottomInset
-            if (params.bottomMargin != expected) {
-                params.bottomMargin = expected
-                bar.layoutParams = params
+    fun setCommentStatus(visible: Boolean) {
+        val previous = commentStatusAppearance
+        if (!visible && previous == null) return
+        val controller = window.insetsController ?: return
+        val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+        val current = controller.systemBarsAppearance and mask
+        if (visible) {
+            if (previous == null) commentStatusAppearance = current
+            if (current != 0) controller.setSystemBarsAppearance(0, mask)
+        } else {
+            commentStatusAppearance = null
+            if (current == 0 && previous != null && previous != 0) {
+                controller.setSystemBarsAppearance(previous, mask)
             }
         }
     }
 
-    fun describe(): JSONObject = JSONObject().put("bottomInset", bottomInset)
-        .put("navigationBarColor", window.navigationBarColor)
-        .put("contrastEnforced", window.isNavigationBarContrastEnforced)
-        .put("decorBounds", ScreenGeometry.bounds(window.decorView)?.toShortString())
+    fun apply(bottomBar: View?, navigationEnabled: Boolean, statusEnabled: Boolean,
+        navigationDark: Boolean, statusDark: Boolean) {
+        if (!navigationEnabled && !statusEnabled) {
+            restore()
+            return
+        }
+        val firstApply = !applied
+        applied = true
+        statusBarEnabled = statusEnabled
+        navigationBarEnabled = navigationEnabled
+        val decor = window.decorView
+        bottomInset = if (navigationEnabled) decor.rootWindowInsets?.getInsets(WindowInsets.Type.navigationBars())?.bottom ?: 0 else 0
+        if (firstApply) window.setDecorFitsSystemWindows(false)
+
+        val layoutMask = View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        var layoutFlags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        if (statusEnabled) layoutFlags = layoutFlags or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+        if (navigationEnabled) layoutFlags = layoutFlags or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        if (decor.systemUiVisibility and layoutMask != layoutFlags) {
+            decor.systemUiVisibility = (decor.systemUiVisibility and layoutMask.inv()) or layoutFlags
+        }
+
+        val translucentFlags = WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS or
+            WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION
+        if (window.attributes.flags and translucentFlags != 0)
+            window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS or
+                WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION)
+        if (window.attributes.flags and WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS == 0)
+            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+
+        window.navigationBarColor = if (navigationEnabled) Color.TRANSPARENT else originalNavigationColor
+        window.navigationBarDividerColor = if (navigationEnabled) Color.TRANSPARENT else originalNavigationDivider
+        window.isNavigationBarContrastEnforced = if (navigationEnabled) false else originalNavigationContrast
+        window.statusBarColor = if (statusEnabled) Color.TRANSPARENT else originalStatusColor
+        window.isStatusBarContrastEnforced = if (statusEnabled) false else originalStatusContrast
+
+        val statusMask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+        val navigationMask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        val statusAppearance = when {
+            commentStatusAppearance != null -> 0
+            !statusEnabled -> originalAppearance and statusMask
+            statusDark -> 0
+            else -> statusMask
+        }
+        val navigationAppearance = when {
+            !navigationEnabled -> originalAppearance and navigationMask
+            navigationDark -> 0
+            else -> navigationMask
+        }
+        window.insetsController?.setSystemBarsAppearance(
+            statusAppearance or navigationAppearance,
+            statusMask or navigationMask,
+        )
+
+        val currentBar = bottomBar.takeIf { navigationEnabled }
+        val previousMargins = margins.entries.iterator()
+        while (previousMargins.hasNext()) {
+            val (view, margin) = previousMargins.next()
+            if (view === currentBar) continue
+            setBottomMargin(view, margin)
+            previousMargins.remove()
+        }
+        currentBar?.let { bar ->
+            val params = bar.layoutParams as? ViewGroup.MarginLayoutParams ?: return@let
+            val original = margins.getOrPut(bar) { params.bottomMargin }
+            setBottomMargin(bar, original + bottomInset)
+        }
+    }
+
+    private fun setBottomMargin(view: View, margin: Int) {
+        val params = view.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+        if (params.bottomMargin == margin) return
+        params.bottomMargin = margin
+        view.layoutParams = params
+    }
+
+    fun describe(): JSONObject {
+        val appearance = window.insetsController?.systemBarsAppearance ?: 0
+        val statusMask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+        val navigationMask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        val layoutFlags = window.decorView.systemUiVisibility
+        return JSONObject()
+            .put("statusBarEnabled", statusBarEnabled)
+            .put("statusBarColor", window.statusBarColor)
+            .put("statusBarContrastEnforced", window.isStatusBarContrastEnforced)
+            .put("lightStatusBarIcons", (appearance and statusMask) != 0)
+            .put("layoutFullscreen", (layoutFlags and View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN) != 0)
+            .put("navigationBarEnabled", navigationBarEnabled)
+            .put("navigationBarColor", window.navigationBarColor)
+            .put("navigationBarContrastEnforced", window.isNavigationBarContrastEnforced)
+            .put("lightNavigationBarIcons", (appearance and navigationMask) != 0)
+            .put("layoutHideNavigation", (layoutFlags and View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION) != 0)
+            .put("bottomInset", bottomInset)
+            .put("decorBounds", ScreenGeometry.bounds(window.decorView)?.toShortString())
+    }
 
     fun restore() {
         if (!applied) return
         applied = false
+        statusBarEnabled = false
+        navigationBarEnabled = false
         bottomInset = 0
-        for ((view, margin) in margins) {
-            val params = view.layoutParams as? ViewGroup.MarginLayoutParams ?: continue
-            params.bottomMargin = margin; view.layoutParams = params
-        }
+        for ((view, margin) in margins) setBottomMargin(view, margin)
         margins.clear()
-        window.navigationBarColor = originalColor
-        window.navigationBarDividerColor = originalDivider
-        window.isNavigationBarContrastEnforced = originalContrast
-        val mask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(originalAppearance and mask, mask)
+        window.navigationBarColor = originalNavigationColor
+        window.navigationBarDividerColor = originalNavigationDivider
+        window.isNavigationBarContrastEnforced = originalNavigationContrast
+        window.statusBarColor = originalStatusColor
+        window.isStatusBarContrastEnforced = originalStatusContrast
+        val masks = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+            WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(originalAppearance and masks, masks)
         window.decorView.systemUiVisibility = originalUi
-        val flags = WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION or WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
+        val flags = WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS or
+            WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION or
+            WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
         window.setFlags(originalFlags, flags)
         window.setDecorFitsSystemWindows(true)
     }

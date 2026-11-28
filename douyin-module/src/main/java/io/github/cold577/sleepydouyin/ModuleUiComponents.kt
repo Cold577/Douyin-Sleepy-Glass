@@ -2,6 +2,7 @@ package io.github.cold577.sleepydouyin
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,8 +46,12 @@ internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     // Mirror the current Sleepy application Sheet wrapper: light body radius10,
     // panel-only lateral source field, and the separate directional shine rim.
     val options = LocalGlassOptions.current
-    val style = remember(dark, options) { LiquidGlassStyle.sheet(dark).let { if (dark) it else it.copy(blur = 10.0) }.configured(options) }
-    val rim = remember { LiquidGlassRim.sheet() }
+    val style = remember(dark, options) {
+        LiquidGlassStyle.sheet(dark).let { if (dark) it else it.copy(blur = 10.0) }.configured(options)
+    }
+    val rim = LiquidGlassRim.sheet()
+    val flatTint = translucentTint(dark, .52f)
+    val boundary = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (dark) .42f else .68f)
     val signal = remember { BackdropContentSignal() }
     val body = rememberLayerBackdrop()
     val sampledBody = remember(body) { body.withContentSignal(signal) }
@@ -55,10 +60,11 @@ internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
         // Record only the material. Child text and lenses cannot feed back into it.
         Box(Modifier.matchParentSize().then(if (lightweight) Modifier else Modifier.graphicsLayer()
             .notifyBackdropDraw(signal).layerBackdrop(body, drawRecordedContent = true))
-            .moduleGlass(lightweight, translucentTint(dark, .52f), backdrop, { RoundedCornerShape(24.dp) }, effects = {
+            .moduleGlass(lightweight, flatTint, backdrop, { RoundedCornerShape(24.dp) }, effects = {
                 renderModuleGlass(context, style, options, rim = rim,
                     inputBlurPx = if (!dark) androidBlurRadiusToSigma(style.blur.toFloat() * density) else null)
             }))
+        Box(Modifier.matchParentSize().border(.75.dp, boundary, RoundedCornerShape(24.dp)))
         CompositionLocalProvider(LocalSettingsControlBackdrop provides controls) {
             Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), content = content)
         }
