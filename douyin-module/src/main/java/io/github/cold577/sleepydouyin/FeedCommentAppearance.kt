@@ -23,10 +23,15 @@ internal class FeedCommentAppearance(
     private var originalBackground: Drawable? = null
     private var appliedBackground: Drawable? = null
     private var darkSheet = false
+    var pane: GlassPane? = null
+        private set
     private data class TextColors(val text: ColorStateList?, val hint: ColorStateList?)
     private val originalColors = WeakHashMap<TextView, TextColors>()
     private data class ComposerFill(val native: Drawable, val applied: Drawable)
     private val composerFills = WeakHashMap<View, ComposerFill>()
+    private data class ChildFill(val native: Drawable?, val applied: Drawable)
+    private val childFills = WeakHashMap<View, ChildFill>()
+    private val transparentFill = ColorDrawable(Color.TRANSPARENT)
     private val visibleBounds = Rect()
     val isVisible: Boolean get() {
         val panel = target ?: return false
@@ -67,18 +72,30 @@ internal class FeedCommentAppearance(
         }
         val dark = if (nativeColor != null && Color.alpha(nativeColor) > 128) Color.luminance(nativeColor) < .5f
         else resolved.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-        if (appliedBackground == null || currentBackground !== appliedBackground || darkSheet != dark) {
-            darkSheet = dark
-            val palette = if (dark) {
-                intArrayOf(0xF2211F26.toInt(), 0xEE211F26.toInt(), 0xEA211F26.toInt())
-            } else {
-                intArrayOf(0xF6F8F6F1.toInt(), 0xF3F5F3EE.toInt(), 0xF0F2F0EA.toInt())
-            }
-            appliedBackground = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, palette).apply {
-                val radius = 28f * resolved.resources.displayMetrics.density
-                cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
-            }.also { resolved.background = it }
+        if (appliedBackground == null || currentBackground !== appliedBackground) {
+            // Sleepy owns the sheet surface; the host keeps its content and input.
+            // A transparent host background lets the inset glass pane behind the
+            // comment children show through without a second opaque layer.
+            appliedBackground = ColorDrawable(Color.TRANSPARENT)
+            resolved.background = appliedBackground
         }
+        if (pane?.container !== resolved) {
+            pane?.close()
+            pane = GlassPane(resolved, activity, COMMENT_PANE, insertIndex = 0, separate = true)
+        }
+        pane?.setAppearance(settings)
+        // Some builds paint the sheet face on a full-size child instead of the
+        // root. Remove only those large opaque fills; list/text/card children stay
+        // untouched. This mirrors DYLT's card-face suppression without version ids.
+        for (index in 0 until resolved.childCount) {
+            val child = resolved.getChildAt(index)
+            if (child.width < resolved.width * .8f || child.height < resolved.height * .8f) continue
+            if (child.background == null || childFills.containsKey(child)) continue
+            val original = child.background
+            childFills[child] = ChildFill(original, transparentFill)
+            child.background = transparentFill
+        }
+        darkSheet = dark
         val composer = styleComposer(nodes, resolved)
         if (darkSheet) applyTextColors(nodes, resolved, composer)
         else restoreTextColors()
@@ -87,7 +104,8 @@ internal class FeedCommentAppearance(
         val backgroundType = originalBackground?.javaClass?.simpleName ?: "none"
         diagnosticSummary = "sheet=${resourceName(resolved)}:${resolved.javaClass.simpleName} " +
             "bounds=${bounds.toShortString()} size=${resolved.width}x${resolved.height} " +
-            "background=$backgroundType composer=${composer != null} translucent=true whiteText=${originalColors.size}"
+            "background=$backgroundType composer=${composer != null} pane=${pane != null} " +
+            "translucent=true whiteText=${originalColors.size}"
     }
 
     fun contains(screenX: Float, screenY: Float): Boolean =
@@ -106,6 +124,10 @@ internal class FeedCommentAppearance(
         restoreTextColors()
         composerFills.forEach { (view, fill) -> if (view.background === fill.applied) view.background = fill.native }
         composerFills.clear()
+        pane?.close()
+        pane = null
+        childFills.forEach { (view, fill) -> if (view.background === fill.applied) view.background = fill.native }
+        childFills.clear()
         target?.let { if (it.background === appliedBackground) it.background = originalBackground }
         appliedBackground = null
         target = null
@@ -225,6 +247,7 @@ internal class FeedCommentAppearance(
 
     private companion object {
         const val COMMENT_LAYOUT = "com.ss.android.ugc.aweme.comment.widget.CommentNestedLayout"
+        const val COMMENT_PANE = "comment-sheet"
 
         val WHITE_TEXT = ColorStateList(arrayOf(intArrayOf()), intArrayOf(Color.WHITE))
         val WHITE_HINT = ColorStateList(arrayOf(intArrayOf()), intArrayOf(0xfff2f2f2.toInt()))

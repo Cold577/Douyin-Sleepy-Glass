@@ -417,7 +417,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
                 }
                 runCatching {
                     val staging = band(pane, bounds)
-                    localScene.renderInto(staging, bounds, source, frame?.pixels, paint, input.baseColor)
+                    localScene.renderInto(staging, bounds, source, frame?.pixels, paint, input.baseColor, fillMediaToBounds = pane.name == "comment-sheet")
                     val offered = pane.offer(staging)
                     publication = if (offered) "offered" else "unchanged"
                     if (offered) {

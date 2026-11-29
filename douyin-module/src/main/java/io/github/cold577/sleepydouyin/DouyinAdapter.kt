@@ -169,7 +169,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         top?.refreshNativeFills()
         bottom?.refreshNativeFills()
         watchSources()
-        if (!presentation.hidden) sampler.onHostDraw()
+        if (!presentation.hidden || commentAppearance.pane != null) sampler.onHostDraw()
         true
     }
     private var stationaryFeedTouch = false
@@ -233,7 +233,9 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             sampler.resume()
         } else {
             drawer.close(immediate = true)
-            sampler.pause()
+            // Keep the sampler alive only for the in-process comment sheet pane;
+            // chat/input overlays without a Sleepy pane still pause it.
+            if (commentAppearance.pane == null) sampler.pause()
         }
     }
 
@@ -612,6 +614,21 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         if (presentation.hidden) {
             traceStartup("discover_hidden_by_presentation")
             drawer.close()
+            // A visible comment sheet is a host-owned overlay, so the normal feed
+            // discovery below must not write its layout. The sheet still gets its
+            // own Sleepy pane: keep the current player producer as the pane source
+            // and let the sampler stretch that frame across the sheet.
+            commentAppearance.pane?.let { pane ->
+                val media = nodes.firstOrNull { node ->
+                    node is SurfaceView && node.width > root.width * .55f && node.isShown
+                } ?: nodes.firstOrNull { node ->
+                    node is TextureView && node.isAvailable && node.width > root.width * .55f && node.isShown
+                }
+                pane.setAppearance(appearance)
+                sampler.configure(media, listOf(pane), listOfNotNull(media), null, false,
+                    mapOf(pane to media), emptySet(), listOfNotNull(media), null)
+                sampler.resume()
+            }
             // The host owns the comment transition. Keep the established feed
             // viewport throughout opening/closing; restoring it here changes the
             // animation's coordinate space and forces a second resize on return.
@@ -1025,7 +1042,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 ModuleSettings.reportFeedLayout(activity, layoutReport)
             }
         }
-        val currentPanes = activeTopPanes + listOfNotNull(bottom, drawer.pane, feedSidebar.pane)
+        val currentPanes = activeTopPanes + listOfNotNull(bottom, drawer.pane, feedSidebar.pane, commentAppearance.pane)
         val paneBounds = currentPanes.associateWith { it.bounds() }
         fun outsideBars(node: View): Boolean = (title == null || !within(node, title)) &&
             (bottomBar == null || !within(node, bottomBar)) && node.id != hostIds.bottomMask &&
@@ -1040,7 +1057,11 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             if (bounds == null) null else mediaNodes.lastOrNull { node -> pane.ownsSampleSource(node) && Rect().let {
                 node.getGlobalVisibleRect(it) && Rect.intersects(it, bounds)
             } }
-        }
+        }.toMutableMap()
+        // The comment sheet covers the lower half of the player, so its pane does
+        // not intersect the producer rect. Feed the current player frame into that
+        // one pane; VideoSampler stretches it across the sheet for the Sleepy card.
+        commentAppearance.pane?.let { pane -> if (pane in currentPanes && content != null) mediaForPane[pane] = content }
         val contentRoots = sceneSources.filter {
             ArticleCardSources.contains(it) || it.javaClass.name in setOf("com.ss.android.ugc.aweme.o.c2feed.core.ui.C2FeedRecyclerView",
                 "com.ss.android.ugc.aweme.c2page.impl.temp.C2RecommendBgMask",

@@ -33,7 +33,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
     private val candidateIds = (roles.keys + ids.followButton + ids.authorLiveAvatar + ids.musicEntry +
         ids.musicEntryFrame + ids.musicCover).filter { it != 0 }.toSet()
     private fun role(control: View): SidebarIcon? = roles[control.id] ?: if (musicGlyph(control) != null) SidebarIcon.Music else null
-    private fun musicGlyph(control: View): View? = control.findView(ids.musicCover) ?: control.findGlyph("MusicCoverView")
+    private fun musicGlyph(control: View): View? = control.findView(ids.musicCover) ?: control.findGlyph("MusicCoverView") ?: control.findGlyph("MusicCoverContainerLayout")
     private val actionIds = setOf(ids.like, ids.commentAction, ids.collect, ids.share).filter { it != 0 }.toSet()
     val diagnosticIds: Set<Int> get() = candidateIds
     var diagnosticSummary: String = "not scanned"
@@ -66,7 +66,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
     /** Use inspected IDs only, inside the selected feed item. */
     fun candidates(nodes: List<View>, screenWidth: Int): List<View> {
         val native = nodes.filter { node ->
-            (node.id in candidateIds || node.javaClass.simpleName == "MusicCoverView") &&
+            (node.id in candidateIds || node.javaClass.simpleName in MUSIC_GLYPH_CLASSES) &&
                 node.width in 1..(screenWidth / 3) && node.height > 0 &&
                 node.getGlobalVisibleRect(visible) && visible.centerX() > screenWidth * .68f
         }
@@ -80,7 +80,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
                 isMusicOwner(owner) && musicGlyph(owner) != null
         }
         val music = native.asSequence().filter {
-            it.id == ids.musicCover || it.javaClass.simpleName == "MusicCoverView"
+            it.id == ids.musicCover || it.javaClass.simpleName in MUSIC_GLYPH_CLASSES
         }.mapNotNull { glyph ->
             val cover = glyph.parent as? ViewGroup ?: return@mapNotNull null
             val candidates = generateSequence(cover) { it.parent as? ViewGroup }.take(3)
@@ -195,13 +195,13 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
         val selectedControls = selected.map { it.control }
         if (owner !== item || previous?.container !== container || controls != selectedControls) {
             closePane()
-            val firstControlIndex = selected.minOf { target ->
-                val child = generateSequence(target.control) { it.parent as? View }.first { it.parent === container }
-                container.indexOfChild(child)
-            }
             controls = selectedControls
             owner = item
-            pane = GlassPane(container, activity, FEED_SIDEBAR_PANE, insertIndex = firstControlIndex,
+            // Ring targets (avatar and music cover) are not replaced glyphs. Draw the
+            // sidebar glass above the native children so their annulus is not hidden
+            // behind the avatar/cover bitmap. The pane is non-clickable, so host taps
+            // still reach the native controls below it.
+            pane = GlassPane(container, activity, FEED_SIDEBAR_PANE, insertIndex = container.childCount,
                 separate = true, sampleOwner = item, initialLightweight = settings.flag("render_translucent_only"))
         }
         diagnosticSummary = "item=true glass=true candidateViews=${candidates.size} scoped=${native.size} " +
@@ -237,8 +237,13 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
             targetMatrix.reset()
             glyph.transformMatrixToGlobal(targetMatrix)
             targetMatrix.postConcat(inverse)
-            val side = if (icon.replacesGlyph) 26f * density
-                else minOf(glyph.width, glyph.height) * icon.fill
+            val side = when (icon) {
+                // Match DYLT's measured ring: the avatar ring extends 3dp past the
+                // native bitmap and the music disc ring 7dp past the cover.
+                SidebarIcon.Avatar -> glyph.width + 3f * density
+                SidebarIcon.Music -> minOf(glyph.width, glyph.height) + 7f * density
+                else -> if (icon.replacesGlyph) 26f * density else minOf(glyph.width, glyph.height) * icon.fill
+            }
             val insetX = (glyph.width - side) / 2f
             val insetY = (glyph.height - side) / 2f
             targetBox.set(insetX, insetY, insetX + side, insetY + side)
@@ -502,4 +507,8 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
     }
 
     private fun View.isInside(ancestor: View) = generateSequence(this) { it.parent as? View }.any { it === ancestor }
+
+    private companion object {
+        val MUSIC_GLYPH_CLASSES = setOf("MusicCoverView", "MusicCoverContainerLayout")
+    }
 }

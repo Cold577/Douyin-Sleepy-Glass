@@ -68,6 +68,10 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.lingion.sleepy.ui.component.liquidglass.*
 import kotlin.math.roundToInt
 
+/** Sleepy's native sheet contour: 36dp top corners and 20dp bottom corners. */
+private val CommentSheetShape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp,
+    bottomEnd = 20.dp, bottomStart = 20.dp)
+
 /** The extra room around the glass is for rendering, not for starting gestures. */
 private class DockTouchCarrier(context: Context) : FrameLayout(context) {
     val hitBounds = RectF()
@@ -128,7 +132,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     private var presentationVisible = true
     // Side glyphs share the host's coordinates. Only interactive
     // Docks need a window-level carrier for their expanding lens and shadow.
-    private val renderHost = if (name == "top-menu" || name == "top-search" || name == "channel-drawer" || name.startsWith("profile-top-") ||
+    private val renderHost = if (name == "top-menu" || name == "top-search" || name == "channel-drawer" || name == "comment-sheet" || name.startsWith("profile-top-") ||
         name == FEED_SIDEBAR_PANE || name.startsWith("article-glass")) container
         else activity.window.decorView as FrameLayout
     private var region = Rect(0, 0, container.width, container.height)
@@ -186,7 +190,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
 
     fun bounds(): Rect? = ScreenGeometry.bounds(view)?.takeIf { bounds ->
         val maximumHeight = when (name) {
-            "channel-drawer", FEED_SIDEBAR_PANE -> container.rootView.height * 3 / 4
+            "channel-drawer", FEED_SIDEBAR_PANE, "comment-sheet" -> container.rootView.height * 3 / 4
             else -> container.rootView.height / 3
         }
         bounds.height() <= maximumHeight
@@ -244,11 +248,15 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     }
 
     fun placeSidebar(bounds: Rect, buttons: List<SidebarIconBounds>) {
-        sidebarButtons.value = buttons.map { button ->
+        val next = buttons.map { button ->
             val rect = button.bounds
             button.copy(bounds = IntRect(rect.left - bounds.left, rect.top - bounds.top,
                 rect.right - bounds.left, rect.bottom - bounds.top))
         }
+        // The host scan runs several times per second. Do not invalidate Compose
+        // when the native controls and their global geometry have not moved.
+        if (sidebarButtons.value == next && region == bounds) return
+        sidebarButtons.value = next
         place(bounds)
     }
 
@@ -308,7 +316,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         if (name == "bottom" && dock.value == null) return
         // Article controls replace their exact mask leaves. The surrounding page keeps its own background.
         if (name.startsWith("article-glass") || name.startsWith("profile-top-") || name.startsWith("top-") ||
-            name == FEED_SIDEBAR_PANE) return
+            name == FEED_SIDEBAR_PANE || name == "comment-sheet") return
         fun clear(node: View) {
             if (node.tag?.toString()?.startsWith("sleepy-independent-pane-") == true) return
             val bg = node.background
@@ -490,23 +498,29 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
             secondaryContainer = colors.onSurface.copy(alpha = .075f))) {
             CompositionLocalProvider(LocalModuleDark provides isDark, LocalSettingsControlBackdrop provides sampled,
                 LocalGlassOptions provides options, LocalLightweightGlass provides lightweight) {
-                if (spec.compact) Row(Modifier.fillMaxSize().padding(horizontal = 40.dp).graphicsLayer {
-                    val scale = settings.value.number("top_scale", 85, 110) / 100f
-                    scaleX = scale; scaleY = scale
-                }, verticalAlignment = Alignment.CenterVertically) {
-                    spec.onDrawer?.let { open ->
-                        ModuleGlassButton(open, Modifier.size(48.dp).semantics { contentDescription = "全部频道" },
-                            compact = true, bodySize = bodyHeight.value.coerceAtMost(40f),
-                            glassStyle = hostTopGlassStyle(colors, isDark), bodyOffsetX = 4f, pressGrowthDp = 3f) {
-                            ModuleIcon(10, colors.onSurface, Modifier.size(18.dp))
-                        }
-                    }
-                    ModuleSleepyDock(spec.items, spec.selected, spec.onSelect, backdrop = sampled,
-                            modifier = Modifier.weight(1f),
+                if (spec.compact) {
+                    val openDrawer = spec.onDrawer
+                    val offset = if (openDrawer != null) 1 else 0
+                    val items = if (offset == 0) spec.items else listOf(
+                        ModuleDockItem("频道", 10, showLabel = false, iconSize = 18f)
+                    ) + spec.items
+                    val selected = if (spec.selected >= 0) spec.selected + offset else -1
+                    Box(Modifier.fillMaxSize().padding(horizontal = 20.dp).graphicsLayer {
+                        val scale = settings.value.number("top_scale", 85, 110) / 100f
+                        scaleX = scale; scaleY = scale
+                    }, contentAlignment = Alignment.Center) {
+                        // One connected Dock: the drawer key is the first cell, not a
+                        // second floating control. The same drag/swipe gesture moves
+                        // across the drawer and channel cells.
+                        ModuleSleepyDock(items, selected, { index ->
+                            if (offset == 1 && index == 0) openDrawer?.invoke()
+                            else spec.onSelect(index - offset)
+                        }, backdrop = sampled, modifier = Modifier.fillMaxSize(),
                             heightDp = bodyHeight.value.coerceAtLeast(24f), edgeMargin = 0f,
                             shadowRoom = 28f, opticalSideRoom = 32f, hostShadowScale = 0f,
                             platterStyle = hostTopGlassStyle(colors, isDark),
                             foreground = spec.foreground.copy(iconsRaised = true))
+                    }
                 } else BoxWithConstraints(Modifier.fillMaxSize()) {
                   val dockHeight = bodyHeight.value.coerceIn(45f, 76f)
                   val grouped = settings.value.option("bottom_style") == "grouped" &&
@@ -538,6 +552,11 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                   }
                 }
             }
+        } else if (name == "comment-sheet") {
+            Box(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+                .moduleGlass(lightweight, translucentTint(isDark, .30f), sampled, { CommentSheetShape }, effects = {
+                    renderModuleGlass(context, material, options)
+                }))
         } else if (!separate) {
             Box(Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 2.dp)
                 .moduleGlass(lightweight, flatTint, sampled, { platterShape }, effects = {

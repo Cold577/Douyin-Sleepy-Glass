@@ -63,7 +63,7 @@ internal fun BackdropEffectScope.renderModuleGlass(
 /** Shared, bounded settings contract for the app and the scoped host. */
 internal object LayoutOptions {
     val defaults = linkedMapOf(
-        "top_mode" to "collapsed", "top_count" to "4", "top_menu" to "true", "top_search" to "true",
+        "top_mode" to "collapsed", "top_count" to "2", "top_menu" to "true", "top_search" to "true",
         "top_width" to "0", "top_scale" to "100", "top_offset" to "0", "top_order" to "", "top_drawer" to "true",
         "drawer_order" to "", "bottom_style" to "both", "bottom_height" to "60", "bottom_offset" to "0",
         "hidden_bottom" to "", "label_overrides" to "{}", "material_mode" to "auto",

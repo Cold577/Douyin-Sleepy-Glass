@@ -128,7 +128,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
             val inboxList = inbox?.let { host ->
                 nodes.firstOrNull { it.javaClass.name == INBOX_LIST && it.isShown && within(it, host) }
             }
-            applyPageInset(inboxList ?: activePageList, inbox ?: activePageHost, bottom, navigationInset, dockRise)
+            applyPageInset(inboxList ?: activePageList, inbox ?: activePageHost, bottom, navigationInset, dockRise, pageKind)
         }
         // C2's refresh host reserves opaque bands outside the RecyclerView. Move
         // those insets into the scrolling list so cards can pass behind both bars.
@@ -336,18 +336,35 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
         state.owner.layoutParams = params
     }
 
-    private fun applyPageInset(list: View?, host: View?, bottom: FrameLayout, navigationInset: Int, dockRise: Int) {
+    private fun applyPageInset(list: View?, host: View?, bottom: FrameLayout, navigationInset: Int,
+        dockRise: Int, pageKind: String? = null) {
         val scrolling = list as? ViewGroup
         if (pageInset?.list !== scrolling || pageInset?.owner !== host) restorePageInset()
-        if (scrolling == null || host == null || !within(scrolling, host) || within(bottom, host)) {
+        if (scrolling == null || host == null || !within(scrolling, host) || within(bottom, scrolling)) {
             pageInsetStatus = "no-active-page-list"
             return
         }
-        val current = pageInset ?: findPageInset(scrolling, host, bottom, navigationInset)?.also { pageInset = it } ?: return
-        current.maintain?.invoke()
-        val p = current.padding
-        setPadding(scrolling, p.left, p.top, p.right, maxOf(p.bottom, current.reserve + dockRise))
+        val found = pageInset ?: findPageInset(scrolling, host, bottom, navigationInset)
+            ?: if (pageKind in setOf("朋友", "消息")) reservePageInset(scrolling, host, bottom, navigationInset) else null
+        if (found == null) return
+        pageInset = found
+        found.maintain?.invoke()
+        val p = found.padding
+        setPadding(scrolling, p.left, p.top, p.right, maxOf(p.bottom, found.reserve + dockRise))
         if (scrolling.clipToPadding) scrolling.clipToPadding = false
+    }
+
+    /** Friends/messages can share their host with the native bottom bar. When the
+     * precise gap rules cannot prove a route, reserve the bar height in the list's
+     * scroll padding rather than letting the last row sit under the floating Dock. */
+    private fun reservePageInset(list: ViewGroup, host: View, bottom: View, navigationInset: Int): PageInset? {
+        val barBounds = ScreenGeometry.bounds(bottom) ?: return null
+        val rootBounds = ScreenGeometry.bounds(bottom.rootView) ?: return null
+        val padding = Padding(list.paddingLeft, list.paddingTop, list.paddingRight, list.paddingBottom)
+        val edge = minOf(barBounds.bottom + navigationInset, rootBounds.bottom)
+        val reserve = (edge - barBounds.top).coerceAtLeast(barBounds.height())
+        pageInsetStatus = "page-reserve-fallback"
+        return PageInset(list, host, padding, list.clipToPadding, reserve, release = {})
     }
 
     private fun findPageInset(list: ViewGroup, host: View, bottom: View, navigationInset: Int): PageInset? {
@@ -370,6 +387,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
         val routes = mutableSetOf<String>()
         val path = generateSequence<View>(list) { if (it === host) null else it.parent as? View }.toList()
         for (branch in path) {
+            if (within(bottom, branch)) continue
             val clipBounds = branch.clipBounds ?: continue
             val cut = branch.height - clipBounds.bottom
             if (clipBounds.left != 0 || clipBounds.right != branch.width || clipBounds.top != 0 ||
@@ -388,6 +406,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
         if (gap > reserve + 2) return null
         var remaining = gap
         for (branch in path) {
+            if (within(bottom, branch)) break
             val parent = branch.parent as? ViewGroup ?: break
             val bounds = ScreenGeometry.bounds(branch) ?: break
             val parentBounds = ScreenGeometry.bounds(parent) ?: break
