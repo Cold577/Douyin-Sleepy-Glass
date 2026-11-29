@@ -7,18 +7,20 @@ import java.util.WeakHashMap
 /** Hide only APK-verified feed controls; leave avatar, follow and music owners intact. */
 internal class FeedEntryVisibility(private val ids: HostResourceIds) {
     private enum class Kind(val visibility: Int) {
-        DAILY_RING(View.INVISIBLE), DAILY_LABEL(View.INVISIBLE), LISTEN(View.GONE),
+        LIVE_AVATAR(View.GONE), DAILY_RING(View.INVISIBLE), DAILY_LABEL(View.INVISIBLE), LISTEN(View.GONE),
     }
     private data class Hidden(val kind: Kind, var hostVisibility: Int)
     private val hidden = WeakHashMap<View, Hidden>()
+    private var hideAvatar = false
     private var hideDaily = false
     private var hideListen = false
 
-    fun update(nodes: List<View>, hideDaily: Boolean, hideListen: Boolean) {
+    fun update(nodes: List<View>, hideAvatar: Boolean, hideDaily: Boolean, hideListen: Boolean) {
+        this.hideAvatar = hideAvatar
         this.hideDaily = hideDaily
         this.hideListen = hideListen
         refresh()
-        if (!hideDaily && !hideListen) return
+        if (!hideAvatar && !hideDaily && !hideListen) return
         for (node in nodes) {
             if (node.visibility != View.VISIBLE || hidden.containsKey(node)) continue
             val kind = kind(node) ?: continue
@@ -49,6 +51,7 @@ internal class FeedEntryVisibility(private val ids: HostResourceIds) {
             inFeed(view, allowOverlay = true)) {
             return Kind.LISTEN
         }
+        if (hideAvatar && view.javaClass.simpleName.contains("LiveCircleView") && inFeed(view)) return Kind.LIVE_AVATAR
         if (!hideDaily || ids.authorAvatarRoot == 0) return null
         val entry = when {
             view.id == ids.authorDailyRing &&
@@ -88,6 +91,7 @@ internal class FeedEntryVisibility(private val ids: HostResourceIds) {
     fun restore() {
         hidden.forEach { (view, state) -> restoreView(view, state) }
         hidden.clear()
+        hideAvatar = false
         hideDaily = false
         hideListen = false
     }

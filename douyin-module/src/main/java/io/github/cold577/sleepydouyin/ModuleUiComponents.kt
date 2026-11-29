@@ -2,6 +2,7 @@ package io.github.cold577.sleepydouyin
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
@@ -31,7 +32,6 @@ import com.lingion.sleepy.ui.component.liquidglass.notifyBackdropDraw
 import com.lingion.sleepy.ui.component.liquidglass.withContentSignal
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassStyle
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassRim
-import com.lingion.sleepy.ui.component.liquidglass.androidBlurRadiusToSigma
 
 internal val LocalSettingsBackdrop = staticCompositionLocalOf<Backdrop> { error("Settings backdrop is required") }
 internal val LocalSettingsControlBackdrop = staticCompositionLocalOf<Backdrop> { error("Card material backdrop is required") }
@@ -39,33 +39,16 @@ internal val LocalModuleDark = staticCompositionLocalOf { false }
 
 @Composable
 internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
-    val context = LocalContext.current
     val backdrop = LocalSettingsBackdrop.current
     val dark = LocalModuleDark.current
-    val lightweight = LocalLightweightGlass.current
-    // Mirror the current Sleepy application Sheet wrapper: light body radius10,
-    // panel-only lateral source field, and the separate directional shine rim.
-    val options = LocalGlassOptions.current
-    val style = remember(dark, options) {
-        LiquidGlassStyle.sheet(dark).let { if (dark) it else it.copy(blur = 10.0) }.configured(options)
-    }
-    val rim = LiquidGlassRim.sheet()
-    val flatTint = translucentTint(dark, .52f)
-    val boundary = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (dark) .42f else .68f)
-    val signal = remember { BackdropContentSignal() }
-    val body = rememberLayerBackdrop()
-    val sampledBody = remember(body) { body.withContentSignal(signal) }
-    val controls = rememberCombinedBackdrop(backdrop, sampledBody)
+    val boundary = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (dark) .30f else .55f)
+    val cardTint = if (dark) Color(0xFF1C1224).copy(alpha = .58f) else Color(0xFFFFFFFF).copy(alpha = .62f)
     Box(Modifier.fillMaxWidth()) {
-        // Record only the material. Child text and lenses cannot feed back into it.
-        Box(Modifier.matchParentSize().then(if (lightweight) Modifier else Modifier.graphicsLayer()
-            .notifyBackdropDraw(signal).layerBackdrop(body, drawRecordedContent = true))
-            .moduleGlass(lightweight, flatTint, backdrop, { RoundedCornerShape(24.dp) }, effects = {
-                renderModuleGlass(context, style, options, rim = rim,
-                    inputBlurPx = if (!dark) androidBlurRadiusToSigma(style.blur.toFloat() * density) else null)
-            }))
+        // Flat translucent surface by request: no backdrop sampling, no shader,
+        // no extra layer. Keeps the settings list crisp instead of grey and muddy.
+        Box(Modifier.matchParentSize().background(cardTint, RoundedCornerShape(24.dp)))
         Box(Modifier.matchParentSize().border(.75.dp, boundary, RoundedCornerShape(24.dp)))
-        CompositionLocalProvider(LocalSettingsControlBackdrop provides controls) {
+        CompositionLocalProvider(LocalSettingsControlBackdrop provides backdrop) {
             Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), content = content)
         }
     }

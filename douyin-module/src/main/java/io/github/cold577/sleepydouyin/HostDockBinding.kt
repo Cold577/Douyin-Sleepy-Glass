@@ -1,5 +1,6 @@
 package io.github.cold577.sleepydouyin
 
+import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -233,9 +234,20 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         .put("nativeAlpha", native.alpha)
         .put("lastClick", lastClick)
     private fun readBadge(target: View, now: Long): BadgeState? {
-        val badge = descendants(target).firstOrNull { node ->
-            node.id == hostIds.unreadBadge && generateSequence<View>(node) { it.parent as? View }
+        val visibleToNative: (View) -> Boolean = { node ->
+            generateSequence<View>(node) { it.parent as? View }
                 .takeWhile { it !== native }.all { it.visibility == View.VISIBLE && it.alpha > 0f }
+        }
+        // The mapped resource can move between Douyin builds. Fall back to a small visible
+        // dot/counter inside the Messages tab so the red dot survives resource drift.
+        val badge = descendants(target).firstOrNull { node ->
+            node.id == hostIds.unreadBadge && visibleToNative(node)
+        } ?: descendants(target).firstOrNull { node ->
+            node !== target && visibleToNative(node) && Rect().let { node.getGlobalVisibleRect(it) } &&
+                (node is TextView && node.text?.toString()?.trim()?.matches(Regex("[1-9][0-9]{0,2}\\+?")) == true ||
+                    node.javaClass.simpleName.contains("Badge", true) ||
+                    node.javaClass.simpleName.contains("RedDot", true) ||
+                    node.javaClass.simpleName.contains("RedPoint", true))
         }
         val text = (badge as? TextView)?.text?.toString()?.trim()
         val positive = text?.matches(Regex("[1-9][0-9]{0,2}\\+?")) == true

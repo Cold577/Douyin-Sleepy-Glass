@@ -34,6 +34,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     private val feedEntries = FeedEntryVisibility(hostIds)
     private val feedSidebar = FeedSidebarGlass(activity, hostIds, nativeCollectState)
     private val commentAppearance = FeedCommentAppearance(activity, hostIds.commentHeader, hostIds.commentSheet)
+    private val notificationBanner = FeedNotificationBanner(activity)
     private val systemNavigation = SystemNavigationLayout(activity.window)
     private val topLayout = TopBarLayout()
     private val drawer = ChannelDrawer(activity) { scheduleScan(0); sampler.request() }
@@ -139,6 +140,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         feedEntries.refresh()
         feedSidebar.refreshHiddenControls()
         commentAppearance.restoreIfHidden()
+        notificationBanner.restoreIfHidden()
         updateCommentStatus()
         presentation.refreshChatVisibility()
         updatePresentation()
@@ -305,6 +307,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         handler.removeCallbacks(reconcileFocus)
         sampler.holdPlaybackBackdrop(false)
         commentAppearance.close()
+        notificationBanner.close()
         dockTouch = false
         commentTouch = false
         HostAppearanceReader.unobserve(settingsObserver)
@@ -343,6 +346,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         feedEntries.restore()
         feedSidebar.close()
         commentAppearance.close()
+        notificationBanner.close()
         edgeLayout.restore()
         systemNavigation.restore()
         topLayout.restore()
@@ -460,14 +464,13 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 actionTouchX = event.rawX
                 actionTouchY = event.rawY
                 armedActionControl = null
-                val timeout = ViewConfiguration.getDoubleTapTimeout().toLong()
-                doubleTapActionControl = actionTouchStart?.takeIf {
-                    pendingActionControl === it && SystemClock.uptimeMillis() - pendingActionAt <= timeout
-                }
+                // Only an expired confirmation or a tap outside the buttons cancels.
+                // A slow second tap must still confirm, so no double-tap timeout applies.
                 if (actionTouchStart == null) {
                     pendingActionControl = null
                     pendingActionAt = 0L
-                } else if (pendingActionControl != null && doubleTapActionControl == null) {
+                } else if (pendingActionControl != null &&
+                    SystemClock.uptimeMillis() - pendingActionAt > CONFIRM_WINDOW_MS) {
                     pendingActionControl = null
                     pendingActionAt = 0L
                 }
@@ -503,18 +506,32 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             return false
         }
         val control = feedSidebar.actionControlFor(view) ?: return false
-        if (armedActionControl !== control) return false
-        armedActionControl = null
-        if (doubleTapActionControl === control) {
-            doubleTapActionControl = null
+        val now = SystemClock.uptimeMillis()
+        // Second click inside the confirmation window passes through to Douyin.
+        if (pendingActionControl === control && now - pendingActionAt <= CONFIRM_WINDOW_MS) {
             pendingActionControl = null
             pendingActionAt = 0L
+            armedActionControl = null
+            doubleTapActionControl = null
             return false
         }
-        val now = SystemClock.uptimeMillis()
         pendingActionControl = control
         pendingActionAt = now
+        armedActionControl = null
+        doubleTapActionControl = null
+        announceConfirm(control)
         return true
+    }
+
+    /** Visible plus haptic hint so the first of two clicks never looks ignored. */
+    private fun announceConfirm(control: View) {
+        runCatching { control.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) }
+        val name = feedSidebar.actionName(control) ?: "该操作"
+        handler.post {
+            runCatching {
+                android.widget.Toast.makeText(activity, "再点一次确认$name", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun traceInteraction(message: String) {
@@ -579,11 +596,13 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         }
         presentation.update(nodes)
         commentAppearance.update(nodes, appearance)
+        notificationBanner.update(nodes, appearance.flag("notification_banner_glass"))
         updateCommentStatus()
         if (!touchHeld) {
             feedSuggestions.update(nodes, appearance.flag("hide_feed_suggestions"), appearance.flag("hide_feed_collections"))
             feedEntries.update(
                 nodes,
+                hideAvatar = appearance.flag("hide_sidebar_avatar"),
                 hideDaily = appearance.flag("hide_avatar_daily") || appearance.flag("hide_sidebar_avatar"),
                 hideListen = appearance.flag("hide_feed_listen"),
             )
@@ -596,7 +615,9 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             // The host owns the comment transition. Keep the established feed
             // viewport throughout opening/closing; restoring it here changes the
             // animation's coordinate space and forces a second resize on return.
-            scheduleScan(160)
+            // Layout events wake the scanner immediately; keep the fallback slow so a
+            // long-lived comment sheet does not re-walk thousands of host views at 6Hz.
+            scheduleScan(500)
             return
         }
         val freezeLayout = presentation.layoutFrozen || touchHeld
@@ -1214,6 +1235,8 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         .put("material", if (pane?.appearance?.dark?.value == false) "light" else "dark")
 
     companion object {
+        /** Long enough for a deliberate second tap, short enough to avoid stale confirms. */
+        const val CONFIRM_WINDOW_MS = 2000L
         private const val PHOTO = "com.bytedance.ies.ugc.aweme.photos.ui.scale.assemble.AssembleScaleView"
         private const val BOTTOM = "com.ss.android.ugc.aweme.homepage.tab.bottom.ui.tabbar.container.MainBottomTabContainer"
         private const val TITLE = "com.ss.android.ugc.aweme.homepage.tab.top.ui.titlebar.MainTitleBar"

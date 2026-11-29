@@ -42,7 +42,7 @@ if ($LASTEXITCODE -ne 0 -or $signatureText -notmatch 'Verified using v2 scheme \
 
 $aapt = Join-Path $buildTools 'aapt.exe'
 $badgingText = (& $aapt dump badging $outputFullPath 2>&1) -join "`n"
-if ($LASTEXITCODE -ne 0 -or $badgingText -notmatch "package: name='io\.github\.cold577\.sleepyliquid' versionCode='128' versionName='0\.3\.114'") { throw 'Release APK package identity verification failed.' }
+if ($LASTEXITCODE -ne 0 -or $badgingText -notmatch "package: name='io\.github\.cold577\.sleepyliquid' versionCode='135' versionName='0\.3\.121'") { throw 'Release APK package identity verification failed.' }
 
 $jar = Join-Path $env:JAVA_HOME 'bin\jar.exe'
 if (-not (Test-Path -LiteralPath $jar -PathType Leaf)) { throw 'JAVA_HOME does not contain bin\jar.exe.' }

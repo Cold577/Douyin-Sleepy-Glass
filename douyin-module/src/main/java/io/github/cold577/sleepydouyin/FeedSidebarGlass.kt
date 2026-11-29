@@ -129,6 +129,17 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
 
     fun actionControlFor(view: View): View? = actionControls.firstOrNull { isActionDescendant(view, it) }
 
+    /** Label for the confirmation hint, derived from the verified native role. */
+    fun actionName(control: View): String? = when (role(control)) {
+        SidebarIcon.Like -> "点赞"
+        SidebarIcon.Comment -> "评论"
+        SidebarIcon.Collect -> "收藏"
+        SidebarIcon.Share -> "分享"
+        SidebarIcon.Avatar -> "头像"
+        SidebarIcon.Music -> "音乐"
+        null -> null
+    }
+
     fun isActionDescendant(view: View, control: View): Boolean =
         view === control || generateSequence(view.parent as? View) { it.parent as? View }.any { it === control }
 

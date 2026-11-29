@@ -51,7 +51,7 @@ internal val LocalSettingsPageScroll = staticCompositionLocalOf<androidx.compose
 internal fun SleepyModuleApp() {
     val state = rememberModuleAppState()
     val lightweight = state.option("render_translucent_only") == "true"
-    val settingsOptions = remember(state.options) { state.options + ("material_finish" to "gaussian") }
+    val settingsOptions = remember(state.options) { state.options + ("material_finish" to "liquid") }
     val dockOptions = remember(state.options) { state.options + ("material_finish" to "liquid") }
     val dark = when (state.option("material_mode")) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val colors = remember(dark) {
@@ -315,24 +315,7 @@ private fun ColumnScope.HomeScreen(state: ModuleAppState) {
             }
         }
     }
-    SectionHeading("玻璃与布局")
-    SettingsCard {
-        SettingSwitch("顶栏液态玻璃", "菜单、频道与搜索分别渲染", state.topGlass) {
-            state.setBoolean(ModuleSettings.TOP_GLASS, it)
-        }
-        SettingsDivider()
-        SettingSwitch("底栏液态玻璃", "导航背景跟随当前页面", state.bottomGlass) {
-            state.setBoolean(ModuleSettings.BOTTOM_GLASS, it)
-        }
-        SettingsDivider()
-        SettingSwitch("底部沉浸", "内容延伸至系统手势区域", state.immersive) {
-            state.setBoolean(ModuleSettings.IMMERSIVE_NAVIGATION, it)
-        }
-        SettingsDivider()
-        SettingSwitch("状态栏沉浸", "状态栏透明并跟随顶部明暗调整图标", state.immersiveStatusBar) {
-            state.setBoolean(ModuleSettings.IMMERSIVE_STATUS_BAR, it)
-        }
-    }
+
     Text("设置自动保存，返回抖音后生效。", Modifier.padding(horizontal = 4.dp),
         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 }

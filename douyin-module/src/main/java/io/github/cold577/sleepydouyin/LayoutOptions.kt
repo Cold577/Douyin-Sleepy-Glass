@@ -63,7 +63,7 @@ internal fun BackdropEffectScope.renderModuleGlass(
 /** Shared, bounded settings contract for the app and the scoped host. */
 internal object LayoutOptions {
     val defaults = linkedMapOf(
-        "top_mode" to "expanded", "top_count" to "4", "top_menu" to "true", "top_search" to "true",
+        "top_mode" to "collapsed", "top_count" to "4", "top_menu" to "true", "top_search" to "true",
         "top_width" to "0", "top_scale" to "100", "top_offset" to "0", "top_order" to "", "top_drawer" to "true",
         "drawer_order" to "", "bottom_style" to "both", "bottom_height" to "60", "bottom_offset" to "0",
         "hidden_bottom" to "", "label_overrides" to "{}", "material_mode" to "auto",
@@ -82,7 +82,7 @@ internal object LayoutOptions {
         "hide_sidebar_music" to "true", "double_tap_like_confirmation" to "false",
         "hide_feed_suggestions" to "true",
         "hide_feed_collections" to "false", "feed_layout_diagnostics" to "false",
-        "hide_avatar_daily" to "false", "hide_feed_listen" to "true",
+        "hide_avatar_daily" to "false", "hide_feed_listen" to "true", "notification_banner_glass" to "true",
     )
     val numericRanges = mapOf("top_count" to 1..4, "top_width" to -20..20,
         "top_scale" to 85..110, "top_offset" to -15..15, "bottom_height" to 45..76,

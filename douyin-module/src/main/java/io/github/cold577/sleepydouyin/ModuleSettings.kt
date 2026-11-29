@@ -92,13 +92,15 @@ internal object ModuleSettings {
         }
     }
     fun readForHost(context: Context, frameworkPacket: (() -> String?)?, diagnose: (String) -> Unit): Appearance? = runCatching {
-        val live = runCatching { context.contentResolver.call(uri, "read", null, Bundle().apply {
-            putString("known_icon_revision", artworkRevision)
-        }) }.onFailure { diagnose("provider_read=${providerFailure(it)}") }.getOrNull()
-        val remote = if (live != null) null else runCatching {
+        // Framework remote preferences are the API 102 path and are not subject to
+        // OEM content-provider startup blocking. Prefer them, then try the provider.
+        val remote = runCatching {
             frameworkPacket?.invoke()?.let(FrameworkSettingsPacket::decode)
         }.onFailure { diagnose("framework_settings=${it.javaClass.simpleName}") }.getOrNull()
-        val packet = live ?: remote ?: cachedPacket(context)
+        val live = if (remote != null) null else runCatching { context.contentResolver.call(uri, "read", null, Bundle().apply {
+            putString("known_icon_revision", artworkRevision)
+        }) }.onFailure { diagnose("provider_read=${providerFailure(it)}") }.getOrNull()
+        val packet = remote ?: live ?: cachedPacket(context)
         diagnose("settings_source=${when {
             live != null -> "provider"
             remote != null -> "framework"

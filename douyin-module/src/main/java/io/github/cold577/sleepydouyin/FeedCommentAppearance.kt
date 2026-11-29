@@ -69,17 +69,14 @@ internal class FeedCommentAppearance(
         else resolved.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         if (appliedBackground == null || currentBackground !== appliedBackground || darkSheet != dark) {
             darkSheet = dark
-            val nativeCorners = originalBackground as? GradientDrawable
             val palette = if (dark) {
-                intArrayOf(0xE6211F26.toInt(), 0xDB211F26.toInt(), 0xD1211F26.toInt())
+                intArrayOf(0xF2211F26.toInt(), 0xEE211F26.toInt(), 0xEA211F26.toInt())
             } else {
-                intArrayOf(0xEBFFFFFF.toInt(), 0xE0FFFFFF.toInt(), 0xD6FFFFFF.toInt())
+                intArrayOf(0xF6F8F6F1.toInt(), 0xF3F5F3EE.toInt(), 0xF0F2F0EA.toInt())
             }
             appliedBackground = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, palette).apply {
-                val radius = 16f * resolved.resources.displayMetrics.density
-                cornerRadii = nativeCorners?.cornerRadii ?: FloatArray(8) { i ->
-                    if (i < 4) nativeCorners?.cornerRadius?.takeIf { it > 0f } ?: radius else 0f
-                }
+                val radius = 28f * resolved.resources.displayMetrics.density
+                cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
             }.also { resolved.background = it }
         }
         val composer = styleComposer(nodes, resolved)
