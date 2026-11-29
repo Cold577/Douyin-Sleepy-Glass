@@ -4,7 +4,7 @@
 
 1. 确认需求对应的源码线、版本名与 versionCode，并完成 [验证 SOP](03-validation.md) 中适用的检查。新的对外交付更新包必须递增版本名末段小版本号和 `versionCode`，且不得复用已交付过的版本身份。
 2. 检查 `douyin-module/build.gradle.kts` 中的包名、版本、API、ABI、Release 混淆和资源瘦身配置。
-3. 将 `douyin-module/build.gradle.kts` 中的版本名与 `versionCode` 更新为本次目标值，并同步更新 `scripts/build-release.ps1` 中的包身份断言。当前源码版本为 `0.3.122`、`136`。构建后确认 APK 实际包身份与两处配置完全一致。
+3. 将 `douyin-module/build.gradle.kts` 中的版本名与 `versionCode` 更新为本次目标值，并同步更新 `scripts/build-release.ps1` 中的包身份断言。当前源码版本为 `0.3.123`、`137`。构建后确认 APK 实际包身份与两处配置完全一致。
 4. 使用 JDK 17、Android SDK 37 和 Android Build Tools。签名材料保存在仓库外。不要把密码、密钥或签名文件写入脚本、日志或 Git。
 5. 当前 Gradle 签名配置的 key alias 固定为 `sleepyliquid`。运行脚本时让 `SLEEPYLIQUID_SIGNING_ALIAS` 与该值一致。
 

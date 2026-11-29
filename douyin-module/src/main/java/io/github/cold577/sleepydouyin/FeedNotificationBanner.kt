@@ -25,11 +25,12 @@ import java.util.WeakHashMap
 internal class FeedNotificationBanner(private val activity: Activity) {
     private data class Target(val root: View, val face: View?, val reply: View?)
     private data class SavedBackground(val original: Drawable?, val applied: Drawable?)
-    private data class SavedColor(val original: ColorStateList)
+    private data class SavedColor(val original: ColorStateList, val applied: ColorStateList)
 
     private var target: Target? = null
     private var originalClip = false
     private var originalOutline: ViewOutlineProvider? = null
+    private var appliedOutline: ViewOutlineProvider? = null
     private var appliedCard: GradientDrawable? = null
     private var appliedCardDark = false
     private var appliedCardRadius = -1f
@@ -63,7 +64,12 @@ internal class FeedNotificationBanner(private val activity: Activity) {
         }
         val root = resolved.root
         val density = root.resources.displayMetrics.density
-        val original = root.background
+        val savedBackground = backgrounds[root]
+        val original = if (savedBackground != null && root.background === savedBackground.applied) {
+            savedBackground.original
+        } else {
+            root.background
+        }
         val nativeDark = when (original) {
             is ColorDrawable -> Color.alpha(original.color) > 128 && Color.luminance(original.color) < .5f
             is GradientDrawable -> original.color?.defaultColor?.let { Color.alpha(it) > 128 && Color.luminance(it) < .5f } == true
@@ -93,11 +99,13 @@ internal class FeedNotificationBanner(private val activity: Activity) {
                 originalOutline = root.outlineProvider
             }
             root.clipToOutline = true
-            root.outlineProvider = object : ViewOutlineProvider() {
+            val outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
                     outline.setRoundRect(0, 0, view.width, view.height, radius)
                 }
             }
+            appliedOutline = outlineProvider
+            root.outlineProvider = outlineProvider
         }
         // The host often paints the visible card on a full-size child. Clearing
         // that layer is what makes the replacement background visible.
@@ -128,8 +136,11 @@ internal class FeedNotificationBanner(private val activity: Activity) {
         for (node in nodes) {
             if (node !is TextView || !node.isInside(root)) continue
             val wanted = if (dark) whiteText else darkText
+            val saved = textColors[node]
+            if (saved != null && node.textColors !== saved.applied) textColors.remove(node)
             if (node.textColors === wanted) continue
-            if (!textColors.containsKey(node)) textColors[node] = SavedColor(node.textColors)
+            val originalColor = textColors[node]?.original ?: node.textColors
+            textColors[node] = SavedColor(originalColor, wanted)
             node.setTextColor(wanted)
         }
         root.getGlobalVisibleRect(visibleBounds)
@@ -147,10 +158,9 @@ internal class FeedNotificationBanner(private val activity: Activity) {
     }
 
     private fun useBackground(view: View, applied: Drawable?) {
-        // Preserve the first native drawable while allowing the active replacement
-        // to change when the banner flips between light and dark.
         val saved = backgrounds[view]
-        backgrounds[view] = saved?.copy(applied = applied) ?: SavedBackground(view.background, applied)
+        val original = if (saved != null && view.background === saved.applied) saved.original else view.background
+        backgrounds[view] = SavedBackground(original, applied)
     }
 
     private fun restore() {
@@ -158,11 +168,15 @@ internal class FeedNotificationBanner(private val activity: Activity) {
             if (view.background === saved.applied) view.background = saved.original
         }
         backgrounds.clear()
-        textColors.forEach { (view, saved) -> if (view.textColors !== saved.original) view.setTextColor(saved.original) }
+        textColors.forEach { (view, saved) ->
+            if (view.textColors === saved.applied) view.setTextColor(saved.original)
+        }
         textColors.clear()
         target?.root?.let { root ->
-            root.clipToOutline = originalClip
-            root.outlineProvider = originalOutline
+            if (appliedOutline != null && root.outlineProvider === appliedOutline) {
+                if (root.clipToOutline) root.clipToOutline = originalClip
+                root.outlineProvider = originalOutline
+            }
         }
         target = null
         appliedCard = null
@@ -173,6 +187,7 @@ internal class FeedNotificationBanner(private val activity: Activity) {
         appliedReplyRadius = -1f
         originalClip = false
         originalOutline = null
+        appliedOutline = null
     }
 
     private fun resolveTarget(nodes: List<View>): Target? {
@@ -205,17 +220,9 @@ internal class FeedNotificationBanner(private val activity: Activity) {
             return null
         }
 
-        val widget = nodes.firstOrNull { isWidget(it) && acceptable(it) }
+        val resolvedRoot = nodes.firstOrNull { isWidget(it) && acceptable(it) }
             ?: nodes.firstOrNull(::isWidget)?.let(::rootFor)
-        val candidate = widget ?: nodes.firstOrNull { node ->
-            acceptable(node) && isBannerText((node as? TextView)?.text?.toString()) || node is ViewGroup && generateSequence(node as View?) { it.parent as? View }
-                .take(4).any { parent -> (parent as? ViewGroup)?.let { group ->
-                    (0 until group.childCount).any { index ->
-                        isBannerText((group.getChildAt(index) as? TextView)?.text?.toString())
-                    }
-                } == true }
-        }?.let(::rootFor)
-        val resolvedRoot = candidate ?: return null
+            ?: return null
         val face = (resolvedRoot as? ViewGroup)?.let { group ->
             (0 until group.childCount).map { group.getChildAt(it) }.firstOrNull { child ->
                 child.width == resolvedRoot.width && child.height == resolvedRoot.height && child.background != null
@@ -229,10 +236,6 @@ internal class FeedNotificationBanner(private val activity: Activity) {
         }
         return Target(resolvedRoot, face, reply)
     }
-
-    private fun isBannerText(text: String?): Boolean = text?.let {
-        it.contains("私信了你") || it.contains("私信") || it.contains("回复")
-    } == true
 
     private fun descendants(root: View): List<View> = buildList {
         fun visit(node: View) {

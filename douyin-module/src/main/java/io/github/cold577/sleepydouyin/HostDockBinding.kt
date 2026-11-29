@@ -15,7 +15,7 @@ internal data class PaneDockSpec(
     val foreground: DockForeground, val onSelect: (Int) -> Unit, val onPublish: (() -> Unit)? = null,
     val onDrawer: (() -> Unit)? = null, val settings: ModuleSettings.Appearance = ModuleSettings.Appearance(),
     val detachedIndex: Int = -1, val publishLabel: String = "发布", val publishSelected: Boolean = false,
-    val shortcut: DockAction? = null,
+    val shortcut: DockAction? = null, val onWindowSwipe: ((Int) -> Unit)? = null,
 )
 
 /** Retains native navigation targets and real unread counts. */
@@ -44,7 +44,16 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         private set
     private var selectedLabel: String? = null
     private var description = JSONObject().put("state", "awaiting-native-tabs")
-    private var windowStart = 0
+    private var windowStart = -1
+    private var windowMax = 0
+    private var windowSelection: String? = null
+    private val scrollWindow: (Int) -> Unit = { direction ->
+        val next = (windowStart + direction).coerceIn(0, windowMax)
+        if (next != windowStart) {
+            windowStart = next
+            refresh(force = true)
+        }
+    }
     private val select: (Int) -> Unit = { index ->
         val target = targets.getOrNull(index)
         val accepted = target?.takeIf { it.isAttachedToWindow && it.isEnabled }?.performClick() == true
@@ -178,10 +187,16 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         if (compact) {
             val count = settings.number("top_count", 1, 4)
             if (settings.topMode == "collapsed") {
-                val favorites = listOf("关注", "推荐").mapNotNull { name -> visible.firstOrNull { it.second == name } }
-                window = (favorites + visible.filter { it.first === current } + visible).distinctBy { it.first }.take(count)
-                if (visible.any { it.first === current } && window.none { it.first === current })
-                    window = window.dropLast(1) + visible.first { it.first === current }
+                val index = visible.indexOfFirst { it.first === current }
+                windowMax = (visible.size - count).coerceAtLeast(0)
+                if (windowStart < 0) windowStart = (index - count / 2).coerceIn(0, windowMax)
+                windowStart = windowStart.coerceIn(0, windowMax)
+                if (activeLabel != null && activeLabel != windowSelection && index >= 0) {
+                    if (index < windowStart) windowStart = index
+                    if (index >= windowStart + count) windowStart = index - count + 1
+                }
+                if (activeLabel != null) windowSelection = activeLabel
+                window = visible.drop(windowStart).take(count)
             } else {
                 val index = visible.indexOfFirst { it.first === current }
                 windowStart = (if (index < 0) windowStart else index - count / 2)
@@ -223,7 +238,8 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
             detachedIndex = if (compact) -1 else window.indexOfFirst { it.second == "我" },
             publishLabel = if (profileButton) "个人主页" else "发布",
             publishSelected = profileButton && current === profile,
-            shortcut = if (!compact && settings.flag("shortcut_enabled")) quickPresentation else null))
+            shortcut = if (!compact && settings.flag("shortcut_enabled")) quickPresentation else null,
+            onWindowSwipe = if (compact && settings.topMode == "collapsed") scrollWindow else null))
         description.put("state", if (selectedEntry == null) "dock-awaiting-selection" else "dock")
             .put("selected", activeLabel ?: JSONObject.NULL)
             .put("window", JSONArray(window.map { it.second })).put("mode", if (compact) settings.topMode else style)

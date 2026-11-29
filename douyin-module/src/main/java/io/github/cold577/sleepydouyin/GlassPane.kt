@@ -498,7 +498,25 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
             secondaryContainer = colors.onSurface.copy(alpha = .075f))) {
             CompositionLocalProvider(LocalModuleDark provides isDark, LocalSettingsControlBackdrop provides sampled,
                 LocalGlassOptions provides options, LocalLightweightGlass provides lightweight) {
-                if (spec.compact) {
+                if (spec.compact && settings.value.topMode != "collapsed") {
+                    Row(Modifier.fillMaxSize().padding(horizontal = 40.dp).graphicsLayer {
+                        val scale = settings.value.number("top_scale", 85, 110) / 100f
+                        scaleX = scale; scaleY = scale
+                    }, verticalAlignment = Alignment.CenterVertically) {
+                        spec.onDrawer?.let { open ->
+                            ModuleGlassButton(open, Modifier.size(48.dp).semantics { contentDescription = "全部频道" },
+                                compact = true, bodySize = bodyHeight.value.coerceAtMost(40f),
+                                glassStyle = hostTopGlassStyle(colors, isDark), bodyOffsetX = 4f, pressGrowthDp = 3f) {
+                                ModuleIcon(10, colors.onSurface, Modifier.size(18.dp))
+                            }
+                        }
+                        ModuleSleepyDock(spec.items, spec.selected, spec.onSelect, backdrop = sampled,
+                            modifier = Modifier.weight(1f), heightDp = bodyHeight.value.coerceAtLeast(24f),
+                            edgeMargin = 0f, shadowRoom = 28f, opticalSideRoom = 32f, hostShadowScale = 0f,
+                            platterStyle = hostTopGlassStyle(colors, isDark),
+                            foreground = spec.foreground.copy(iconsRaised = true))
+                    }
+                } else if (spec.compact) {
                     val openDrawer = spec.onDrawer
                     val offset = if (openDrawer != null) 1 else 0
                     val items = if (offset == 0) spec.items else listOf(
@@ -519,7 +537,8 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                             heightDp = bodyHeight.value.coerceAtLeast(24f), edgeMargin = 0f,
                             shadowRoom = 28f, opticalSideRoom = 32f, hostShadowScale = 0f,
                             platterStyle = hostTopGlassStyle(colors, isDark),
-                            foreground = spec.foreground.copy(iconsRaised = true))
+                            foreground = spec.foreground.copy(iconsRaised = true),
+                            onWindowSwipe = spec.onWindowSwipe)
                     }
                 } else BoxWithConstraints(Modifier.fillMaxSize()) {
                   val dockHeight = bodyHeight.value.coerceIn(45f, 76f)

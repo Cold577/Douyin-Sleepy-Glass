@@ -183,6 +183,7 @@ internal fun ModuleSleepyDock(
     maxItemExtentDp: Float = FlClashDockPhysics.MAX_ITEM_EXTENT,
     fitLensToItem: Boolean = false,
     drawPlatter: Boolean = true,
+    onWindowSwipe: ((Int) -> Unit)? = null,
 ) {
     if (items.isEmpty()) return
 
@@ -304,6 +305,7 @@ internal fun ModuleSleepyDock(
     SideEffect { motion.distancePerPosition = if (isLtr) layout.pitch else -layout.pitch }
     val currentSelected by rememberUpdatedState(clampedSelected)
     val currentOnSelect by rememberUpdatedState(onSelect)
+    val currentOnWindowSwipe by rememberUpdatedState(onWindowSwipe)
     val currentLayout by rememberUpdatedState(layout)
     val currentDensity by rememberUpdatedState(density.density)
     val currentIsLtr by rememberUpdatedState(isLtr)
@@ -542,6 +544,18 @@ internal fun ModuleSleepyDock(
                                     }
                                     pointerId = null
                                     val velocityXDp = velocityTracker.calculateVelocity().x / currentDensity
+
+                                    val distance = change.position.x - pressX
+                                    val swipe = currentOnWindowSwipe
+                                    if (dragging && swipe != null && abs(distance) >= 24f * currentDensity) {
+                                        pressedIndex = null
+                                        dragging = false
+                                        motion.release(pointerEpoch, currentSelected.toFloat(), receivedNanos, change.uptimeMillis)
+                                        val direction = if ((distance < 0f) == currentIsLtr) 1 else -1
+                                        swipe(direction)
+                                        change.consume()
+                                        continue
+                                    }
 
                                     var targetIndex = pressedIndex ?: inputState.selected
                                     if (dragging) {

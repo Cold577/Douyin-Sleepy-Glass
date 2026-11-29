@@ -1,3 +1,13 @@
+# SleepyLiquid 0.3.123 / code 137 — follow-up — 2026-11-29
+
+- Compact top Dock can swipe through channel windows while preserving the saved visible-channel count. Channel taps invoke the host target. Expanded Dock keeps a separate drawer button.
+- Comment glass uses its configured video source even when its visible bounds do not overlap the sheet. The host background remains in place if the glass pane cannot be created.
+- Private-message banner matching is restricted to the host widget class. Native background, outline and text colors are restored only when still owned by the module. The banner uses a translucent fill; one-shot capture and Gaussian blur are not implemented.
+- `:runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug` passed offline. `scripts/build-release.ps1` passed the Release build, R8 shrink, zipalign, V2 signature and certificate, package identity, ABI, metadata and permission checks. Scope contents were independently inspected and contain only `com.ss.android.ugc.aweme`.
+- APK: `outputs/0.3.123-release/SleepyLiquid-0.3.123.apk`, 2,786,359 bytes, SHA-256 `d70fcfea8712d62a9788454015078ea768c9208d09b2ea3cd1651fd270c08320`. Resource shrink report lists 335 entries.
+- No ADB device was connected. None of the new changes were installed or verified on a phone. Verify compact Dock gestures, channel clicks and drawer, comment rendering and restoration, private-message banner appearance, avatar/music rings, friends page bottom overlay, unread indicator and double-tap interaction on Douyin 41.3.0. No performance or thermal measurement was performed.
+
+---
 # SleepyLiquid 0.3.122 / code 136 — Douyin module follow-up — 2026-11-29
 
 - Source changes target the feed avatar/music rings, in-process private-message banner, compact top Dock composition, friends/messages page bottom reserve, default channel count 2, and the comment-sheet Sleepy pane. The avatar/music ring path now follows DYLT's z-order model: the sidebar glass is above native children, with the measured 3 dp/7 dp ring expansion; the banner identifies `ImPushNotificationWidget` and removes its native card face before applying the translucent surface.

@@ -2,9 +2,9 @@
 
 抖音独立液态玻璃模块。作者：**Cold577 / Lingion**。Lingion 是 Sleepy 的开发者，Cold577 负责抖音模块适配。
 
-使用 Compose 与 Sleepy 液态玻璃运行库；宿主适配独立编写，不包含 DYLT 的代码、接口或渲染模块。当前版本 **0.3.122 / code136**，包名 `io.github.cold577.sleepyliquid`。
+使用 Compose 与 Sleepy 液态玻璃运行库；宿主适配独立编写，不包含 DYLT 的代码、接口或渲染模块。当前版本 **0.3.123 / code137**，包名 `io.github.cold577.sleepyliquid`。
 
-已发布 APK 的 **0.4.2 重建源码**位于 [reconstruction/0.4.2](reconstruction/0.4.2/README.md)。它由 APK 解码生成，包含可重建的 smali 与资源，不是原始 Kotlin 源码快照。根目录 Gradle 工程对应 0.3.122 / code136。
+已发布 APK 的 **0.4.2 重建源码**位于 [reconstruction/0.4.2](reconstruction/0.4.2/README.md)。它由 APK 解码生成，包含可重建的 smali 与资源，不是原始 Kotlin 源码快照。根目录 Gradle 工程对应 0.3.123 / code137。
 
 0.3.110 恢复横向频道玻璃 Dock 和四个操作图标的 Sleepy 玻璃轮廓，处理视频音乐面板整组隐藏与团购切出后的底部占位，并移除「横滑 Dock」设置开关。
 

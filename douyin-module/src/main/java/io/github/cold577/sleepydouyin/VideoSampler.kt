@@ -8,6 +8,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Choreographer
+import android.view.SurfaceView
+import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -164,7 +166,8 @@ internal class VideoSampler(private val root: View, private val report: (String)
         .put("identity", media?.let(System::identityHashCode))
         .put("bounds", media?.let { node -> Rect().also { node.getGlobalVisibleRect(it) }.toShortString() })
     fun needsSourceDiscovery(): Boolean = source?.let { !it.isShown || it.alpha <= 0f } == true ||
-        paneMedia.any { (pane, media) -> media != null && (!media.isShown || pane.bounds()?.let { bounds ->
+        paneMedia.any { (pane, media) -> media != null && (!media.isShown || !media.isAttachedToWindow ||
+            pane.name != "comment-sheet" && pane.bounds()?.let { bounds ->
             Rect().let { visible -> !media.getGlobalVisibleRect(visible) || !Rect.intersects(bounds, visible) }
         } == true) }
     fun isPhotoPage(): Boolean = photoPage
@@ -493,7 +496,12 @@ internal class VideoSampler(private val root: View, private val report: (String)
         val scene = (if (liveScene) liveBackdrop else backdrop).prepare(jobs.map { it.second })
         val nonLiveMedia = if (liveScene) emptyList() else mediaCandidates.filterNot(::isLive)
         val sceneMedia = jobs.associate { (pane, bounds) ->
-            val media = if (liveScene) primaryLive.takeIf {
+            val commentSource = paneMedia[pane]?.takeIf { candidate ->
+                pane.name == "comment-sheet" && candidate in mediaCandidates && candidate.isAttachedToWindow &&
+                    candidate.isShown && candidate.width > 0 && candidate.height > 0 &&
+                    (candidate is SurfaceView || candidate is TextureView && candidate.isAvailable)
+            }
+            val media = commentSource ?: if (liveScene) primaryLive.takeIf {
                 it != null && pane.ownsSampleSource(it) && scene.layers.any { layer -> Rect.intersects(layer.visible, bounds) }
             } else scene.mediaFor(bounds, if (pane.name == FEED_SIDEBAR_PANE) nonLiveMedia.filter(pane::ownsSampleSource) else nonLiveMedia)
             if (media == null && scene.layers.any { it.view in mediaCandidates && Rect.intersects(it.visible, bounds) })

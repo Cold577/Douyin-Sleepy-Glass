@@ -72,17 +72,22 @@ internal class FeedCommentAppearance(
         }
         val dark = if (nativeColor != null && Color.alpha(nativeColor) > 128) Color.luminance(nativeColor) < .5f
         else resolved.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        if (resolved.width <= 0 || resolved.height <= 0) return
+        if (pane?.container !== resolved) {
+            pane?.close()
+            pane = runCatching { GlassPane(resolved, activity, COMMENT_PANE, insertIndex = 0, separate = true) }.getOrNull()
+            if (pane == null) {
+                restoreTarget()
+                diagnosticSummary = "sheet=pane-unavailable"
+                return
+            }
+        }
         if (appliedBackground == null || currentBackground !== appliedBackground) {
             // Sleepy owns the sheet surface; the host keeps its content and input.
             // A transparent host background lets the inset glass pane behind the
             // comment children show through without a second opaque layer.
             appliedBackground = ColorDrawable(Color.TRANSPARENT)
             resolved.background = appliedBackground
-        }
-        if (resolved.width <= 0 || resolved.height <= 0) return
-        if (pane?.container !== resolved) {
-            pane?.close()
-            pane = runCatching { GlassPane(resolved, activity, COMMENT_PANE, insertIndex = 0, separate = true) }.getOrNull()
         }
         pane?.setAppearance(settings)
         // Some builds paint the sheet face on a full-size child instead of the
