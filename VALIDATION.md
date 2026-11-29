@@ -2,7 +2,7 @@
 
 - Source changes target the feed avatar/music rings, in-process private-message banner, compact top Dock composition, friends/messages page bottom reserve, default channel count 2, and the comment-sheet Sleepy pane. The avatar/music ring path now follows DYLT's z-order model: the sidebar glass is above native children, with the measured 3 dp/7 dp ring expansion; the banner identifies `ImPushNotificationWidget` and removes its native card face before applying the translucent surface.
 - `:douyin-module:compileReleaseKotlin` passed with JDK 17, Android SDK 37 and the repository Gradle cache. The Release script passed `assembleRelease`, zipalign, V2 signing, the fixed certificate check, package identity `io.github.cold577.sleepyliquid` / `0.3.122` / `136`, arm64-only native libraries, LSPosed API 102 metadata, permission checks and R8 resource shrinking.
-- APK: `outputs/0.3.122-release/SleepyLiquid-0.3.122.apk`, 2,769,975 bytes, SHA-256 `dc9c7e3783bfa7b51f0d678c250d7a9580de7a486889056c2e9631f5f5528451`. R8 resource report: `outputs/0.3.122-release/SleepyLiquid-0.3.122.resources-removed.txt`.
+- APK: `outputs/0.3.122-release/SleepyLiquid-0.3.122.apk`, 2,769,975 bytes, SHA-256 `52f3c0162be2c160f639bf4fb5ab8311cecdab5b498e3eab83bd9cf2c4070e1e`. R8 resource report: `outputs/0.3.122-release/SleepyLiquid-0.3.122.resources-removed.txt`.
 - No ADB device was connected during this pass. The APK was not installed or visually inspected on a phone. Avatar/music ring visibility, banner targeting and readability, compact Dock touch/drag behavior, friends/messages bottom spacing, comment-sheet sampling, and frame/power cost remain unverified on device.
 
 ---# SleepyLiquid 0.3.114 / code 128 — Douyin 41.3.0 Release rebuild — 2026-11-28
