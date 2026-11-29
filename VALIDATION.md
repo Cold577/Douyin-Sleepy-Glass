@@ -452,3 +452,10 @@ No hosted workflow is configured for this initial source publication. Contributo
 - 0.4.3 / code 144 的自动化验证与 Release 签名检查通过并成功安装，首页玻璃可见；消息页修改尚未实机验证。0.4.3.1 Release 构建、R8、zipalign、V2 签名、包身份及 ABI 检查通过，scope 为 `com.ss.android.ugc.aweme`。覆盖安装成功，包管理器报告版本 0.4.3.1 / 145。
 - APK `outputs/0.4.3.1-release/SleepyLiquid-0.4.3.1.apk` 为 2,786,359 字节，SHA-256 `37DE61C25F030ED09524A39F77FA1274486EB9045B868AD6D558ECD01CCBE271`。
 - 0.4.3.1 顶栏角标、消息页白块与其他变更尚未实机验收，实际性能及温度未测量。安装包包含工作区此前未提交的功能改动。
+
+## 0.4.3.2 / code 146 — 首页入口隐藏
+
+- 按抖音 41.3.0 设备层级修正“听抖音”入口资源 ID，并加入相关搜索与章节/下一章入口的匹配，分别由现有隐藏开关控制。
+- `:runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug` 离线通过。Release 构建、R8、zipalign、V2 签名、包身份与 ABI 检查通过，scope 为 `com.ss.android.ugc.aweme`。
+- APK `outputs/0.4.3.2-release/SleepyLiquid-0.4.3.2.apk` 为 2,786,359 字节，SHA-256 `8EAA62D44C1E1886B0FE9B791F10A417CFE808589687DCE5AF718FF8637B899F`。
+- 已覆盖安装于 RMX6688 并重启抖音，用户反馈“ok了”。未逐项记录其他作品的常规合集入口及开关关闭后的恢复结果。
