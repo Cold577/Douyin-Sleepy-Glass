@@ -1,3 +1,21 @@
+# SleepyLiquid 0.3.126 / code 140 — comment input — 2026-11-29
+
+- Adds a one-shot local Window PixelCopy capture on the home-feed comment button before opening, with cancellation, expiration, and off-thread Gaussian blur for the input background. The input surface uses a white 12% tint, subtle top highlight and rounded outline. Native input controls and actions remain.
+- The existing liquid comment sheet tint is reduced locally. Existing 0.3.125 changes for channel and comment appearance settings, page-coordinate composition and follow-button clipping are retained, along with the 0.3.124 comment-dismissal changes.
+- Offline `:runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug` passed. The Release script passed R8, zipalign, V2 signature and certificate, package identity, arm64 ABI, metadata and permission checks.
+- APK `outputs/0.3.126-release/SleepyLiquid-0.3.126.apk`, 2,786,359 bytes, SHA-256 `14e6a1e3b8039712884e3539681e024e39e134b3b603ae29ddc108d24b99d0b8`.
+- Installed over 0.3.125 on RMX6688, package manager reports 0.3.126 / 140. Window PixelCopy may not include a separate video Surface and is not proven to capture the full composited scene. Capture currently applies only to the home-feed sidebar comment entry. Input layout, navigation overlap, sending, video/image/text background and comment dismissal behavior have not been verified on device. The existing host list spacing and insets are unchanged.
+
+---
+# SleepyLiquid 0.3.124 / code 138 — comment exit and sidebar rings — 2026-11-29
+
+- Retain feed panes when comment sampling temporarily takes ownership. The comment presentation gate keeps the home controls hidden while an observed comment container remains visible, and requests a discovery scan after it becomes invisible or detaches. No native navigation visibility or immersive setting is forced.
+- Preserve even-odd fill in the avatar and music ring outline and optical profile paths to avoid filling the ring center.
+- `:runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug` passed offline. The Release script passed R8, zipalign, V2 signature and certificate, package identity, arm64 ABI, metadata and permission checks.
+- APK `outputs/0.3.124-release/SleepyLiquid-0.3.124.apk`, 2,786,359 bytes, SHA-256 `2dc9882fa85838906757309dd0ed291ffadadf2f4c06ba4b02b575c8d72fa8fa`.
+- Installed over 0.3.123 on RMX6688 with Douyin 41.3.0 / 410301. Package manager reports 0.3.124 / 138. Comment opening, partial collapse, full dismissal animation, rapid reopen, bottom immersion, other overlays and avatar/music appearance remain unverified on device. No power or GPU measurement was taken.
+
+---
 # SleepyLiquid 0.3.123 / code 137 — follow-up — 2026-11-29
 
 - Compact top Dock can swipe through channel windows while preserving the saved visible-channel count. Channel taps invoke the host target. Expanded Dock keeps a separate drawer button.
@@ -404,3 +422,33 @@ No hosted workflow is configured for this initial source publication. Contributo
 - Release built via scripts/build-release.ps1 with R8, native strip and resource shrinking. Verified the existing V2 signer, the 16 KB zip alignment, package io.github.cold577.sleepyliquid, version 0.3.105 / code 119, API 102 LSPosed metadata, the R8-mapped DEX entry, Douyin-only scope and a single arm64-v8a library. R8 listed 335 unreachable resources.
 - APK outputs/0.3.105-release/SleepyLiquid-0.3.105.apk, 2,769,975 bytes. SHA-256 de2f8e3c89e6a9954549039320eede8742c229a365e89ab8ab3b21267e529a89. The resource list is alongside the APK.
 - ADB listed no connected device. The target-device layout, control interactions and rendered appearance, frame times, and power remain unverified. Local delivery only.
+
+## 0.3.127 / code 141 — 41.3.0 音乐面板
+
+- 在 RMX6688 的抖音 41.3.0 / 410301 上读取到音乐封面容器 `st1`（0x7f0a7cc8）位于音乐面板 `e+_`（0x7f0a2710）内，父容器为 `5=7`。修正资源映射和封面容器自身作为候选时的父层识别。
+- `:runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug` 离线通过。Release 构建、资源收缩、zipalign 和 V2 签名脚本检查通过，作用域为抖音。
+- APK SHA-256 为 BA2A5AE1E84CE0B61FBD50F49DFA6FDCF88DCC3D70623CEF48884A8950A8D8BF，大小 2,786,359 字节。
+- 构建后设备断开，覆盖安装和音乐面板隐藏、开关恢复的真机验证待执行。包包含本工作区中此前尚未提交的改动。
+
+## 0.3.128 / code 142 — 评论采样与消息页
+
+- 评论背景单面板采样完成后，在页面和面板位置仍匹配时立即提交新帧，减少等待下一次采样的延迟。采样上限保持 15 Hz，实际延迟和功耗尚未测量。
+- 消息页适配在宿主替换视口布局参数或初次进入兜底路径时重新检查边距。移除私信通知横幅玻璃实现及其设置项。
+- `:runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug` 离线通过。Release 脚本的 R8、资源收缩、zipalign、V2 签名、包身份和 ABI 检查通过，scope 内容为 `com.ss.android.ugc.aweme`。R8 报告列出 335 项不可达资源。
+- APK `outputs/0.3.128-release/SleepyLiquid-0.3.128.apk` 为 2,786,359 字节，SHA-256 `67395B57612FFA62F5E3FD5E4F3D6A4C0CDB90EC8463E9D6D46A3120A67186E6`。
+- ADB 未检测到设备，评论背景延迟、输入栏样式、消息页白块及音乐盒隐藏尚未真机验证。包包含此前工作区未提交的改动。
+
+## 0.3.129 / code 143 — 评论磨砂与消息页
+
+- 评论背景默认选择磨砂，保留已保存的用户选择。磨砂采样宽度上限为 320 像素，减少缓冲像素与重复唤醒，最高采样频率保持 15 Hz；采样细节可能降低。设置页说明液态观感仍需优化。
+- 消息页布局尚未就绪时避免缓存通用视口路径，后续检查已验证的 41.3 消息页边距。间歇白块的具体触发原因仍需真机确认。
+- `:runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug` 离线通过。Release 脚本的 R8、资源收缩、zipalign、V2 签名、包身份和 ABI 检查通过，scope 内容为 `com.ss.android.ugc.aweme`。R8 报告列出 335 项不可达资源。
+- APK `outputs/0.3.129-release/SleepyLiquid-0.3.129.apk` 为 2,786,359 字节，SHA-256 `9ABCDC10D9C58833F640DDA9AAC01B8DADDD89E2A724A222C1CA9A3A67840BE1`。
+- ADB 未检测到设备。实际延迟、温度、画质、消息页白块和音乐盒隐藏仍待真机检查。包包含工作区此前未提交的改动。
+
+## 0.4.3.1 / code 145 — 顶栏角标和消息页
+
+- 消息页 41.3 视口匹配改用宿主底边和视口边距，适配设备上 Dock 顶部与消息视口底部不重合的情况。紧凑顶栏频道不再绘制未读角标，底栏未读提示保留。
+- 0.4.3 / code 144 的自动化验证与 Release 签名检查通过并成功安装，首页玻璃可见；消息页修改尚未实机验证。0.4.3.1 Release 构建、R8、zipalign、V2 签名、包身份及 ABI 检查通过，scope 为 `com.ss.android.ugc.aweme`。覆盖安装成功，包管理器报告版本 0.4.3.1 / 145。
+- APK `outputs/0.4.3.1-release/SleepyLiquid-0.4.3.1.apk` 为 2,786,359 字节，SHA-256 `37DE61C25F030ED09524A39F77FA1274486EB9045B868AD6D558ECD01CCBE271`。
+- 0.4.3.1 顶栏角标、消息页白块与其他变更尚未实机验收，实际性能及温度未测量。安装包包含工作区此前未提交的功能改动。

@@ -76,18 +76,19 @@ internal object LayoutOptions {
         "sidebar_glass" to "true", "sidebar_avatar" to "true", "sidebar_like" to "true",
         "sidebar_comment" to "true", "sidebar_collect" to "true", "sidebar_share" to "true",
         "sidebar_music" to "true", "follow_translucent" to "true", "comment_background" to "true",
+        "comment_finish" to "frosted", "comment_opacity" to "30", "comment_blur" to "9",
         "hide_sidebar_avatar" to "false", "hide_sidebar_follow" to "false",
         "hide_sidebar_like" to "false", "hide_sidebar_comment" to "false",
         "hide_sidebar_collect" to "false", "hide_sidebar_share" to "false",
         "hide_sidebar_music" to "true", "double_tap_like_confirmation" to "false",
         "hide_feed_suggestions" to "true",
         "hide_feed_collections" to "false", "feed_layout_diagnostics" to "false",
-        "hide_avatar_daily" to "false", "hide_feed_listen" to "true", "notification_banner_glass" to "true",
+        "hide_avatar_daily" to "false", "hide_feed_listen" to "true",
     )
     val numericRanges = mapOf("top_count" to 1..4, "top_width" to -20..20,
         "top_scale" to 85..110, "top_offset" to -15..15, "bottom_height" to 45..76,
         "bottom_offset" to -15..45, "material_blur" to -1..30, "material_refraction" to 50..150,
-        "material_dispersion" to 0..100)
+        "material_dispersion" to 0..100, "comment_opacity" to 0..100, "comment_blur" to 0..30)
     fun normalized(key: String, raw: String): String = numericRanges[key]?.let { range ->
         (raw.toLongOrNull() ?: defaults.getValue(key).toLong()).coerceIn(range.first.toLong(), range.last.toLong()).toString()
     } ?: raw.take(4096)

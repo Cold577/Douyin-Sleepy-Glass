@@ -39,6 +39,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
     var diagnosticSummary: String = "not scanned"
         private set
     private var controls: List<View> = emptyList()
+    private var followButton: View? = null
     private var targets: List<Target> = emptyList()
     private var actionControls: List<View> = emptyList()
     private var presented = true
@@ -82,7 +83,9 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
         val music = native.asSequence().filter {
             it.id == ids.musicCover || it.javaClass.simpleName in MUSIC_GLYPH_CLASSES
         }.mapNotNull { glyph ->
-            val cover = glyph.parent as? ViewGroup ?: return@mapNotNull null
+            val cover = if (glyph.javaClass.simpleName == "MusicCoverContainerLayout") glyph as? ViewGroup
+                else glyph.parent as? ViewGroup
+            if (cover == null) return@mapNotNull null
             val candidates = generateSequence(cover) { it.parent as? ViewGroup }.take(3)
                 .takeWhile { it.width in 1..(screenWidth / 3) }
                 .filter(::isMusicOwner).toList()
@@ -209,6 +212,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
             "missingGlyph=$missingGlyph blockedGlyph=$blockedGlyph container=${container.javaClass.simpleName} " +
             "pane=${pane != null} followAlpha=${followAlphas.values.firstOrNull()?.let { it * .55f } ?: -1f} " +
             "hidden=${hiddenControlSummary()}"
+        followButton = native.firstOrNull { it.id == ids.followButton }
         targets = selected
         pane?.setAppearance(settings)
         syncPlacement()
@@ -230,6 +234,18 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
         activeGlyphs.clear()
         val buttons = ArrayList<SidebarIconBounds>(targets.size)
         val density = container.resources.displayMetrics.density
+        val followBounds = followButton?.takeIf { follow ->
+            follow.isShown && follow.width > 0 && follow.height > 0 && follow.isInside(container) &&
+                follow.getGlobalVisibleRect(visible)
+        }?.let { follow ->
+            targetMatrix.reset()
+            follow.transformMatrixToGlobal(targetMatrix)
+            targetMatrix.postConcat(inverse)
+            targetBox.set(0f, 0f, follow.width.toFloat(), follow.height.toFloat())
+            targetMatrix.mapRect(targetBox)
+            IntRect(targetBox.left.roundToInt(), targetBox.top.roundToInt(),
+                targetBox.right.roundToInt(), targetBox.bottom.roundToInt())
+        }
         for ((control, glyph, icon) in targets) {
             if (!glyph.isShown || glyph.width <= 0 || glyph.height <= 0 || !glyph.isInside(control) ||
                 !control.isInside(container) || !glyph.getGlobalVisibleRect(visible)) continue
@@ -254,7 +270,8 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
             val native = if (icon == SidebarIcon.Like || icon == SidebarIcon.Collect) {
                 nativeActionFrame(control, glyph, icon)
             } else ActionFrame()
-            buttons.add(SidebarIconBounds(icon, bounds, native.accent))
+            buttons.add(SidebarIconBounds(icon, bounds, native.accent,
+                foregroundBounds = if (icon == SidebarIcon.Avatar) followBounds else null))
             region.union(bounds.left, bounds.top, bounds.right, bounds.bottom)
             if (icon.replacesGlyph && !native.showNative) activeGlyphs.add(glyph)
         }
@@ -311,6 +328,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
         pane = null
         owner = null
         controls = emptyList()
+        followButton = null
         targets = emptyList()
         nativeIconFrames.clear()
         activeGlyphs.clear()

@@ -24,7 +24,12 @@ internal enum class SidebarIcon(val option: String, val nativeClass: String, val
     Music("sidebar_music", "", 1f, false),
 }
 
-internal data class SidebarIconBounds(val icon: SidebarIcon, val bounds: IntRect, val accent: Int = 0)
+internal data class SidebarIconBounds(
+    val icon: SidebarIcon,
+    val bounds: IntRect,
+    val accent: Int = 0,
+    val foregroundBounds: IntRect? = null,
+)
 
 /** The CPU clip and Sleepy optics use the same closed silhouette. */
 internal class SidebarIconShape(private val icon: SidebarIcon) : Shape, LiquidGlassExactContourShape {
@@ -33,6 +38,7 @@ internal class SidebarIconShape(private val icon: SidebarIcon) : Shape, LiquidGl
         val profile by lazy {
             LiquidGlassCachedOutlineProfile(Path().apply {
                 addPath(outline.path)
+                fillType = outline.path.fillType
                 transform(Matrix().apply { scale(1f / density, 1f / density) })
             }) { exact }
         }
@@ -107,6 +113,7 @@ internal class SidebarIconShape(private val icon: SidebarIcon) : Shape, LiquidGl
         entries.firstOrNull { it.size == size && it.density == density }?.let { return it }
         val path = Path().apply {
             addPath(glyph)
+            fillType = glyph.fillType
             transform(Matrix().apply { scale(size.width / 24f, size.height / 24f) })
         }
         return Entry(size, density, Outline.Generic(path)).also {

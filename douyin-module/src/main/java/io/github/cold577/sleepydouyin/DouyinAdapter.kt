@@ -26,7 +26,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     private val root = activity.window.decorView
     private val hostIds = HostResources.ids(root.resources)
     private val hostPackage = activity.packageManager.getPackageInfo(DouyinModule.TARGET, 0)
-    private val presentation = HostPresentationGate(root)
+    private val presentation = HostPresentationGate(root) { scheduleScan(0) }
     private val handler = Handler(Looper.getMainLooper())
     private val sampler = VideoSampler(root, ::saveStatus, resolver, ::watchSources)
     private val edgeLayout = FeedEdgeLayout { mutation -> if (touchHeld) traceInteraction(mutation) }
@@ -34,7 +34,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     private val feedEntries = FeedEntryVisibility(hostIds)
     private val feedSidebar = FeedSidebarGlass(activity, hostIds, nativeCollectState)
     private val commentAppearance = FeedCommentAppearance(activity, hostIds.commentHeader, hostIds.commentSheet)
-    private val notificationBanner = FeedNotificationBanner(activity)
     private val systemNavigation = SystemNavigationLayout(activity.window)
     private val topLayout = TopBarLayout()
     private val drawer = ChannelDrawer(activity) { scheduleScan(0); sampler.request() }
@@ -82,6 +81,16 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     private var bottomBinding: HostDockBinding? = null
     private var channelBinding: HostDockBinding? = null
     private var actionScene: View? = null
+    private data class CommentScene(
+        val source: View?,
+        val layers: List<View>,
+        val owner: View?,
+        val photoPage: Boolean,
+        val contentRoots: Set<View>,
+        val media: List<View>,
+        val liveFeedPage: View?,
+    )
+    private var commentScene: CommentScene? = null
     // All three top parts follow host channel chrome, never their individual media crops.
     private val topAppearance = PaneAppearance(sampleMedia = false)
     private val topPanes = linkedMapOf<String, GlassPane>()
@@ -140,7 +149,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         feedEntries.refresh()
         feedSidebar.refreshHiddenControls()
         commentAppearance.restoreIfHidden()
-        notificationBanner.restoreIfHidden()
         updateCommentStatus()
         presentation.refreshChatVisibility()
         updatePresentation()
@@ -309,7 +317,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         handler.removeCallbacks(reconcileFocus)
         sampler.holdPlaybackBackdrop(false)
         commentAppearance.close()
-        notificationBanner.close()
         dockTouch = false
         commentTouch = false
         HostAppearanceReader.unobserve(settingsObserver)
@@ -342,13 +349,14 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         pause()
         closed = true
         actionScene = null
+        commentScene = null
         if (root.viewTreeObserver.isAlive) root.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener)
         sampler.configure(null, emptyList())
+        presentation.close()
         feedSuggestions.restore()
         feedEntries.restore()
         feedSidebar.close()
         commentAppearance.close()
-        notificationBanner.close()
         edgeLayout.restore()
         systemNavigation.restore()
         topLayout.restore()
@@ -598,7 +606,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         }
         presentation.update(nodes)
         commentAppearance.update(nodes, appearance)
-        notificationBanner.update(nodes, appearance.flag("notification_banner_glass"))
         updateCommentStatus()
         if (!touchHeld) {
             feedSuggestions.update(nodes, appearance.flag("hide_feed_suggestions"), appearance.flag("hide_feed_collections"))
@@ -614,20 +621,27 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         if (presentation.hidden) {
             traceStartup("discover_hidden_by_presentation")
             drawer.close()
-            // A visible comment sheet is a host-owned overlay, so the normal feed
-            // discovery below must not write its layout. The sheet still gets its
-            // own Sleepy pane: keep the current player producer as the pane source
-            // and let the sampler stretch that frame across the sheet.
+            // Keep the page sources discovered before the sheet opened. Sampling
+            // them at screen coordinates avoids capturing the sheet itself.
             commentAppearance.pane?.let { pane ->
-                val media = nodes.firstOrNull { node ->
-                    node is SurfaceView && node.width > root.width * .55f && node.isShown
-                } ?: nodes.firstOrNull { node ->
-                    node is TextureView && node.isAvailable && node.width > root.width * .55f && node.isShown
+                if (appearance.option("comment_finish") == "opaque") {
+                    sampler.configure(null, listOf(pane), preserveRemoved = true)
+                    sampler.pause()
+                } else commentScene?.let { scene ->
+                    val sheet = generateSequence(pane.container as View?) { it.parent as? View }
+                        .firstOrNull { it.javaClass.name == "com.ss.android.ugc.aweme.comment.widget.CommentNestedLayout" }
+                        ?: pane.container
+                    fun relatedToSheet(view: View): Boolean =
+                        generateSequence(view as View?) { it.parent as? View }.any { it === sheet } ||
+                            generateSequence(sheet as View?) { it.parent as? View }.any { it === view }
+                    val layers = scene.layers.filterNot(::relatedToSheet)
+                    val contentRoots = scene.contentRoots.filter { it in layers }.toSet()
+                    val media = scene.media.filter { it in layers }
+                    pane.setAppearance(appearance)
+                    sampler.configure(scene.source, listOf(pane), layers, scene.owner, scene.photoPage,
+                        emptyMap(), contentRoots, media, scene.liveFeedPage, preserveRemoved = true)
+                    sampler.resume()
                 }
-                pane.setAppearance(appearance)
-                sampler.configure(media, listOf(pane), listOfNotNull(media), null, false,
-                    mapOf(pane to media), emptySet(), listOfNotNull(media), null)
-                sampler.resume()
             }
             // The host owns the comment transition. Keep the established feed
             // viewport throughout opening/closing; restoring it here changes the
@@ -1058,10 +1072,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 node.getGlobalVisibleRect(it) && Rect.intersects(it, bounds)
             } }
         }.toMutableMap()
-        // The comment sheet covers the lower half of the player, so its pane does
-        // not intersect the producer rect. Feed the current player frame into that
-        // one pane; VideoSampler stretches it across the sheet for the Sleepy card.
-        commentAppearance.pane?.let { pane -> if (pane in currentPanes && content != null) mediaForPane[pane] = content }
         val contentRoots = sceneSources.filter {
             ArticleCardSources.contains(it) || it.javaClass.name in setOf("com.ss.android.ugc.aweme.o.c2feed.core.ui.C2FeedRecyclerView",
                 "com.ss.android.ugc.aweme.c2page.impl.temp.C2RecommendBgMask",
@@ -1084,6 +1094,19 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         val photoPage = photo != null || (content == null && sceneNodes.any {
             (feedPage == null || within(it, feedPage)) && it.javaClass.name.startsWith("com.bytedance.ies.ugc.aweme.photos.")
         })
+        // Text works use native TextViews as well as artwork. Keep only leaves
+        // from the active page and avoid drawing descendants of an existing root twice.
+        val pageText = sceneSources.filterIsInstance<TextView>().filter { view ->
+            view.isShown && view.text.isNotEmpty() && outsideBars(view) &&
+                (feedPage == null || within(view, feedPage)) &&
+                contentRoots.none { within(view, it) } &&
+                generateSequence(view as View?) { it.parent as? View }.none {
+                    it.javaClass.name == "com.ss.android.ugc.aweme.comment.widget.CommentNestedLayout"
+                }
+        }.toSet()
+        val commentLayers = sourceNodes.filter { it in backgroundLayers || it in pageText }
+        commentScene = CommentScene(content, commentLayers, feedPage ?: item ?: sceneRoot,
+            photoPage, contentRoots + pageText, mediaNodes, liveFeedPage)
         val sourceChanged = sampler.configure(content, currentPanes, backgroundLayers, feedPage ?: item ?: sceneRoot,
             photoPage, mediaForPane, contentRoots, mediaNodes, liveFeedPage)
         val sceneName = pageKind ?: "首页"

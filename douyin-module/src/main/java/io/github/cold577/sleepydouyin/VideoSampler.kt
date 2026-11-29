@@ -8,8 +8,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Choreographer
-import android.view.SurfaceView
-import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -122,8 +120,15 @@ internal class VideoSampler(private val root: View, private val report: (String)
     private val frame = Choreographer.FrameCallback { time ->
         framePending = false
         if (active && root.hasWindowFocus()) {
-            val frameNs = (1_000_000_000.0 / GlassFrameRate.samplingHz(root)).toLong()
-            if (time + 500_000L < nextFrameTime) request() else {
+            val commentOnly = panes.size == 1 && panes.first().name == "comment-sheet"
+            val samplingHz = GlassFrameRate.samplingHz(root).let { if (commentOnly) it.coerceAtMost(15f) else it }
+            val frameNs = (1_000_000_000.0 / samplingHz).toLong()
+            if (time + 500_000L < nextFrameTime) {
+                if (commentOnly) {
+                    handler.removeCallbacks(next)
+                    handler.postDelayed(next, ((nextFrameTime - time) / 1_000_000L).coerceAtLeast(1L))
+                } else request()
+            } else {
                 nextFrameTime = if (nextFrameTime == 0L || time - nextFrameTime > frameNs * 2)
                     time + frameNs else nextFrameTime + frameNs
                 capture()
@@ -226,7 +231,8 @@ internal class VideoSampler(private val root: View, private val report: (String)
 
     fun configure(source: View?, panes: List<GlassPane>, backgroundLayers: List<View> = emptyList(),
         owner: View? = null, photoPage: Boolean = false, media: Map<GlassPane, View?> = emptyMap(),
-        contentRoots: Set<View> = emptySet(), mediaCandidates: List<View> = emptyList(), liveFeedPage: View? = null): Boolean {
+        contentRoots: Set<View> = emptySet(), mediaCandidates: List<View> = emptyList(), liveFeedPage: View? = null,
+        preserveRemoved: Boolean = false): Boolean {
         val changed = this.source !== source || this.panes != panes || backdrop.layers != backgroundLayers ||
             contentOwner !== owner || this.photoPage != photoPage || paneMedia != media || backdrop.contentRoots != contentRoots ||
             this.mediaCandidates != mediaCandidates || this.liveFeedPage !== liveFeedPage
@@ -241,7 +247,8 @@ internal class VideoSampler(private val root: View, private val report: (String)
             // identity and intersection. Invalidating the whole epoch here starved
             // both bars during rapid feed changes and while opening the drawer.
             this.panes.filter { it !in panes }.forEach {
-                it.reset(); bands.remove(it)?.recycle()
+                if (!preserveRemoved) it.reset()
+                bands.remove(it)?.recycle()
                 publishedSources.remove(it)
                 publishedInputs.remove(it)
                 paneFrameDiagnostics.remove(it)
@@ -339,17 +346,29 @@ internal class VideoSampler(private val root: View, private val report: (String)
                 handler.postDelayed(next, (swipeResumeAt - SystemClock.uptimeMillis()).coerceAtLeast(1L))
             return
         }
+        if (panes.size == 1 && panes.first().name == "comment-sheet") {
+            val remaining = nextFrameTime - System.nanoTime()
+            if (remaining > 500_000L) {
+                if (!handler.hasCallbacks(next)) handler.postDelayed(next, (remaining / 1_000_000L).coerceAtLeast(1L))
+                return
+            }
+        }
         handler.removeCallbacks(next)
         framePending = true
         choreographer.postFrameCallback(frame)
     }
 
     private fun band(pane: GlassPane, bounds: Rect): Bitmap {
-        val maxHeight = if (pane.name == FEED_SIDEBAR_PANE) 384 else 128
+        val maxHeight = when (pane.name) {
+            FEED_SIDEBAR_PANE -> 384
+            "comment-sheet" -> 576
+            else -> 128
+        }
         val paneWidth = bounds.width().coerceAtLeast(1)
         val paneHeight = bounds.height().coerceAtLeast(1)
-        val scale = minOf(1f, 384f / paneWidth, maxHeight.toFloat() / paneHeight)
-        val width = (paneWidth * scale).roundToInt().coerceIn(1, 384)
+        val maxWidth = if (pane.usesFrostedCommentBackdrop) 320 else 384
+        val scale = minOf(1f, maxWidth.toFloat() / paneWidth, maxHeight.toFloat() / paneHeight)
+        val width = (paneWidth * scale).roundToInt().coerceIn(1, maxWidth)
         val height = (paneHeight * scale).roundToInt().coerceIn(4, maxHeight)
         val previous = bands[pane]
         if (previous != null && previous.width == width && previous.height == height) return previous
@@ -377,8 +396,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
             (it.liveBinding?.isBound?.invoke() ?: true) && reader.stillBound(source, it.producer)
     }
 
-    /** One composition/publication per display tick. Callbacks only replace the
-     * completed input mailbox; they never compose an intermediate, unpresented band. */
+    /** Publish completed input for the current pane geometry. */
     private fun publish(jobs: List<Pair<GlassPane, Rect>>, media: Map<GlassPane, View?>,
         scene: LocalBackdrop.Frame, liveScene: Boolean) {
         if (jobs.isEmpty()) return
@@ -420,7 +438,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
                 }
                 runCatching {
                     val staging = band(pane, bounds)
-                    localScene.renderInto(staging, bounds, source, frame?.pixels, paint, input.baseColor, fillMediaToBounds = pane.name == "comment-sheet")
+                    localScene.renderInto(staging, bounds, source, frame?.pixels, paint, input.baseColor)
                     val offered = pane.offer(staging)
                     publication = if (offered) "offered" else "unchanged"
                     if (offered) {
@@ -493,15 +511,12 @@ internal class VideoSampler(private val root: View, private val report: (String)
         // Read each producer's screen geometry once for this display tick, not
         // again for every pane, callback and publication.
         val prepareStarted = SystemClock.elapsedRealtimeNanos()
-        val scene = (if (liveScene) liveBackdrop else backdrop).prepare(jobs.map { it.second })
+        val commentOnly = jobs.all { it.first.name == "comment-sheet" }
+        val capturedBackdrop = backdrop
+        val scene = (if (liveScene && !commentOnly) liveBackdrop else backdrop).prepare(jobs.map { it.second })
         val nonLiveMedia = if (liveScene) emptyList() else mediaCandidates.filterNot(::isLive)
         val sceneMedia = jobs.associate { (pane, bounds) ->
-            val commentSource = paneMedia[pane]?.takeIf { candidate ->
-                pane.name == "comment-sheet" && candidate in mediaCandidates && candidate.isAttachedToWindow &&
-                    candidate.isShown && candidate.width > 0 && candidate.height > 0 &&
-                    (candidate is SurfaceView || candidate is TextureView && candidate.isAvailable)
-            }
-            val media = commentSource ?: if (liveScene) primaryLive.takeIf {
+            val media = if (liveScene) primaryLive.takeIf {
                 it != null && pane.ownsSampleSource(it) && scene.layers.any { layer -> Rect.intersects(layer.visible, bounds) }
             } else scene.mediaFor(bounds, if (pane.name == FEED_SIDEBAR_PANE) nonLiveMedia.filter(pane::ownsSampleSource) else nonLiveMedia)
             if (media == null && scene.layers.any { it.view in mediaCandidates && Rect.intersects(it.visible, bounds) })
@@ -554,6 +569,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
                 metricPublications = 0; metricCoveredPanes = 0
             }
         }
+        var directCommentRead = false
         for (media in sources) {
             if (reader.retryDelay(media) > 0) continue
             val slots = producerSlots.getOrPut(media) { List(3) { SceneMediaReader.Slot() } }
@@ -564,7 +580,13 @@ internal class VideoSampler(private val root: View, private val report: (String)
             slot.busy = true
             slot.retain(listOf(media))
             val liveRead = isLive(media)
-            reader.read(media, slot, { valid() && (!liveRead || liveEpoch == liveGlass.epoch && !playbackBackdropHeld) }) { result ->
+            if (commentOnly && sources.size == 1) directCommentRead = true
+            val readWidth = when {
+                !commentOnly -> 256
+                jobs.all { it.first.usesFrostedCommentBackdrop } -> 320
+                else -> 384
+            }
+            reader.read(media, slot, readWidth, { valid() && (!liveRead || liveEpoch == liveGlass.epoch && !playbackBackdropHeld) }) { result ->
                 // Retain the newest frame; publish using current host geometry.
                 try {
                     val live = isLive(media)
@@ -577,6 +599,13 @@ internal class VideoSampler(private val root: View, private val report: (String)
                             if (live) sampledOwner else null, result.liveBinding, liveEpoch)
                         completedSerial[media] = serial
                         if (live) liveFrameReady = true
+                        // PixelCopy completes between sampling ticks. Publish the new
+                        // comment frame immediately when its scene still matches,
+                        // instead of displaying the previous frame for another tick.
+                        if (commentOnly && sources.size == 1 && backdrop === capturedBackdrop &&
+                            contentOwner === sampledOwner && this@VideoSampler.jobs() == jobs) {
+                            publish(jobs, sceneMedia, scene, liveScene)
+                        }
                         request()
                     }
                     if (valid()) recordRead(result.failed)
@@ -592,12 +621,14 @@ internal class VideoSampler(private val root: View, private val report: (String)
         // Latest completed pixels follow current host geometry at the requested
         // display cadence, including 24/30Hz video and transient copy failures.
         // A retained slot is excluded from new reads until it is superseded.
-        if (primaryLive != null && usableFrame(primaryLive) == null) publishLivePlaceholder(jobs)
-        else {
-            publish(jobs, sceneMedia, scene, liveScene)
-            if (primaryLive != null && reportedLiveEpoch != liveEpoch) {
-                reportedLiveEpoch = liveEpoch
-                report("live glass accepted epoch=$liveEpoch page=${System.identityHashCode(sampledOwner)} source=${System.identityHashCode(primaryLive)}")
+        if (!directCommentRead) {
+            if (primaryLive != null && usableFrame(primaryLive) == null) publishLivePlaceholder(jobs)
+            else {
+                publish(jobs, sceneMedia, scene, liveScene)
+                if (primaryLive != null && reportedLiveEpoch != liveEpoch) {
+                    reportedLiveEpoch = liveEpoch
+                    report("live glass accepted epoch=$liveEpoch page=${System.identityHashCode(sampledOwner)} source=${System.identityHashCode(primaryLive)}")
+                }
             }
         }
         scheduleSources(sources)

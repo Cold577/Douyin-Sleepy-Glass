@@ -55,10 +55,10 @@ internal class SceneMediaReader(private val resolver: VideoSurfaceResolver?, pri
         }.getOrDefault(false)
     }
 
-    fun read(view: View, slot: Slot, valid: () -> Boolean, done: (Result) -> Unit) {
+    fun read(view: View, slot: Slot, maxWidth: Int, valid: () -> Boolean, done: (Result) -> Unit) {
         val retry = retries.getOrPut(view) { Retry() }
         if (SystemClock.uptimeMillis() < retry.after) { done(Result(null, true)); return }
-        val scale = minOf(256f / view.width, 512f / view.height, 1f)
+        val scale = minOf(maxWidth.toFloat() / view.width, maxWidth * 2f / view.height, 1f)
         val width = (view.width * scale).roundToInt().coerceAtLeast(2)
         val height = (view.height * scale).roundToInt().coerceAtLeast(2)
         var bitmap = slot.buffers[view]

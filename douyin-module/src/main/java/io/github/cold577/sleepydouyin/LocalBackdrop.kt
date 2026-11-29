@@ -55,27 +55,11 @@ internal class LocalBackdrop(val layers: List<View>, val contentRoots: Set<View>
         }
 
         fun renderInto(result: Bitmap, bounds: Rect, media: View?, pixels: Bitmap?, paint: Paint,
-            baseColor: Int, fillMediaToBounds: Boolean = false) {
+            baseColor: Int) {
             val canvas = Canvas(result)
             canvas.drawColor(baseColor, android.graphics.PorterDuff.Mode.SRC)
             canvas.scale(result.width.toFloat() / bounds.width(), result.height.toFloat() / bounds.height())
             canvas.translate(-bounds.left.toFloat(), -bounds.top.toFloat())
-            if (fillMediaToBounds && pixels != null) {
-                val source = Rect(0, 0, pixels.width, pixels.height)
-                val targetAspect = bounds.width().toFloat() / bounds.height().coerceAtLeast(1)
-                val sourceAspect = pixels.width.toFloat() / pixels.height.coerceAtLeast(1)
-                if (sourceAspect > targetAspect) {
-                    val width = (pixels.height * targetAspect).toInt().coerceIn(1, pixels.width)
-                    source.left = (pixels.width - width) / 2
-                    source.right = source.left + width
-                } else {
-                    val height = (pixels.width / targetAspect).toInt().coerceIn(1, pixels.height)
-                    source.top = (pixels.height - height) / 2
-                    source.bottom = source.top + height
-                }
-                canvas.drawBitmap(pixels, source, RectF(bounds), paint)
-                return
-            }
             for (layer in layers) {
                 if (!Rect.intersects(layer.visible, bounds)) continue
                 val saved = canvas.save()
@@ -159,8 +143,8 @@ internal class LocalBackdrop(val layers: List<View>, val contentRoots: Set<View>
         }
     }
     fun renderInto(result: Bitmap, bounds: Rect, media: View?, pixels: Bitmap?, paint: Paint,
-        baseColor: Int, fillMediaToBounds: Boolean = false) {
-        prepare().renderInto(result, bounds, media, pixels, paint, baseColor, fillMediaToBounds)
+        baseColor: Int) {
+        prepare().renderInto(result, bounds, media, pixels, paint, baseColor)
     }
 
     companion object {

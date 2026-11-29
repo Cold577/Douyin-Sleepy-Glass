@@ -497,10 +497,32 @@ private fun ColumnScope.SidebarSettings(state: ModuleAppState, openMaterial: () 
     SectionHeading("控件与背景")
     SettingsCard {
         OptionSwitch(state, "关注加号半透明", "只调整原生按钮透明度，不绘制玻璃。", "follow_translucent")
-        SettingsDivider()
-        OptionSwitch(state, "评论区半透明背景", "使用半透明背景并保留视频尺寸（抖音 41.3.0）。", "comment_background")
-        SettingsDivider()
-        OptionSwitch(state, "私信横幅透明胶囊", "把顶部私信通知改成半透明圆角胶囊，保留点击与回复。", "notification_banner_glass")
+    }
+    SectionHeading("评论区背景")
+    SettingsCard {
+        OptionSwitch(state, "评论区背景", "为评论区和底部输入区域应用所选样式。", "comment_background")
+        if (state.option("comment_background") == "true") {
+            SettingsDivider()
+            val finish = state.option("comment_finish")
+            OptionChoices(state, "背景样式", "comment_finish", listOf(
+                "frosted" to "磨砂", "liquid" to "液态", "translucent" to "半透明", "opaque" to "不透明"))
+            Text(when (finish) {
+                "translucent" -> "保留页面背景并叠加半透明底色。"
+                "opaque" -> "使用不透明底色，遮住评论区后方页面。"
+                "frosted" -> "模糊评论区后方页面，并叠加半透明底色。"
+                else -> "液态效果的观感仍需优化，使用时可能产生延迟和发热。"
+            }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (finish == "translucent" || finish == "frosted") {
+                SettingsDivider()
+                OptionNumber(state, "底色不透明度", "comment_opacity", 0, 100, 5, "%",
+                    description = "数值越高，底色越明显。", slider = true)
+            }
+            if (finish == "frosted") {
+                SettingsDivider()
+                OptionNumber(state, "磨砂模糊半径", "comment_blur", 0, 30, unit = "dp", slider = true)
+            }
+        }
     }
     SectionHeading("单独隐藏控件")
     SettingsCard {

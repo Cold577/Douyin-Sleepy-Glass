@@ -23,6 +23,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -44,8 +45,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -55,6 +59,8 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.drawPlainBackdrop
+import com.kyant.backdrop.effects.blur
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -123,6 +129,9 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     private val lightweight = mutableStateOf(initialLightweight)
     private val dock = mutableStateOf<PaneDockSpec?>(null)
     private val settings = mutableStateOf(ModuleSettings.Appearance())
+    val usesFrostedCommentBackdrop: Boolean
+        get() = name == "comment-sheet" && settings.value.option("comment_finish") == "frosted"
+    private val commentDark = mutableStateOf(false)
     private val drawer = mutableStateOf<List<ChannelAction>?>(null)
     private val sidebarButtons = mutableStateOf<List<SidebarIconBounds>>(emptyList())
     private val backgrounds = LinkedHashMap<View, Drawable>()
@@ -161,7 +170,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         clipToPadding = false
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         visibility = View.INVISIBLE
-        setContent { PaneMaterial(image, appearance.dark, separate, dock, bodyHeight, settings, drawer, sidebarButtons, name, nativePress, lightweight.value) }
+        setContent { PaneMaterial(image, appearance.dark, separate, dock, bodyHeight, settings, drawer, sidebarButtons, name, nativePress, lightweight.value, commentDark.value) }
     }
     private val touchCarrier = if (name == "bottom" || name == "top-channels") DockTouchCarrier(activity).apply {
         tag = "sleepy-independent-pane-$name-carrier"
@@ -236,6 +245,8 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         if (settings.value == value) return
         settings.value = value; syncPlacement()
     }
+
+    fun setCommentDark(value: Boolean) { commentDark.value = value }
     fun setDrawer(items: List<ChannelAction>) {
         drawer.value = items
         view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -251,7 +262,11 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         val next = buttons.map { button ->
             val rect = button.bounds
             button.copy(bounds = IntRect(rect.left - bounds.left, rect.top - bounds.top,
-                rect.right - bounds.left, rect.bottom - bounds.top))
+                rect.right - bounds.left, rect.bottom - bounds.top),
+                foregroundBounds = button.foregroundBounds?.let { foreground ->
+                    IntRect(foreground.left - rect.left, foreground.top - rect.top,
+                        foreground.right - rect.left, foreground.bottom - rect.top)
+                })
         }
         // The host scan runs several times per second. Do not invalidate Compose
         // when the native controls and their global geometry have not moved.
@@ -410,7 +425,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
 private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separate: Boolean,
     dock: State<PaneDockSpec?>, bodyHeight: State<Float>, settings: State<ModuleSettings.Appearance>,
     drawer: State<List<ChannelAction>?>, sidebarButtons: State<List<SidebarIconBounds>>, name: String,
-    nativePress: GlassPressMotion?, lightweight: Boolean) {
+    nativePress: GlassPressMotion?, lightweight: Boolean, commentDark: Boolean) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val signal = remember { BackdropContentSignal() }
     // Custom recording draws source pixels into the backdrop ONLY; the empty leaf is transparent.
@@ -451,13 +466,23 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
         val spec = dock.value
         if (name == FEED_SIDEBAR_PANE) {
             val density = androidx.compose.ui.platform.LocalDensity.current
-            sidebarButtons.value.forEach { (icon, button, accent) ->
+            sidebarButtons.value.forEach { (icon, button, accent, foreground) ->
                 key(icon) {
                     val shape = remember(icon) { SidebarIconShape(icon) }
+                    val foregroundPath = remember(foreground) {
+                        foreground?.let { bounds -> Path().apply {
+                            addOval(androidx.compose.ui.geometry.Rect(bounds.left.toFloat(), bounds.top.toFloat(),
+                                bounds.right.toFloat(), bounds.bottom.toFloat()))
+                        } }
+                    }
                     val flat = if (accent == 0) translucentTint(isDark, .30f) else Color(accent).copy(alpha = .75f)
                     val iconMaterial = if (accent == 0) material else material.copy(tint = Color(accent).copy(alpha = .52f))
                     Box(Modifier.absoluteOffset { IntOffset(button.left, button.top) }
                         .size(with(density) { button.width.toDp() }, with(density) { button.height.toDp() })
+                        .drawWithContent {
+                            if (foregroundPath == null) drawContent()
+                            else clipPath(foregroundPath, ClipOp.Difference) { this@drawWithContent.drawContent() }
+                        }
                         .moduleGlass(lightweight || image.value == null, flat, sampled, { shape }, effects = {
                             val profile = shape.opticalProfile(size, this.density)
                             renderModuleGlass(context, iconMaterial, options, outline = profile.path, cachedOutlineProfile = profile)
@@ -572,10 +597,21 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                 }
             }
         } else if (name == "comment-sheet") {
-            Box(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
-                .moduleGlass(lightweight, translucentTint(isDark, .30f), sampled, { CommentSheetShape }, effects = {
+            val finish = settings.value.option("comment_finish")
+            val opacity = settings.value.number("comment_opacity", 0, 100) / 100f
+            val tint = translucentTint(commentDark, if (finish == "opaque") 1f else opacity)
+            val card = Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp)
+            val surface = when (finish) {
+                "opaque" -> card.background(tint, CommentSheetShape)
+                "translucent", "frosted" -> if (lightweight) card.background(tint, CommentSheetShape) else card.clip(CommentSheetShape)
+                    .drawPlainBackdrop(sampled, { CommentSheetShape }, effects = {
+                        if (finish == "frosted") blur(settings.value.number("comment_blur", 0, 30).dp.toPx())
+                    }, onDrawSurface = { drawRect(tint) })
+                else -> card.moduleGlass(lightweight, flatTint, sampled, { CommentSheetShape }, effects = {
                     renderModuleGlass(context, material, options)
-                }))
+                })
+            }
+            Box(surface)
         } else if (!separate) {
             Box(Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 2.dp)
                 .moduleGlass(lightweight, flatTint, sampled, { platterShape }, effects = {

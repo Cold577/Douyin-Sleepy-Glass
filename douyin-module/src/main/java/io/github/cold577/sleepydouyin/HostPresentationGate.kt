@@ -8,11 +8,22 @@ import android.widget.EditText
 
 /** Hide home-only controls while native input/sheets cover the retained home row.
  * A covered native row can still be attached, shown and fully opaque. */
-internal class HostPresentationGate(private val root: View) {
+internal class HostPresentationGate(private val root: View, private val onCommentChanged: () -> Unit) {
     private val hostIds = HostResources.ids(root.resources)
     private var inputSeenAt = Long.MIN_VALUE
     private var sheetSeenAt = Long.MIN_VALUE
-    private var coveredBySheetOrInput = false
+    private var coveredByInput = false
+    private var commentSheets: List<View> = emptyList()
+    private var commentWasVisible = false
+    private var commentExitPending = false
+    private val commentAttachListener = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(view: View) = Unit
+        override fun onViewDetachedFromWindow(view: View) {
+            if (view !in commentSheets) return
+            commentExitPending = true
+            onCommentChanged()
+        }
+    }
     private var chatFragmentStarted = false
     private var chatPanels: List<View> = emptyList()
     private val chatEditId = hostIds.chatEdit
@@ -52,10 +63,15 @@ internal class HostPresentationGate(private val root: View) {
         // It stays visible with the IME closed. Session-list avatars and the
         // feed's inline share editor are not chat-panel markers.
         chatPanels = (chatPanels.filter { it.isAttachedToWindow } + nodes.filter { isChatPanel(it) }).distinct()
-        val sheet = nodes.any { node ->
-            node.javaClass.name == "com.ss.android.ugc.aweme.comment.widget.CommentNestedLayout" &&
-                Rect().let { node.getGlobalVisibleRect(it) && it.height() >= node.height * .25f && node.alpha >= .05f }
-        }
+        val sheets = (commentSheets + nodes.filter { node ->
+            node.javaClass.name == "com.ss.android.ugc.aweme.comment.widget.CommentNestedLayout"
+        }).distinct().filter(::isCommentVisible)
+        commentSheets.filter { it !in sheets }.forEach { it.removeOnAttachStateChangeListener(commentAttachListener) }
+        sheets.filter { it !in commentSheets }.forEach { it.addOnAttachStateChangeListener(commentAttachListener) }
+        commentSheets = sheets
+        val sheet = sheets.isNotEmpty()
+        commentWasVisible = sheet
+        commentExitPending = false
         // Shared videos keep an inline reply editor on the feed even at rest.
         // Its presence must not hide the home glass. The actual IME and focused
         // editor together identify text entry; comment sheets have their own gate.
@@ -65,17 +81,36 @@ internal class HostPresentationGate(private val root: View) {
         if (sheet) sheetSeenAt = now
         if (input) inputSeenAt = now
         fun recent(at: Long, duration: Long) = at != Long.MIN_VALUE && now - at < duration
-        coveredBySheetOrInput = sheet || input || recent(inputSeenAt, 900)
+        coveredByInput = input || recent(inputSeenAt, 900)
         refreshChatVisibility()
     }
 
-    /** Recheck only the discovered chat markers during transitions, not the full tree. */
+    private fun isCommentVisible(view: View): Boolean =
+        view.isAttachedToWindow && view.isShown &&
+            Rect().let { view.getGlobalVisibleRect(it) && !it.isEmpty } &&
+            generateSequence(view as View?) { it.parent as? View }.all { it.alpha > 0f }
+
+    /** Recheck discovered overlays during transitions without walking the full tree. */
     fun refreshChatVisibility() {
+        val comment = commentSheets.any(::isCommentVisible)
+        if (commentWasVisible && !comment && !commentExitPending) {
+            commentExitPending = true
+            onCommentChanged()
+        }
+        commentWasVisible = comment
+        if (comment) sheetSeenAt = SystemClock.uptimeMillis()
         val chat = chatPanels.any { panel ->
             panel.isAttachedToWindow && panel.isShown && Rect().let { panel.getGlobalVisibleRect(it) && !it.isEmpty } &&
                 generateSequence(panel as View?) { it.parent as? View }.all { it.alpha > .01f }
         }
-        hidden = coveredBySheetOrInput || chatFragmentStarted || chat
+        hidden = comment || commentExitPending || coveredByInput || chatFragmentStarted || chat
         layoutFrozen = hidden || (sheetSeenAt != Long.MIN_VALUE && SystemClock.uptimeMillis() - sheetSeenAt < 1200)
+    }
+
+    fun close() {
+        commentSheets.forEach { it.removeOnAttachStateChangeListener(commentAttachListener) }
+        commentSheets = emptyList()
+        commentWasVisible = false
+        commentExitPending = false
     }
 }

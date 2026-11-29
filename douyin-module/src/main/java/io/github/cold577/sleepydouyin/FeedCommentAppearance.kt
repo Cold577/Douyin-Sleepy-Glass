@@ -27,8 +27,7 @@ internal class FeedCommentAppearance(
         private set
     private data class TextColors(val text: ColorStateList?, val hint: ColorStateList?)
     private val originalColors = WeakHashMap<TextView, TextColors>()
-    private data class ComposerFill(val native: Drawable, val applied: Drawable)
-    private val composerFills = WeakHashMap<View, ComposerFill>()
+    private val composerGlass = StaticComposerGlass()
     private data class ChildFill(val native: Drawable?, val applied: Drawable)
     private val childFills = WeakHashMap<View, ChildFill>()
     private val transparentFill = ColorDrawable(Color.TRANSPARENT)
@@ -90,6 +89,7 @@ internal class FeedCommentAppearance(
             resolved.background = appliedBackground
         }
         pane?.setAppearance(settings)
+        pane?.setCommentDark(dark)
         // Some builds paint the sheet face on a full-size child instead of the
         // root. Remove only those large opaque fills; list/text/card children stay
         // untouched. This mirrors DYLT's card-face suppression without version ids.
@@ -128,8 +128,7 @@ internal class FeedCommentAppearance(
 
     private fun restoreTarget() {
         restoreTextColors()
-        composerFills.forEach { (view, fill) -> if (view.background === fill.applied) view.background = fill.native }
-        composerFills.clear()
+        composerGlass.clear()
         pane?.close()
         pane = null
         childFills.forEach { (view, fill) -> if (view.background === fill.applied) view.background = fill.native }
@@ -156,29 +155,13 @@ internal class FeedCommentAppearance(
                 candidate.findViewById<View>(ids.commentComposerEdit) is EditText
         }
         val field = composer?.findViewById<View>(ids.commentComposerField)
-        val stored = composerFills.entries.iterator()
-        while (stored.hasNext()) {
-            val (view, fill) = stored.next()
-            if (view === composer || view === field) continue
-            if (view.background === fill.applied) view.background = fill.native
-            stored.remove()
+        val parent = (composer?.parent as? View)?.takeIf {
+            it.width >= panel.width * .85f && it.height <= panel.rootView.height / 5 &&
+                generateSequence(it as View?) { node -> node.parent as? View }.any { node -> node === panel || node === sheet }
         }
         if (composer == null) return null
-        fun replaceBackground(view: View, color: Int, radius: Float = 0f) {
-            val original = view.background ?: return
-            if (original === composerFills[view]?.applied) return
-            val replacement = GradientDrawable().apply { setColor(color); cornerRadius = radius }
-            composerFills[view] = ComposerFill(original, replacement)
-            view.background = replacement
-        }
-        val overlapsPanel = generateSequence(composer.parent as? View) { it.parent as? View }.any { it === panel }
-        replaceBackground(composer, when {
-            overlapsPanel -> Color.TRANSPARENT
-            darkSheet -> 0xD92A323D.toInt()
-            else -> 0xD9F6F6F8.toInt()
-        })
-        field?.let { replaceBackground(it, if (darkSheet) 0x28FFFFFF else 0x12000000,
-            18f * it.resources.displayMetrics.density) }
+        composerGlass.attach(composer, parent?.takeUnless { it === panel }, field,
+            composer.findViewById(ids.commentComposerEdit) as? EditText, darkSheet)
         return composer
     }
 
@@ -193,6 +176,8 @@ internal class FeedCommentAppearance(
         }
         for (node in nodes) {
             if (node !is TextView || !inPanel(node)) continue
+            if (node is EditText && composer != null &&
+                generateSequence(node as View?) { it.parent as? View }.any { it === composer }) continue
             val previous = originalColors[node]
             val text = node.textColors
             val hint = (node as? EditText)?.hintTextColors

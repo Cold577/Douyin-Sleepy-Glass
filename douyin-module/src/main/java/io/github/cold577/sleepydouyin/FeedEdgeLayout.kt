@@ -36,7 +36,8 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
     var pageInsetStatus = "inactive"
         private set
     private data class PageInset(val list: View, val owner: View?, val padding: Padding, val clip: Boolean,
-        val reserve: Int, val maintain: (() -> Unit)? = null, val release: () -> Unit)
+        val reserve: Int, val maintain: (() -> Unit)? = null, val valid: () -> Boolean = { true },
+        val release: () -> Unit)
     private class HomeViewport(
         pager: View,
         spacer: View,
@@ -339,7 +340,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
     private fun applyPageInset(list: View?, host: View?, bottom: FrameLayout, navigationInset: Int,
         dockRise: Int, pageKind: String? = null) {
         val scrolling = list as? ViewGroup
-        if (pageInset?.list !== scrolling || pageInset?.owner !== host) restorePageInset()
+        if (pageInset?.let { it.list !== scrolling || it.owner !== host || !it.valid() } == true) restorePageInset()
         if (scrolling == null || host == null || !within(scrolling, host) || within(bottom, scrolling)) {
             pageInsetStatus = "no-active-page-list"
             return
@@ -364,7 +365,8 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
         val edge = minOf(barBounds.bottom + navigationInset, rootBounds.bottom)
         val reserve = (edge - barBounds.top).coerceAtLeast(barBounds.height())
         pageInsetStatus = "page-reserve-fallback"
-        return PageInset(list, host, padding, list.clipToPadding, reserve, release = {})
+        return PageInset(list, host, padding, list.clipToPadding, reserve,
+            valid = { ScreenGeometry.bounds(bottom)?.let { inboxViewport(list, host, it) } == null }, release = {})
     }
 
     private fun findPageInset(list: ViewGroup, host: View, bottom: View, navigationInset: Int): PageInset? {
@@ -375,6 +377,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
         val edge = minOf(barBounds.bottom + navigationInset, ScreenGeometry.bounds(bottom.rootView)?.bottom ?: return null)
         val reserve = (edge - barBounds.top).coerceAtLeast(barBounds.height())
         findInboxInset(list, host, barBounds, padding, clip, reserve)?.let { return it }
+        if (isInboxList(list, host)) return null
         if (grouponViewport?.owner?.let { within(list, it) } == true && list.javaClass.name == GROUPON_LIST) {
             pageInsetStatus = "groupon-viewport"
             return PageInset(list, host, padding, clip, reserve) {}
@@ -469,15 +472,8 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
 
     private fun findInboxInset(list: ViewGroup, host: View, bar: Rect, padding: Padding, clip: Boolean,
         reserve: Int): PageInset? {
-        val ids = HostResources.ids(host.resources)
-        if (ids.inboxHost413 == 0 || host.id != ids.inboxHost413 || list.javaClass.name != INBOX_LIST) return null
-        val viewport = generateSequence(list.parent as? View) { it.parent as? View }
-            .firstOrNull { it.parent === host } as? FrameLayout ?: return null
-        val params = viewport.layoutParams as? ViewGroup.MarginLayoutParams ?: return null
+        val (viewport, params) = inboxViewport(list, host, bar) ?: return null
         val originalMargin = params.bottomMargin
-        val bounds = ScreenGeometry.bounds(viewport) ?: return null
-        if (originalMargin <= 0 || kotlin.math.abs(originalMargin - bar.height()) > 2 ||
-            kotlin.math.abs(bounds.bottom - bar.top) > 2 || bounds.width() < bar.width() * .95f) return null
         pageInsetStatus = "inbox-viewport-margin"
         return PageInset(list, host, padding, clip, reserve, maintain = {
             val current = viewport.layoutParams as? ViewGroup.MarginLayoutParams
@@ -485,12 +481,33 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
                 current.bottomMargin = 0
                 viewport.layoutParams = current
             }
+        }, valid = {
+            viewport.layoutParams === params && viewport.isAttachedToWindow && within(viewport, host) &&
+                (params.bottomMargin == 0 || params.bottomMargin == originalMargin)
         }) {
             if (viewport.layoutParams === params && params.bottomMargin == 0) {
                 params.bottomMargin = originalMargin
                 viewport.layoutParams = params
             }
         }
+    }
+
+    private fun inboxViewport(list: ViewGroup, host: View, bar: Rect): Pair<FrameLayout, ViewGroup.MarginLayoutParams>? {
+        if (!isInboxList(list, host)) return null
+        val viewport = generateSequence(list.parent as? View) { it.parent as? View }
+            .firstOrNull { it.parent === host } as? FrameLayout ?: return null
+        val params = viewport.layoutParams as? ViewGroup.MarginLayoutParams ?: return null
+        val bounds = ScreenGeometry.bounds(viewport) ?: return null
+        val hostBounds = ScreenGeometry.bounds(host) ?: return null
+        if (params.bottomMargin <= 0 || kotlin.math.abs(params.bottomMargin - bar.height()) > 2 ||
+            kotlin.math.abs(hostBounds.bottom - bounds.bottom - params.bottomMargin) > 2 ||
+            bounds.width() < bar.width() * .95f) return null
+        return viewport to params
+    }
+
+    private fun isInboxList(list: ViewGroup, host: View): Boolean {
+        val inboxHost = HostResources.ids(host.resources).inboxHost413
+        return inboxHost != 0 && host.id == inboxHost && list.javaClass.name == INBOX_LIST
     }
 
     private fun restorePageInset() {

@@ -215,7 +215,7 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
             it.javaClass.name == "com.ss.android.ugc.aweme.tools.external.hometab.bottom.PublishButton" }
         val style = settings.option("bottom_style")
         val items = window.map { (target, label, _) ->
-            val badge = readBadge(target, now)
+            val badge = if (compact) null else readBadge(target, now)
             val count = badge?.text
             val icon = if (compact || style == "text") -1 else when (label) {
                 "首页" -> 0; "商城" -> 4; "朋友" -> 8; "消息" -> 5; "我" -> 6; else -> 0
