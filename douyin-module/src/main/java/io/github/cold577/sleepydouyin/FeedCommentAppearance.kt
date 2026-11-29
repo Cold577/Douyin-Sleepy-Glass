@@ -79,9 +79,10 @@ internal class FeedCommentAppearance(
             appliedBackground = ColorDrawable(Color.TRANSPARENT)
             resolved.background = appliedBackground
         }
+        if (resolved.width <= 0 || resolved.height <= 0) return
         if (pane?.container !== resolved) {
             pane?.close()
-            pane = GlassPane(resolved, activity, COMMENT_PANE, insertIndex = 0, separate = true)
+            pane = runCatching { GlassPane(resolved, activity, COMMENT_PANE, insertIndex = 0, separate = true) }.getOrNull()
         }
         pane?.setAppearance(settings)
         // Some builds paint the sheet face on a full-size child instead of the
