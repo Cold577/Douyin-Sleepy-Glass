@@ -1,3 +1,13 @@
+# SleepyLiquid 0.4.3.6 / code 150 — settings entry controls and full-screen double tap — 2026-11-30
+
+- Added an application-entry card on the settings root that hides or restores the desktop icon through a dedicated launcher Activity Alias. The LSPosed module-settings Activity remains available while the desktop icon is hidden. Restoring defaults re-enables the launcher icon.
+- Moved the comment-background controls into `玻璃与颜色`, moved the side-action confirmation control into `视频右侧按钮`, and added a `全屏双击` action choice for native like, comment, collect, or share. Custom actions forward the current feed item's native action target. Right-side controls, comment UI, the top bar, and the Dock do not participate in the custom action.
+- `:runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --offline --no-configuration-cache --console=plain` passed. The Release script passed R8 and resource shrinking, zipalign, APK Signature Scheme v2, the configured signer certificate, package identity, arm64-only ABI, permission, and LSPosed metadata checks.
+- Independent APK inspection confirmed package `io.github.cold577.sleepyliquid`, version `0.4.3.6` / code `150`, 16 KB zipalign, V2-only signing with certificate SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`, LSPosed API 102, scope `com.ss.android.ugc.aweme`, and one `arm64-v8a` native library. The Release Manifest contains both the launcher alias with `android.intent.category.LAUNCHER` and `MainActivity` with `de.robv.android.xposed.category.MODULE_SETTINGS`.
+- APK `outputs/0.4.3.6-release/SleepyLiquid-0.4.3.6.apk`, 2,802,743 bytes, SHA-256 `E0C8BB560902ED00009ED7F2A0365F8295E235E65AB6312D17CAF3F28AA4D1FD`. The R8 report lists 335 removed resources and is 20,337 bytes.
+- ADB reported no connected device during validation. Desktop icon hide/restore, all four full-screen double-tap actions, exclusion of comment, top-bar, Dock, and right-side controls, interaction with side-action confirmation, and runtime power cost have not been verified on a phone.
+
+---
 # SleepyLiquid 0.3.126 / code 140 — comment input — 2026-11-29
 
 - Adds a one-shot local Window PixelCopy capture on the home-feed comment button before opening, with cancellation, expiration, and off-thread Gaussian blur for the input background. The input surface uses a white 12% tint, subtle top highlight and rounded outline. Native input controls and actions remain.
