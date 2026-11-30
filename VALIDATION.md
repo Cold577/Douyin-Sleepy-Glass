@@ -1,3 +1,13 @@
+# SleepyLiquid 0.4.3.7 / code 151 — settings entry and version-card placement — 2026-11-30
+
+- Settings root page now uses a right-side “隐藏桌面图标” switch below the restore-defaults card. The separate Launcher Activity Alias keeps LSPosed module settings reachable while the desktop icon is hidden.
+- Moved the Douyin version compatibility card above the diagnostics card on the home page.
+- `:runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --offline --no-configuration-cache --console=plain` passed. Release package identity is `0.4.3.7` / `151`.
+- Release APK `outputs/0.4.3.7-release/SleepyLiquid-0.4.3.7.apk` is 2,786,359 bytes, SHA-256 `2554758E37851B7539B1BA18BFE8730EF134695C79942D0B67484D34A035CA54`.
+- Release checks passed for R8 resource shrinking, zipalign, APK Signature Scheme v2, signer certificate, arm64-only ABI, permissions and LSPosed API 102 metadata. R8 reported 335 removed resources.
+- ADB had no connected device during validation. Switch interaction and the resulting desktop-icon enable/disable remain unverified on a phone.
+
+---
 # SleepyLiquid 0.4.3.6 / code 150 — settings entry controls and full-screen double tap — 2026-11-30
 
 - Added an application-entry card on the settings root that hides or restores the desktop icon through a dedicated launcher Activity Alias. The LSPosed module-settings Activity remains available while the desktop icon is hidden. Restoring defaults re-enables the launcher icon.

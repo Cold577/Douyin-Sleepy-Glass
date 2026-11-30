@@ -2,11 +2,11 @@
 
 抖音独立液态玻璃模块。作者：**Cold577 / Lingion**。Lingion 是 Sleepy 的开发者，Cold577 负责抖音模块适配。
 
-使用 Compose 与 Sleepy 液态玻璃运行库；宿主适配独立编写，不包含 DYLT 的代码、接口或渲染模块。当前版本 **0.4.3.6 / code150**，包名 `io.github.cold577.sleepyliquid`。
+使用 Compose 与 Sleepy 液态玻璃运行库；宿主适配独立编写，不包含 DYLT 的代码、接口或渲染模块。当前版本 **0.4.3.7 / code151**，包名 `io.github.cold577.sleepyliquid`。
 
-已发布 APK 的 **0.4.2 重建源码**位于 [reconstruction/0.4.2](reconstruction/0.4.2/README.md)。它由 APK 解码生成，包含可重建的 smali 与资源，不是原始 Kotlin 源码快照。根目录 Gradle 工程对应 0.4.3.6 / code150。
+已发布 APK 的 **0.4.2 重建源码**位于 [reconstruction/0.4.2](reconstruction/0.4.2/README.md)。它由 APK 解码生成，包含可重建的 smali 与资源，不是原始 Kotlin 源码快照。根目录 Gradle 工程对应 0.4.3.7 / code151。
 
-0.4.3.6 在设置中增加桌面图标隐藏与恢复按钮，桌面启动入口改为可独立禁用的 Activity Alias，LSPosed 模块设置入口保持可用。评论区背景移入「玻璃与颜色」，右侧按钮二次确认移入「视频右侧按钮」，并新增全屏双击动作选择，可保留原生点赞或改为评论、收藏和分享。
+0.4.3.7 将设置根页的桌面图标改为右侧开关并移至主页最下方，抖音现版本适配卡片移到诊断之前。桌面启动入口改为可独立启停的 Activity Alias，隐藏后仍可从 LSPosed 进入模块设置。评论区背景移入「玻璃与颜色」，右侧按钮二次确认移入「视频右侧按钮」，并新增全屏双击动作选择，可保留原生点赞或改为评论、收藏和分享。
 
 0.3.110 恢复横向频道玻璃 Dock 和四个操作图标的 Sleepy 玻璃轮廓，处理视频音乐面板整组隐藏与团购切出后的底部占位，并移除「横滑 Dock」设置开关。
 
