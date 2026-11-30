@@ -149,6 +149,11 @@ internal class VideoSampler(private val root: View, private val report: (String)
             result.put(pane.name, JSONObject()
                 .put("source", state?.selected?.javaClass?.simpleName ?: paneMedia[pane]?.javaClass?.simpleName)
                 .put("status", status)
+                .put("suppressionReason", when {
+                    alwaysTranslucent -> "always-translucent"
+                    renderingSuppressed() -> "feed-swipe-saver"
+                    else -> JSONObject.NULL
+                })
                 .put("frameAvailable", !renderingSuppressed() && state?.frameAvailable == true))
         }
     }

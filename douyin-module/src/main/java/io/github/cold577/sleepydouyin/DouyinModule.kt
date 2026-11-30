@@ -99,7 +99,7 @@ class DouyinModule : XposedModule() {
                 runCatching {
                     val host = activity.packageManager.getPackageInfo(TARGET, 0)
                     val resources = activity.window.decorView.resources
-                    val accepted = DouyinCompatibility.supports(host.versionName) && HostResources.matches(resources, host.versionName)
+                    val accepted = DouyinCompatibility.supports(host.versionName) && HostResources.compatible(resources, host.versionName)
                     if (!reportedAttach) {
                         reportedAttach = true
                         ModuleSettings.reportAttach(activity, host, HostResources.describe(resources), accepted,
@@ -111,7 +111,8 @@ class DouyinModule : XposedModule() {
                             commentMotionHookAttempted = true
                             runCatching { hookCommentVideoMotion(param.classLoader) }
                         }
-                        if (host.versionName == "41.3.0" && activity.javaClass.name != ArticleGlassAdapter.ACTIVITY &&
+                        if (host.longVersionCode == 410301L && host.versionName == "41.3.0" &&
+                            HostResources.matches(resources, "41.3.0") && activity.javaClass.name != ArticleGlassAdapter.ACTIVITY &&
                             !collectStateHookAttempted) {
                             collectStateHookAttempted = true
                             runCatching { hookNativeCollectState(param.classLoader) }
@@ -336,7 +337,7 @@ class DouyinModule : XposedModule() {
                     else -> "GONE"
                 })
                 .put("isShown", view.isShown)
-            if (navLabel != null && view is TextView) {
+            if (navLabel != null) {
                 row.put("navLabel", navLabel).put("textColor", view.currentTextColor).put("textSize", view.textSize)
             }
             if (view is TextureView) {

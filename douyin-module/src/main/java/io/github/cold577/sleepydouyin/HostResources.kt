@@ -123,6 +123,21 @@ internal object HostResources {
         Profile.V413 to listOf(0x7f0a4f74 to "ln_", 0x7f0abaed to "2la", 0x7f0acaf2 to "46z"),
     )
 
+    private val names412 = mapOf(
+        "i6" to "i6", "bottom_space" to "bottom_space", "a9=" to "a99", "bi8" to "bho",
+        "cfd" to "cdh", "cu9" to "cs8", "dfi" to "dcr", "d_k" to "d_j", "egf" to "eb=",
+        "ekx" to "ekv", "comment_container" to "comment_container", "gv8" to "grr",
+        "i=d" to "i42", "i=t" to "i5f", "i+i" to "i79", "i+o" to "i8a", "i+q" to "i8c",
+        "jww" to "jrb", "lt3" to "ln_", "mht" to "mc7", "oj_" to "oef", "okd" to "oel",
+        "p0a" to "pub", "p_l" to "p5l", "qdq" to "p_c", "ro0" to "rh6", "uj8" to "ucr",
+        "share_container" to "share_container", "x5b" to "xv0", "yaq" to "x49", "0p0" to "0pv",
+        "1os" to "1d1", "1o6" to "1eb", "2sx" to "2hx", "2t-" to "2i-", "2vg" to "2kf",
+        "2wc" to "2la", "5e1" to "46z", "5_6" to "5ye", "6n8" to "6bj", "6r7" to "6fg",
+        "6tb" to "6gk", "msg_et" to "msg_et", "mxl" to "msi", "mwq" to "mrl", "csw" to "cqs",
+        "cmv" to "ckt", "fiw" to "fd9", "weu" to "v=w", "i8+" to "i3x", "jcp" to "i==",
+        "user_avatar" to "user_avatar", "p38" to "px_", "p4d" to "pyg",
+    )
+
     private fun profile(resources: Resources): Profile = profiles.getOrPut(resources) {
         anchors.entries.singleOrNull { (_, entries) ->
             entries.all { (id, expected) ->
@@ -140,6 +155,12 @@ internal object HostResources {
         knownVersion != null && knownVersion == version
     }
 
+    fun compatible(resources: Resources, version: String?): Boolean = synchronized(profiles) {
+        val detected = profile(resources)
+        if (DouyinCompatibility.is413Family(version)) detected == Profile.V412 || detected == Profile.V413
+        else detected.version != null && detected.version == version
+    }
+
     fun ids(resources: Resources): HostResourceIds = synchronized(profiles) {
         tables.getOrPut(resources) { HostResourceIds(resources) }
     }
@@ -153,7 +174,13 @@ internal object HostResources {
                 "comment_panel", "follow_button", "music_entry", "music_cover" -> return@synchronized 0
                 else -> roleKey
             }
-            roles[legacyRole]?.forProfile(detected) ?: 0
+            val id = roles[legacyRole]?.forProfile(detected) ?: return@synchronized 0
+            if (detected != Profile.V412) return@synchronized id
+            val expected = names412[legacyRole] ?: return@synchronized 0
+            if (runCatching {
+                    resources.getResourcePackageName(id) == DouyinModule.TARGET &&
+                        resources.getResourceTypeName(id) == "id" && resources.getResourceEntryName(id) == expected
+                }.getOrDefault(false)) id else 0
         }
     }
 

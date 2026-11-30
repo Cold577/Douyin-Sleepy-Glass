@@ -14,7 +14,9 @@ internal object DouyinCompatibility {
         Build("41.0.0", 410000L, "保留原有适配。"),
     )
 
-    fun supports(version: String?): Boolean = adaptedBuilds.any { it.name == version }
+    fun is413Family(version: String?): Boolean = version != null && version.matches(Regex("41\\.3(?:\\.\\d+)?"))
+
+    fun supports(version: String?): Boolean = is413Family(version) || adaptedBuilds.any { it.name == version }
 
     fun includes(host: InstalledHost): Boolean = adaptedBuilds.any { it.name == host.name && it.code == host.code }
 
