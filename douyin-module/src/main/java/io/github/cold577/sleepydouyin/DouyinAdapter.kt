@@ -181,6 +181,19 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     private var doubleTapActionControl: View? = null
     private var pendingActionControl: View? = null
     private var pendingActionAt = 0L
+    private var fullScreenTapCandidate = false
+    private var fullScreenTapMoved = false
+    private var fullScreenTapStartedAt = 0L
+    private var fullScreenTapDownX = 0f
+    private var fullScreenTapDownY = 0f
+    private var pendingFullScreenTapAt = 0L
+    private var pendingFullScreenTapX = 0f
+    private var pendingFullScreenTapY = 0f
+    private var fullScreenDoubleTapConsuming = false
+    private var fullScreenDoubleTapMoved = false
+    private var fullScreenSecondTapDownX = 0f
+    private var fullScreenSecondTapDownY = 0f
+    private var fullScreenDoubleTapAction: DockAction? = null
     private val holdPlayback = Runnable {
         if (active && stationaryFeedTouch) {
             holdingPlayback = true
@@ -303,6 +316,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         doubleTapActionControl = null
         pendingActionControl = null
         pendingActionAt = 0L
+        resetFullScreenDoubleTap()
         handler.removeCallbacks(holdPlayback)
         handler.removeCallbacks(reconcileFocus)
         sampler.holdPlaybackBackdrop(false)
@@ -369,7 +383,8 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     }
     override fun stopBurst() { sampler.stopBurst() }
 
-    override fun touch(event: MotionEvent) {
+    override fun touch(event: MotionEvent): Boolean {
+        val consumed = trackFullScreenDoubleTap(event)
         trackActionConfirmationGesture(event)
         topLayout.touch(event)
         when (event.actionMasked) {
@@ -451,6 +466,133 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 verticalGesture = false
             }
         }
+        return consumed
+    }
+
+    private fun trackFullScreenDoubleTap(event: MotionEvent): Boolean {
+        val action = appearance.option("fullscreen_double_tap_action")
+            .takeIf { it == "comment" || it == "collect" || it == "share" }
+        if (!active || closed || action == null) {
+            resetFullScreenDoubleTap()
+            return false
+        }
+        val now = SystemClock.uptimeMillis()
+        val slop = ViewConfiguration.get(root.context).scaledTouchSlop.toFloat()
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (fullScreenDoubleTapConsuming) return true
+                if (pendingFullScreenTapAt > 0L &&
+                    now - pendingFullScreenTapAt > ViewConfiguration.getDoubleTapTimeout()) {
+                    pendingFullScreenTapAt = 0L
+                }
+                val eligible = fullScreenTapEligible(event.rawX, event.rawY)
+                if (!eligible) pendingFullScreenTapAt = 0L
+                val nearPrevious = pendingFullScreenTapAt > 0L &&
+                    kotlin.math.hypot((event.rawX - pendingFullScreenTapX).toDouble(),
+                        (event.rawY - pendingFullScreenTapY).toDouble()) <= 28 * root.resources.displayMetrics.density
+                if (eligible && nearPrevious && NativeFeedActions.available(
+                        scene = { actionScene?.takeIf { it.isAttachedToWindow && it.isShown } },
+                        action = action,
+                        hiddenAction = { requested -> feedSidebar.hiddenActionTarget(requested, actionScene) },
+                    )) {
+                    fullScreenDoubleTapAction = NativeFeedActions.resolve(
+                        scene = { actionScene?.takeIf { it.isAttachedToWindow && it.isShown } },
+                        action = action,
+                        hiddenAction = { requested -> feedSidebar.hiddenActionTarget(requested, actionScene) },
+                        afterAction = { scheduleScan(0); sampler.pulse() },
+                    )
+                    fullScreenTapCandidate = false
+                    fullScreenTapMoved = false
+                    pendingFullScreenTapAt = 0L
+                    fullScreenDoubleTapConsuming = true
+                    fullScreenDoubleTapMoved = false
+                    fullScreenTapStartedAt = now
+                    fullScreenSecondTapDownX = event.rawX
+                    fullScreenSecondTapDownY = event.rawY
+                    runCatching { root.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM) }
+                    return true
+                }
+                fullScreenTapCandidate = eligible
+                fullScreenTapMoved = false
+                fullScreenTapStartedAt = now
+                fullScreenTapDownX = event.rawX
+                fullScreenTapDownY = event.rawY
+                return false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (fullScreenDoubleTapConsuming) {
+                    if (kotlin.math.hypot((event.rawX - fullScreenSecondTapDownX).toDouble(),
+                            (event.rawY - fullScreenSecondTapDownY).toDouble()) > slop) {
+                        fullScreenDoubleTapMoved = true
+                    }
+                    return true
+                }
+                if (fullScreenTapCandidate &&
+                    kotlin.math.hypot((event.rawX - fullScreenTapDownX).toDouble(),
+                        (event.rawY - fullScreenTapDownY).toDouble()) > slop) {
+                    fullScreenTapMoved = true
+                    pendingFullScreenTapAt = 0L
+                }
+                return false
+            }
+            MotionEvent.ACTION_UP -> {
+                if (fullScreenDoubleTapConsuming) {
+                    val performAction = !fullScreenDoubleTapMoved && now - fullScreenTapStartedAt <=
+                        ViewConfiguration.getLongPressTimeout()
+                    val resolved = fullScreenDoubleTapAction
+                    resetFullScreenDoubleTap()
+                    if (performAction) resolved?.click()
+                    return true
+                }
+                if (fullScreenTapCandidate && !fullScreenTapMoved &&
+                    now - fullScreenTapStartedAt <= ViewConfiguration.getLongPressTimeout()) {
+                    pendingFullScreenTapAt = now
+                    pendingFullScreenTapX = fullScreenTapDownX
+                    pendingFullScreenTapY = fullScreenTapDownY
+                } else if (!fullScreenTapCandidate) {
+                    pendingFullScreenTapAt = 0L
+                }
+                fullScreenTapCandidate = false
+                fullScreenTapMoved = false
+                return false
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                val consuming = fullScreenDoubleTapConsuming
+                resetFullScreenDoubleTap()
+                return consuming
+            }
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
+                val consuming = fullScreenDoubleTapConsuming
+                if (consuming) fullScreenDoubleTapMoved = true else {
+                    fullScreenTapMoved = true
+                    pendingFullScreenTapAt = 0L
+                }
+                return consuming
+            }
+        }
+        return if (fullScreenDoubleTapConsuming) true else false
+    }
+
+    private fun fullScreenTapEligible(x: Float, y: Float): Boolean {
+        val scene = actionScene?.takeIf { it.isAttachedToWindow && it.isShown } ?: return false
+        if (presentation.hidden || bottomBinding?.isHomeDestination() != true) return false
+        if (scene.width <= 0 || scene.height <= 0) return false
+        if (commentAppearance.contains(x, y) || bottom?.containsDockTouch(x, y) == true) return false
+        if (feedSidebar.controlAt(x, y) != null) return false
+        val topEdge = top?.bounds()?.bottom ?: 0
+        val bottomEdge = bottom?.bounds()?.top ?: root.height
+        if (y <= topEdge || y >= bottomEdge) return false
+        return sampler.isPhotoPage() || sampler.hasFeedMedia()
+    }
+
+    private fun resetFullScreenDoubleTap() {
+        fullScreenTapCandidate = false
+        fullScreenTapMoved = false
+        fullScreenTapStartedAt = 0L
+        pendingFullScreenTapAt = 0L
+        fullScreenDoubleTapConsuming = false
+        fullScreenDoubleTapMoved = false
+        fullScreenDoubleTapAction = null
     }
 
     private fun trackActionConfirmationGesture(event: MotionEvent) {
@@ -497,6 +639,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     }
 
     override fun consumeActionClick(view: View): Boolean {
+        if (NativeFeedActions.isForwardingClick()) return false
         if (!active || closed || !appearance.flag("double_tap_like_confirmation")) {
             pendingActionControl = null
             pendingActionAt = 0L

@@ -130,6 +130,10 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
         control.isShown && control.getGlobalVisibleRect(visible) && visible.contains(screenX.toInt(), screenY.toInt())
     }
 
+    fun controlAt(screenX: Float, screenY: Float): View? = controls.firstOrNull { control ->
+        control.isShown && control.getGlobalVisibleRect(visible) && visible.contains(screenX.toInt(), screenY.toInt())
+    }
+
     fun actionControlFor(view: View): View? = actionControls.firstOrNull { isActionDescendant(view, it) }
 
     fun hiddenActionTarget(action: String, scene: View?): View? {

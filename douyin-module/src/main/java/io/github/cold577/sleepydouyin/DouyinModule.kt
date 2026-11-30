@@ -150,8 +150,10 @@ class DouyinModule : XposedModule() {
         hook(Activity::class.java.getDeclaredMethod("dispatchTouchEvent", MotionEvent::class.java)).intercept { chain ->
             val activity = chain.thisObject as? Activity
             val event = chain.args[0] as? MotionEvent
-            if (activity != null && event != null) runCatching { adapters[activity]?.touch(event) }
-            chain.proceed()
+            val consumed = if (activity != null && event != null) {
+                runCatching { adapters[activity]?.touch(event) == true }.getOrDefault(false)
+            } else false
+            if (consumed) true else chain.proceed()
         }
         hook(View::class.java.getDeclaredMethod("performClick")).intercept { chain ->
             val view = chain.thisObject as? View

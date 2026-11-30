@@ -72,6 +72,8 @@ internal object DiagnosticExport {
                 .put("swipeSaver", prefs.getString("render_swipe_saver", "false") == "true")
                 .put("commentBackground", prefs.getString("comment_background", "true") == "true")
                 .put("commentFinish", prefs.getString("comment_finish", "frosted"))
+                .put("fullscreenDoubleTapAction", prefs.getString("fullscreen_double_tap_action", "like"))
+                .put("launcherIconVisible", ModuleSettings.launcherIconVisible(context))
                 .put("layoutDiagnostics", prefs.getString("feed_layout_diagnostics", "false") == "true"))
             .put("rootStatus", root.status)
             .put("hostSettingsGrant", ModuleSettings.hostSettingsGrant)
