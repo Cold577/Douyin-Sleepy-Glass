@@ -94,13 +94,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     // All three top parts follow host channel chrome, never their individual media crops.
     private val topAppearance = PaneAppearance(sampleMedia = false)
     private val topPanes = linkedMapOf<String, GlassPane>()
-    private data class ProfileTop(val button: View, val pane: GlassPane, val fill: android.graphics.drawable.Drawable?) {
-        fun close() {
-            pane.close()
-            if (fill != null && button.background == null) button.background = fill
-        }
-    }
-    private val profileTopPanes = linkedMapOf<String, ProfileTop>()
     private val top: GlassPane? get() = topPanes.values.firstOrNull()
     private var active = false
     private var closed = false
@@ -169,7 +162,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         }
         if (topPanes.isNotEmpty()) topLayout.updateForeground(topIsDark())
         topPanes.values.forEach { it.syncPlacement() }
-        profileTopPanes.values.forEach { it.pane.syncPlacement() }
         bottom?.syncPlacement()
         drawer.pane?.syncPlacement()
         feedSidebar.syncPlacement()
@@ -234,7 +226,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     private fun updatePresentation() {
         val shown = !presentation.hidden
         topPanes.values.forEach { it.setPresentationVisible(shown) }
-        profileTopPanes.values.forEach { it.pane.setPresentationVisible(shown) }
         bottom?.setPresentationVisible(shown)
         feedSidebar.setPresentationVisible(shown)
         if (shown) {
@@ -289,7 +280,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         updatePresentation()
         frameMetrics.resume()
         topPanes.values.forEach { it.resumePane() }
-        profileTopPanes.values.forEach { it.pane.resumePane() }
         bottom?.resumePane()
         feedSidebar.resumePane()
         if (layoutObserver?.isAlive != true) {
@@ -334,7 +324,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         // changes the animation's coordinate space halfway through. Restore only
         // when the feature is disabled or this adapter is destroyed.
         topPanes.values.forEach { it.suspendPane() }
-        profileTopPanes.values.forEach { it.pane.suspendPane() }
         bottom?.suspendPane()
         feedSidebar.suspendPane()
         layoutObserver?.takeIf { it.isAlive }?.let {
@@ -364,8 +353,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         bottomBinding?.close(); bottomBinding = null
         topPanes.values.forEach { it.close() }
         topPanes.clear()
-        profileTopPanes.values.forEach { it.close() }
-        profileTopPanes.clear()
         bottom?.close()
         bottom = null
         diagnostics.close()
@@ -853,7 +840,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             pageBranch != null -> pageBranch
             else -> destination
         }
-        if (!freezeLayout && updateProfileTop(nodes, sceneRoot.takeIf { pageKind == "我" && appearance.topGlass }, pageList)) paneChanged = true
         fun inScene(view: View): Boolean = sceneRoot != null && within(view, sceneRoot)
         val visibleScene = nodes.filter(::inScene)
         val feedPager = watchedPagers.firstOrNull { pager ->
@@ -906,7 +892,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         if (!freezeLayout) edgeLayout.applyPageSpacer(nodes, bottomBar.takeIf { dock != null }, sceneHost, pageKind,
             systemNavigation.bottomInset)
         if (presentation.layoutFrozen) scheduleScan(160)
-        val activeTopPanes = topPanes.values.toList() + profileTopPanes.values.map { it.pane }
+        val activeTopPanes = topPanes.values.toList()
         val runtime = activeTopPanes.any { it.view.visibility == View.VISIBLE } to (dock?.view?.visibility == View.VISIBLE)
         val now = SystemClock.elapsedRealtime()
         traceStartup("mount topContainer=${topContainer != null} bottomContainer=${bottomContainer != null} " +
@@ -967,9 +953,12 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         }
         actionScene = sceneRoot
         bottomBinding?.setShortcut(if (appearance.flag("shortcut_enabled") && bottomBinding?.isHomeDestination() == true)
-            NativeFeedActions.resolve({ actionScene?.takeIf { active && bottomBinding?.isHomeDestination() == true } }, appearance.option("shortcut_action")) {
-                scheduleScan(0); sampler.pulse()
-            } else null)
+            NativeFeedActions.resolve(
+                scene = { actionScene?.takeIf { active && bottomBinding?.isHomeDestination() == true } },
+                action = appearance.option("shortcut_action"),
+                hiddenAction = { action -> feedSidebar.hiddenActionTarget(action, actionScene) },
+                afterAction = { scheduleScan(0); sampler.pulse() },
+            ) else null)
         val sideCandidates = if (homeContent && (channelPage != null || item != null))
             feedSidebar.candidates(sceneNodes, root.width) else emptyList()
         val sidebarItem = if (homeContent && !groupon) feedPage
@@ -1060,8 +1049,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         val paneBounds = currentPanes.associateWith { it.bounds() }
         fun outsideBars(node: View): Boolean = (title == null || !within(node, title)) &&
             (bottomBar == null || !within(node, bottomBar)) && node.id != hostIds.bottomMask &&
-            node.id != hostIds.bottomDivider && node.id != hostIds.bottomTabLine413 &&
-            profileTopPanes.values.none { within(node, it.button) }
+            node.id != hostIds.bottomDivider && node.id != hostIds.bottomTabLine413
         val mediaNodes = sceneSources.filter { (it is SurfaceView || it is TextureView) && outsideBars(it) &&
             it.width > root.width * .55f }
         // Each bar has its own producer. In a live list the bottom may intersect a
@@ -1133,7 +1121,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                         (window.bottom - visible.bottom).coerceAtLeast(0) else null
                 } ?: JSONObject.NULL)
                 .put("paneFrames", paneFrames ?: sampler.frameStatus())
-                .put("profileTop", JSONArray(profileTopPanes.keys.toList()))
                 .put("topBinding", channelBinding?.describe()?.optString("state") ?: JSONObject.NULL)
                 .put("bottomBinding", bottomBinding?.describe()?.optString("state") ?: JSONObject.NULL)
             feedPager?.let { pager ->
@@ -1178,61 +1165,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             saveStatus("host found top=${top != null} bottom=${bottom != null} source=${content?.javaClass?.name}@${content?.let { System.identityHashCode(it) }}; awaiting source")
             sampler.request()
         }
-    }
-
-    private fun updateProfileTop(nodes: List<View>, scene: View?, pageList: View?): Boolean {
-        val targets = linkedMapOf<String, View>()
-        val sceneBounds = scene?.let(ScreenGeometry::bounds)
-        if (scene != null && sceneBounds != null && HostResources.ids(scene.resources).profileMainList413 != 0) {
-            val density = scene.resources.displayMetrics.density
-            val leading = sceneBounds.top + 110 * density
-            fun eligible(button: View): Boolean = button.isClickable && button.isEnabled &&
-                button.width in (24 * density).toInt()..(134 * density).toInt() &&
-                button.height in (24 * density).toInt()..(60 * density).toInt() &&
-                ScreenGeometry.bounds(button)?.let { it.top >= sceneBounds.top && it.bottom <= leading } == true
-            for (node in nodes) {
-                val name = when {
-                    (node as? TextView)?.text?.trim() == "添加好友" || node.contentDescription == "添加好友" -> "profile-top-friends"
-                    (node as? TextView)?.text?.startsWith("新访客") == true || node.contentDescription?.startsWith("新访客") == true -> "profile-top-visits"
-                    node.contentDescription in listOf("搜索", "搜索作品") -> "profile-top-search"
-                    node.contentDescription in listOf("菜单", "更多", "更多功能") -> "profile-top-menu"
-                    else -> continue
-                }
-                if (!generateSequence(node) { it.parent as? View }.any { it === scene }) continue
-                if (name in targets) continue
-                if (name == "profile-top-search" && !appearance.flag("top_search") ||
-                    name == "profile-top-menu" && !appearance.flag("top_menu")) continue
-                val target = generateSequence(node) { it.parent as? View }.takeWhile { it !== scene }
-                    .firstOrNull(::eligible) ?: continue
-                if (pageList != null && generateSequence(target) { it.parent as? View }.any { it === pageList }) continue
-                if (target is FrameLayout || target.parent is FrameLayout) targets[name] = target
-            }
-        }
-        var changed = false
-        for (name in profileTopPanes.keys.toList()) {
-            if (profileTopPanes[name]?.button === targets[name]) continue
-            profileTopPanes.remove(name)?.close()
-            changed = true
-        }
-        for ((name, target) in targets) {
-            val container = target as? FrameLayout ?: target.parent as FrameLayout
-            val pane = profileTopPanes.getOrPut(name) {
-                val index = if (target === container) 0 else container.indexOfChild(target)
-                val newPane = GlassPane(container, activity, name, index, separate = true)
-                val fill = target.background
-                if (fill != null) target.background = null
-                changed = true
-                ProfileTop(target, newPane, fill)
-            }.pane
-            val inverse = android.graphics.Matrix()
-            if (!ScreenGeometry.matrix(container).invert(inverse)) continue
-            inverse.preConcat(ScreenGeometry.matrix(target))
-            val region = android.graphics.RectF(0f, 0f, target.width.toFloat(), target.height.toFloat())
-            inverse.mapRect(region)
-            pane.place(Rect().also(region::roundOut))
-            pane.setAppearance(appearance)
-        }
-        return changed
     }
 
     private fun saveStatus(message: String) {

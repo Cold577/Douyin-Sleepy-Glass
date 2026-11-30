@@ -132,6 +132,21 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
 
     fun actionControlFor(view: View): View? = actionControls.firstOrNull { isActionDescendant(view, it) }
 
+    fun hiddenActionTarget(action: String, scene: View?): View? {
+        val icon = when (action) {
+            "like" -> SidebarIcon.Like
+            "comment" -> SidebarIcon.Comment
+            "collect" -> SidebarIcon.Collect
+            "share" -> SidebarIcon.Share
+            else -> return null
+        }
+        val control = hiddenControls.keys.firstOrNull { view ->
+            role(view) == icon && view.isAttachedToWindow &&
+                (scene == null || view.isInside(scene) || scene.isInside(view))
+        } ?: return null
+        return nativeClickTarget(control)
+    }
+
     /** Label for the confirmation hint, derived from the verified native role. */
     fun actionName(control: View): String? = when (role(control)) {
         SidebarIcon.Like -> "点赞"
@@ -525,6 +540,14 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
     }
 
     private fun View.isInside(ancestor: View) = generateSequence(this) { it.parent as? View }.any { it === ancestor }
+
+    private fun nativeClickTarget(node: View): View? {
+        if (node.isEnabled && node.isClickable) return node
+        if (node is ViewGroup) for (index in 0 until node.childCount) {
+            nativeClickTarget(node.getChildAt(index))?.let { return it }
+        }
+        return null
+    }
 
     private companion object {
         val MUSIC_GLYPH_CLASSES = setOf("MusicCoverView", "MusicCoverContainerLayout")

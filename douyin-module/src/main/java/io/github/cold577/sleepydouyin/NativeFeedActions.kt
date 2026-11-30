@@ -7,7 +7,8 @@ import android.graphics.Rect
 /** Native 41.0.0 action containers from the supplied APK's device contract.
  * Resolve inside the current item and forward the host's own click only. */
 internal object NativeFeedActions {
-    fun resolve(scene: () -> View?, action: String, afterAction: () -> Unit): DockAction? {
+    fun resolve(scene: () -> View?, action: String, hiddenAction: (String) -> View?,
+        afterAction: () -> Unit): DockAction? {
         val (id, label, icon) = when (action) {
             "like" -> Triple("gv8", "点赞", 12)
             "comment" -> Triple("comment_container", "评论", 5)
@@ -15,11 +16,19 @@ internal object NativeFeedActions {
             "share" -> Triple("share_container", "分享", 14)
             else -> return null
         }
-        fun find(node: View, targetId: Int): View? {
-            if (!node.isAttachedToWindow || node.visibility != View.VISIBLE || node.alpha <= 0f ||
-                !node.getGlobalVisibleRect(Rect())) return null
-            if (node.id == targetId && node.isClickable && node.isEnabled) return node
-            if (node is ViewGroup) for (i in node.childCount - 1 downTo 0) find(node.getChildAt(i), targetId)?.let { return it }
+        fun clickableTarget(node: View): View? {
+            if (node.isAttachedToWindow && node.isEnabled && node.isClickable) return node
+            if (node is ViewGroup) for (index in 0 until node.childCount) {
+                clickableTarget(node.getChildAt(index))?.let { return it }
+            }
+            return null
+        }
+        fun find(node: View, targetId: Int, hiddenByModule: Boolean = false): View? {
+            if (!node.isAttachedToWindow) return null
+            val hidden = hiddenByModule || node.visibility != View.VISIBLE
+            if (!hidden && (node.visibility != View.VISIBLE || node.alpha <= 0f || !node.getGlobalVisibleRect(Rect()))) return null
+            if (node.id == targetId && node.isEnabled) return node
+            if (node is ViewGroup) for (i in node.childCount - 1 downTo 0) find(node.getChildAt(i), targetId, hidden)?.let { return it }
             return null
         }
         fun target(): View? {
@@ -44,7 +53,11 @@ internal object NativeFeedActions {
                     } }
             } ?: root
             val targetId = root.hostId(id)
-            return if (targetId != 0) find(activeItem, targetId) else null
+            val identified = if (targetId != 0) find(activeItem, targetId) else null
+            val candidate = identified ?: hiddenAction(action)?.takeIf {
+                it.isAttachedToWindow && (it.isInside(activeItem) || activeItem.isInside(it))
+            }
+            return candidate?.let(::clickableTarget)
         }
         // Keep the home shortcut tappable through a holder rebind. Resolve the
         // current native control now; never capture a feed item or cache a miss.
@@ -56,4 +69,7 @@ internal object NativeFeedActions {
             }
         }
     }
+
+    private fun View.isInside(ancestor: View): Boolean =
+        generateSequence(this) { it.parent as? View }.any { it === ancestor }
 }
