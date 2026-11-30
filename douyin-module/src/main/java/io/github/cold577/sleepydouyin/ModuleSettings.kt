@@ -2,8 +2,10 @@ package io.github.cold577.sleepydouyin
 
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
 import android.os.Binder
@@ -11,6 +13,7 @@ import android.os.Bundle
 import android.graphics.Bitmap
 
 internal object ModuleSettings {
+    private const val LAUNCHER_ALIAS = "${BuildConfig.APPLICATION_ID}.LauncherActivity"
     const val HIDE_CHANNELS = "hide_top_channels"
     const val HIDDEN_LABELS = "hidden_top_labels"
     const val KNOWN_LABELS = "known_top_labels"
@@ -22,6 +25,7 @@ internal object ModuleSettings {
     const val RAISED_LABELS = "dock_raised_labels"
     const val RAISED_ICONS = "dock_raised_icons"
     const val RAISED_BADGES = "dock_raised_badges"
+    private const val LAUNCHER_ICON_REVISION = "launcher_icon_revision"
     const val RUNTIME_FRAMEWORK = "runtime_framework"
     const val RUNTIME_TIME = "runtime_time"
     const val RUNTIME_MODULE = "runtime_module"
@@ -53,10 +57,26 @@ internal object ModuleSettings {
         }.getOrElse { it.javaClass.simpleName }
     }
     fun preferences(context: Context) = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+    fun launcherIconVisible(context: Context): Boolean = runCatching {
+        val state = context.packageManager.getComponentEnabledSetting(ComponentName(context.packageName, LAUNCHER_ALIAS))
+        state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT ||
+            state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+    }.getOrDefault(true)
+    fun setLauncherIconVisible(context: Context, visible: Boolean) {
+        val state = if (visible) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        context.packageManager.setComponentEnabledSetting(
+            ComponentName(context.packageName, LAUNCHER_ALIAS),
+            state,
+            PackageManager.DONT_KILL_APP,
+        )
+        preferences(context).edit().putString(LAUNCHER_ICON_REVISION, java.util.UUID.randomUUID().toString()).apply()
+    }
     /** Reset only user choices; retain discovered destinations and runtime reports. */
     fun restoreDefaults(context: Context) {
         SettingsHistory.checkpoint(context)
         DockArtwork.removeCustomImage(context)
+        runCatching { setLauncherIconVisible(context, true) }
         val edit = preferences(context).edit()
         LayoutOptions.defaults.keys.forEach { edit.remove(it) }
         listOf(HIDE_CHANNELS, HIDDEN_LABELS, DIAGNOSTICS, TOP_GLASS, BOTTOM_GLASS,

@@ -81,6 +81,7 @@ internal object LayoutOptions {
         "hide_sidebar_like" to "false", "hide_sidebar_comment" to "false",
         "hide_sidebar_collect" to "false", "hide_sidebar_share" to "false",
         "hide_sidebar_music" to "true", "double_tap_like_confirmation" to "false",
+        "fullscreen_double_tap_action" to "like",
         "hide_feed_suggestions" to "true",
         "hide_feed_collections" to "false", "feed_layout_diagnostics" to "false",
         "hide_avatar_daily" to "false", "hide_feed_listen" to "true",

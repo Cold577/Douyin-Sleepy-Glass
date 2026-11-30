@@ -102,9 +102,13 @@ internal fun ColumnScope.CustomizationSettings(state: ModuleAppState, route: Str
             SettingsCard {
                 SettingsLink("内容与入口", "推荐条、合集、保留的频道和底栏入口") { navigate("content") }
             }
+            SectionHeading("应用入口")
+            SettingsCard {
+                LauncherIconControl(state)
+            }
             SectionHeading("交互体验")
             SettingsCard {
-                SettingsLink("触感与操作确认", "导航触感、双击确认与系统手势") { navigate("interaction") }
+                SettingsLink("触感与双击动作", "导航触感、全屏双击动作与系统手势") { navigate("interaction") }
             }
             SectionHeading("全局重置")
             RestoreDefaults(state)
@@ -158,6 +162,41 @@ private fun ColumnScope.RestoreDefaults(state: ModuleAppState) {
                     else "恢复失败，请重试", Toast.LENGTH_LONG).show()
             }
         })
+}
+
+@Composable
+private fun LauncherIconControl(state: ModuleAppState) {
+    val context = state.context
+    val scope = rememberCoroutineScope()
+    val current = ModuleSettings.launcherIconVisible(context)
+    var visible by remember(context, current) { mutableStateOf(current) }
+    var busy by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("桌面图标", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface)
+        Text(if (visible) "当前显示在桌面和应用列表。" else "当前已隐藏，可从 LSPosed 模块设置进入本页。",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ModuleGlassButton({
+            if (busy) return@ModuleGlassButton
+            busy = true
+            scope.launch {
+                val target = !visible
+                val result = withContext(Dispatchers.IO) {
+                    runCatching { ModuleSettings.setLauncherIconVisible(context, target) }
+                }
+                busy = false
+                if (result.isSuccess) {
+                    visible = target
+                    Toast.makeText(context, if (target) "桌面图标已恢复" else "桌面图标已隐藏",
+                        Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "无法修改桌面图标，请稍后重试", Toast.LENGTH_LONG).show()
+                }
+            }
+        }, Modifier.fillMaxWidth(), enabled = !busy) {
+            Text(if (busy) "正在修改…" else if (visible) "隐藏桌面图标" else "恢复桌面图标")
+        }
+    }
 }
 
 @Composable
@@ -382,6 +421,32 @@ private fun ColumnScope.MaterialSettings(state: ModuleAppState) {
             "material_mode" to "auto")) },
             Modifier.fillMaxWidth().padding(12.dp)) { Text("恢复 Sleepy 默认材质") }
     }
+    SectionHeading("评论区背景")
+    SettingsCard {
+        OptionSwitch(state, "评论区背景", "为评论区和底部输入区域应用所选样式。", "comment_background")
+        if (state.option("comment_background") == "true") {
+            SettingsDivider()
+            val finish = state.option("comment_finish")
+            OptionChoices(state, "背景样式", "comment_finish", listOf(
+                "frosted" to "磨砂", "liquid" to "液态", "translucent" to "半透明", "opaque" to "不透明"))
+            Text(when (finish) {
+                "translucent" -> "保留页面背景并叠加半透明底色。"
+                "opaque" -> "使用不透明底色，遮住评论区后方页面。"
+                "frosted" -> "模糊评论区后方页面，并叠加半透明底色。"
+                else -> "液态效果的观感仍需优化，使用时可能产生延迟和发热。"
+            }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (finish == "translucent" || finish == "frosted") {
+                SettingsDivider()
+                OptionNumber(state, "底色不透明度", "comment_opacity", 0, 100, 5, "%",
+                    description = "数值越高，底色越明显。", slider = true)
+            }
+            if (finish == "frosted") {
+                SettingsDivider()
+                OptionNumber(state, "磨砂模糊半径", "comment_blur", 0, 30, unit = "dp", slider = true)
+            }
+        }
+    }
     SectionHeading("强调色")
     SettingsCard {
         OptionSwitch(state, "使用选中强调色", "统一用于顶底栏、频道抽屉和分组入口", "selected_accent")
@@ -480,6 +545,11 @@ private fun ColumnScope.SidebarSettings(state: ModuleAppState, openMaterial: () 
         }
         SettingsLink("玻璃材质", "当前：$material · 与顶栏、底栏共用", openMaterial)
     }
+    SectionHeading("操作确认")
+    SettingsCard {
+        OptionSwitch(state, "双击确认侧边操作", "点赞、评论、收藏和分享需要双击；辅助功能点击保持直接生效。",
+            "double_tap_like_confirmation")
+    }
     SectionHeading("单独控制玻璃")
     SettingsCard {
         OptionSwitch(state, "头像边框", null, "sidebar_avatar")
@@ -497,32 +567,6 @@ private fun ColumnScope.SidebarSettings(state: ModuleAppState, openMaterial: () 
     SectionHeading("控件与背景")
     SettingsCard {
         OptionSwitch(state, "关注加号半透明", "只调整原生按钮透明度，不绘制玻璃。", "follow_translucent")
-    }
-    SectionHeading("评论区背景")
-    SettingsCard {
-        OptionSwitch(state, "评论区背景", "为评论区和底部输入区域应用所选样式。", "comment_background")
-        if (state.option("comment_background") == "true") {
-            SettingsDivider()
-            val finish = state.option("comment_finish")
-            OptionChoices(state, "背景样式", "comment_finish", listOf(
-                "frosted" to "磨砂", "liquid" to "液态", "translucent" to "半透明", "opaque" to "不透明"))
-            Text(when (finish) {
-                "translucent" -> "保留页面背景并叠加半透明底色。"
-                "opaque" -> "使用不透明底色，遮住评论区后方页面。"
-                "frosted" -> "模糊评论区后方页面，并叠加半透明底色。"
-                else -> "液态效果的观感仍需优化，使用时可能产生延迟和发热。"
-            }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (finish == "translucent" || finish == "frosted") {
-                SettingsDivider()
-                OptionNumber(state, "底色不透明度", "comment_opacity", 0, 100, 5, "%",
-                    description = "数值越高，底色越明显。", slider = true)
-            }
-            if (finish == "frosted") {
-                SettingsDivider()
-                OptionNumber(state, "磨砂模糊半径", "comment_blur", 0, 30, unit = "dp", slider = true)
-            }
-        }
     }
     SectionHeading("单独隐藏控件")
     SettingsCard {
@@ -544,10 +588,13 @@ private fun ColumnScope.SidebarSettings(state: ModuleAppState, openMaterial: () 
 
 @Composable
 private fun ColumnScope.InteractionSettings(state: ModuleAppState) {
-    SectionHeading("操作确认")
+    SectionHeading("全屏双击")
     SettingsCard {
-        OptionSwitch(state, "双击确认侧边操作", "点赞、评论、收藏和分享需要双击；辅助功能点击保持直接生效。",
-            "double_tap_like_confirmation")
+        OptionChoices(state, "双击动作", "fullscreen_double_tap_action", listOf(
+            "like" to "原生点赞", "comment" to "评论", "collect" to "收藏", "share" to "分享"))
+        Text("点赞保留抖音原生双击爱心；其他动作在第二次点击后转发当前作品的原生按钮。评论区、Dock 和右侧控件不拦截。",
+            Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     SectionHeading("触感反馈")
     SettingsCard {
