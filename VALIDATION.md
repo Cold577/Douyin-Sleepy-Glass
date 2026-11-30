@@ -459,3 +459,30 @@ No hosted workflow is configured for this initial source publication. Contributo
 - `:runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug` 离线通过。Release 构建、R8、zipalign、V2 签名、包身份与 ABI 检查通过，scope 为 `com.ss.android.ugc.aweme`。
 - APK `outputs/0.4.3.2-release/SleepyLiquid-0.4.3.2.apk` 为 2,786,359 字节，SHA-256 `8EAA62D44C1E1886B0FE9B791F10A417CFE808589687DCE5AF718FF8637B899F`。
 - 已覆盖安装于 RMX6688 并重启抖音，用户反馈“ok了”。未逐项记录其他作品的常规合集入口及开关关闭后的恢复结果。
+
+## 0.4.3.3 / code 147 — 隐藏侧栏后的快捷操作
+
+- 底栏快捷操作查找当前视频的原生互动目标时，允许进入由模块隐藏的互动控件及其子树，不改变控件的可见性。
+- 两份 Android 17 诊断记录的抖音 41.3.0 版本代码为 410300，资源锚点被识别为 41.2.0，因此现有适配器拒绝加载。此前提供的抖音 41.3.0 APK 副本为 410301，无法据此确认 410300 完整映射。另一份诊断在导出时已切到 41.2.0，缺少适配器运行记录。
+- `:runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug` 离线通过。Release 构建、R8、zipalign、V2 签名、包身份及 ABI 检查通过，scope 为 `com.ss.android.ugc.aweme`。
+- APK `outputs/0.4.3.3-release/SleepyLiquid-0.4.3.3.apk` 为 2,786,359 字节，SHA-256 `24CB3B6FFC12D3FD014BFD524DA3B231834B70D4890D876A7B936F6119657F34`。
+- ADB 未检测到设备，隐藏控件后的快捷点击尚未真机验证。410300 适配仍需该版本 APK 或设备数据。
+
+## 0.4.3.4 / code 148 — 41.3 系列兼容
+
+- 允许 41.3 系列在已识别的 41.2 或 41.3 资源配置上尝试加载，旧配置中的角色逐项校验资源名称。410301 专用混淆类 Hook 和资源路径保持版本范围。410300 的完整功能仍需设备验证。
+- 三份 NX702J Android 14 诊断显示底栏处于半透明省电状态，旧报告未区分常驻半透明与滑动省电。新诊断记录这两项设置和实际暂停原因。
+- `:runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug` 离线通过。Release 的 R8、zipalign、V2 签名、包身份、ABI 和抖音作用域检查通过。
+- APK `outputs/0.4.3.4-release/SleepyLiquid-0.4.3.4.apk` 为 2,786,359 字节，SHA-256 `C989803470F044194C07F96007E63276C07F5603DC6977068F81D6A9AAEAF549`。
+- ADB 未检测到设备。Android 17 的 410300 接入与各控件行为、快捷按钮和第三台手机实际渲染仍需验证。
+
+## 0.4.3.5 / code 149 — 41.2 评论结构兜底与首页控件修复
+
+- 评论区 Header、Sheet 和输入容器在资源 ID 不可用时改用 `CommentNestedLayout` 父子结构定位。诊断摘要记录 `resolver` 与实际控件 ID，便于后续判断资源映射或结构兜底是否生效。
+- 移除个人主页顶部“添加/新访客、搜索、菜单”额外玻璃绑定，避免主页顶部出现需求范围之外的玻璃部件。
+- 右侧互动控件被模块设为 `GONE` 后，底栏快捷动作可在当前作品内寻找对应原生控件及其可点击子项并转发原生点击；查找不缓存作品或控件，跨作品不命中。
+- 41.3 系列继续允许已校验的 41.2 或 41.3 资源档案加载。评论和控件兜底只使用当前宿主树，未知资源 ID 不与相邻版本等同。
+- `:runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug` 离线通过，Kotlin 编译无新增警告。Release 的 R8、资源瘦缩、zipalign、V2 签名、包身份、arm64 ABI、权限和 LSPosed `com.ss.android.ugc.aweme` 作用域检查通过。
+- APK `outputs/0.4.3.5-release/SleepyLiquid-0.4.3.5.apk` 为 2,786,359 字节，SHA-256 `20070CE4497DD9EEED0772F2E08B79D20A802F912A39D2FA06C9B641CBFEC435`。
+- R8 剔除资源清单为 335 项，报告文件 20,337 字节。APK 仅包含 `lib/arm64-v8a` 原生库，未发现测试、AndroidTest 或 `.git` 条目。
+- ADB 未检测到设备。评论区结构兜底、个人主页顶部玻璃移除和隐藏右栏后的快捷按钮尚未实机验证；抖音 41.2.0 / 410201、41.3.0 / 410300 和第三台 Android 17 设备的表现仍需用户测试。
