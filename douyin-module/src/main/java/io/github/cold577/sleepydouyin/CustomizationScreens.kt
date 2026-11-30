@@ -102,16 +102,15 @@ internal fun ColumnScope.CustomizationSettings(state: ModuleAppState, route: Str
             SettingsCard {
                 SettingsLink("内容与入口", "推荐条、合集、保留的频道和底栏入口") { navigate("content") }
             }
-            SectionHeading("应用入口")
-            SettingsCard {
-                LauncherIconControl(state)
-            }
             SectionHeading("交互体验")
             SettingsCard {
                 SettingsLink("触感与双击动作", "导航触感、全屏双击动作与系统手势") { navigate("interaction") }
             }
             SectionHeading("全局重置")
             RestoreDefaults(state)
+            SettingsCard {
+                LauncherIconControl(state)
+            }
             Text("设置自动保存，切回抖音后生效。", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -171,30 +170,22 @@ private fun LauncherIconControl(state: ModuleAppState) {
     val current = ModuleSettings.launcherIconVisible(context)
     var visible by remember(context, current) { mutableStateOf(current) }
     var busy by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("桌面图标", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface)
-        Text(if (visible) "当前显示在桌面和应用列表。" else "当前已隐藏，可从 LSPosed 模块设置进入本页。",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ModuleGlassButton({
-            if (busy) return@ModuleGlassButton
-            busy = true
-            scope.launch {
-                val target = !visible
-                val result = withContext(Dispatchers.IO) {
-                    runCatching { ModuleSettings.setLauncherIconVisible(context, target) }
-                }
-                busy = false
-                if (result.isSuccess) {
-                    visible = target
-                    Toast.makeText(context, if (target) "桌面图标已恢复" else "桌面图标已隐藏",
-                        Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(context, "无法修改桌面图标，请稍后重试", Toast.LENGTH_LONG).show()
-                }
+    SettingSwitch("隐藏桌面图标", null, !visible, enabled = !busy) { checked ->
+        if (busy) return@SettingSwitch
+        busy = true
+        scope.launch {
+            val targetVisible = !checked
+            val result = withContext(Dispatchers.IO) {
+                runCatching { ModuleSettings.setLauncherIconVisible(context, targetVisible) }
             }
-        }, Modifier.fillMaxWidth(), enabled = !busy) {
-            Text(if (busy) "正在修改…" else if (visible) "隐藏桌面图标" else "恢复桌面图标")
+            busy = false
+            if (result.isSuccess) {
+                visible = targetVisible
+                Toast.makeText(context, if (targetVisible) "桌面图标已恢复" else "桌面图标已隐藏",
+                    Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "无法修改桌面图标，请稍后重试", Toast.LENGTH_LONG).show()
+            }
         }
     }
 }
