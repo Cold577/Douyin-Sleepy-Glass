@@ -9,6 +9,7 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.view.View
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -32,6 +33,7 @@ internal class FeedCommentAppearance(
     private val childFills = WeakHashMap<View, ChildFill>()
     private val transparentFill = ColorDrawable(Color.TRANSPARENT)
     private val visibleBounds = Rect()
+    private var resolvedByStructure = false
     val isVisible: Boolean get() {
         val panel = target ?: return false
         if (!panel.isAttachedToWindow || !panel.isShown || !panel.getGlobalVisibleRect(visibleBounds) ||
@@ -109,6 +111,8 @@ internal class FeedCommentAppearance(
         resolved.getGlobalVisibleRect(bounds)
         val backgroundType = originalBackground?.javaClass?.simpleName ?: "none"
         diagnosticSummary = "sheet=${resourceName(resolved)}:${resolved.javaClass.simpleName} " +
+            "resolver=${if (resolvedByStructure) "structure" else "resource-id"} " +
+            "ids=$headerId/$sheetId/$idsState " +
             "bounds=${bounds.toShortString()} size=${resolved.width}x${resolved.height} " +
             "background=$backgroundType composer=${composer != null} pane=${pane != null} " +
             "translucent=true whiteText=${originalColors.size}"
@@ -141,28 +145,55 @@ internal class FeedCommentAppearance(
 
     private fun styleComposer(nodes: List<View>, panel: View): View? {
         val ids = HostResources.ids(panel.resources)
-        if (ids.commentComposer == 0) return null
         val panelBounds = Rect()
         if (!panel.getGlobalVisibleRect(panelBounds)) return null
         val sheet = generateSequence(panel.parent as? View) { it.parent as? View }
             .firstOrNull { it.javaClass.name == COMMENT_LAYOUT }
         val bounds = Rect()
-        val composer = nodes.firstOrNull { candidate ->
-            candidate.id == ids.commentComposer &&
+        fun inSheet(candidate: View): Boolean =
+            generateSequence(candidate.parent as? View) { it.parent as? View }.any { it === panel || it === sheet }
+        fun editIn(candidate: View): EditText? =
+            if (ids.commentComposerEdit != 0) candidate.findViewById(ids.commentComposerEdit)
+            else candidate.findFirstEditText()
+        val identified = nodes.firstOrNull { candidate ->
+            ids.commentComposer != 0 && candidate.id == ids.commentComposer &&
                 generateSequence(candidate.parent as? View) { it.parent as? View }.any { it === panel || it === sheet } &&
                 candidate.width >= panel.width * .85f && candidate.getGlobalVisibleRect(bounds) &&
                 bounds.top > panelBounds.centerY() && bounds.bottom >= panelBounds.bottom - panel.height / 10 &&
-                candidate.findViewById<View>(ids.commentComposerEdit) is EditText
+                editIn(candidate) != null
         }
-        val field = composer?.findViewById<View>(ids.commentComposerField)
-        val parent = (composer?.parent as? View)?.takeIf {
+        val composer = identified ?: nodes.asSequence().filterIsInstance<ViewGroup>().filter { candidate ->
+            inSheet(candidate) && candidate.width >= panel.width * .85f &&
+                candidate.height in 1..(panel.rootView.height / 5) &&
+                candidate.getGlobalVisibleRect(bounds) &&
+                bounds.top > panelBounds.centerY() &&
+                bounds.bottom >= panelBounds.bottom - panel.height / 10 &&
+                editIn(candidate) != null
+        }.maxByOrNull { candidate ->
+            Rect().let { candidateBounds ->
+                if (candidate.getGlobalVisibleRect(candidateBounds)) candidateBounds.bottom else 0
+            }
+        }
+        if (composer == null) return null
+        val edit = editIn(composer) ?: return null
+        val field = if (ids.commentComposerField != 0) composer.findViewById<View>(ids.commentComposerField)
+            else (edit.parent as? View)?.takeIf { it !== composer }
+        val parent = (composer.parent as? View)?.takeIf {
             it.width >= panel.width * .85f && it.height <= panel.rootView.height / 5 &&
                 generateSequence(it as View?) { node -> node.parent as? View }.any { node -> node === panel || node === sheet }
         }
-        if (composer == null) return null
         composerGlass.attach(composer, parent?.takeUnless { it === panel }, field,
-            composer.findViewById(ids.commentComposerEdit) as? EditText, darkSheet)
+            edit, darkSheet)
+        idsState = "composer=${composer.id}/edit=${edit.id}/field=${field?.id ?: 0}"
         return composer
+    }
+
+    private fun View.findFirstEditText(depth: Int = 0): EditText? {
+        if (this is EditText) return this
+        if (this is ViewGroup && depth < 8) for (index in 0 until childCount) {
+            getChildAt(index).findFirstEditText(depth + 1)?.let { return it }
+        }
+        return null
     }
 
     private fun applyTextColors(nodes: List<View>, panel: View, composer: View?) {
@@ -202,7 +233,6 @@ internal class FeedCommentAppearance(
     }
 
     private fun resolveTarget(nodes: List<View>): FrameLayout? {
-        val headers = nodes.filter { it.id == headerId && it is TextView && it.isShown }
         val root = activity.window.decorView
         val rootBounds = Rect()
         if (!root.getGlobalVisibleRect(rootBounds) || rootBounds.isEmpty) return null
@@ -212,13 +242,36 @@ internal class FeedCommentAppearance(
         val bottomTolerance = (rootBounds.height() * .03f).toInt()
         if (sheetId != 0) {
             val bounds = Rect()
-            return nodes.filterIsInstance<FrameLayout>().firstOrNull { sheet ->
+            nodes.filterIsInstance<FrameLayout>().firstOrNull { sheet ->
                 sheet.id == sheetId && (sheet.parent as? View)?.javaClass?.name == COMMENT_LAYOUT &&
                     sheet.isShown && sheet.getGlobalVisibleRect(bounds) &&
                     bounds.width() >= rootBounds.width() * .90f && bounds.top > rootBounds.top &&
                     bounds.bottom >= rootBounds.bottom - bottomTolerance
+            }?.let {
+                resolvedByStructure = false
+                return it
             }
         }
+        val structural = nodes.filterIsInstance<FrameLayout>().filter { sheet ->
+            val inCommentLayout = sheet.javaClass.name == COMMENT_LAYOUT ||
+                generateSequence(sheet.parent as? View) { it.parent as? View }.any { it.javaClass.name == COMMENT_LAYOUT }
+            val bounds = Rect()
+            inCommentLayout && sheet.isShown && sheet.width >= root.width * .90f &&
+                sheet.getGlobalVisibleRect(bounds) &&
+                bounds.width() >= rootBounds.width() * .90f &&
+                bounds.top in minTop..maxTop && bounds.height() >= minHeight &&
+                bounds.bottom >= rootBounds.bottom - bottomTolerance
+        }.maxByOrNull { candidate ->
+            Rect().let { bounds ->
+                if (candidate.getGlobalVisibleRect(bounds)) bounds.width().toLong() * bounds.height() else 0L
+            }
+        }
+        if (structural != null) {
+            resolvedByStructure = true
+            return structural
+        }
+        val headers = if (headerId == 0) emptyList()
+        else nodes.filter { it.id == headerId && it is TextView && it.isShown }
         return headers.asSequence().flatMap { header ->
             generateSequence(header.parent as? View) { it.parent as? View }.filterIsInstance<FrameLayout>()
         }.mapNotNull { candidate ->
@@ -229,7 +282,7 @@ internal class FeedCommentAppearance(
                 bounds.bottom >= rootBounds.bottom - bottomTolerance) {
                 candidate to bounds.width().toLong() * bounds.height()
             } else null
-        }.maxByOrNull { it.second }?.first
+        }.maxByOrNull { it.second }?.first?.also { resolvedByStructure = false }
     }
 
     private fun resourceName(view: View): String = runCatching {
@@ -243,4 +296,6 @@ internal class FeedCommentAppearance(
         val WHITE_TEXT = ColorStateList(arrayOf(intArrayOf()), intArrayOf(Color.WHITE))
         val WHITE_HINT = ColorStateList(arrayOf(intArrayOf()), intArrayOf(0xfff2f2f2.toInt()))
     }
+
+    private var idsState = "composer=-1/edit=-1/field=-1"
 }
