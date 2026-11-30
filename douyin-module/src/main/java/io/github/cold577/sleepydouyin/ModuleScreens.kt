@@ -251,6 +251,8 @@ private fun ColumnScope.HomeScreen(state: ModuleAppState) {
             onDismiss = { rootMessage = null }, confirmLabel = "知道了",
             onConfirm = { rootMessage = null })
     }
+    SectionHeading("抖音版本适配")
+    VersionCompatibilityCard(state)
     SectionHeading("诊断")
     SettingsCard {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -300,22 +302,6 @@ private fun ColumnScope.HomeScreen(state: ModuleAppState) {
             }) { Text("复制布局诊断") }
         }
     }
-    SettingsCard {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("抖音", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
-            val host = state.host
-            Text(if (host == null) "未安装" else "${host.name}  (${host.code})",
-                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            StatusBadge(DouyinCompatibility.status(host, state.confirmed), state.confirmed)
-            Text("已适配：${DouyinCompatibility.adaptedBuilds.joinToString("、") { it.name }}（正式版）",
-                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            if (host != null && DouyinCompatibility.supports(host.name) && !state.confirmed) {
-                Text("同一版本号的渠道包可能不同；请以抖音进程的接入报告和实际效果为准。",
-                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            }
-        }
-    }
-
     Text("设置自动保存，返回抖音后生效。", Modifier.padding(horizontal = 4.dp),
         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 }
@@ -389,6 +375,26 @@ private fun ColumnScope.NoticesPage() {
         SelectionContainer {
             Text(notice, Modifier.fillMaxWidth().padding(20.dp), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.VersionCompatibilityCard(state: ModuleAppState) {
+    val colors = MaterialTheme.colorScheme
+    SettingsCard {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("抖音", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+            val host = state.host
+            Text(if (host == null) "未安装" else "${host.name}  (${host.code})",
+                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            StatusBadge(DouyinCompatibility.status(host, state.confirmed), state.confirmed)
+            Text("已适配：${DouyinCompatibility.adaptedBuilds.joinToString("、") { it.name }}（正式版）",
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            if (host != null && DouyinCompatibility.supports(host.name) && !state.confirmed) {
+                Text("同一版本号的渠道包可能不同；请以抖音进程的接入报告和实际效果为准。",
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
         }
     }
 }
