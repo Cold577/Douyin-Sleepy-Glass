@@ -13,7 +13,7 @@ import android.os.Bundle
 import android.graphics.Bitmap
 
 internal object ModuleSettings {
-    private const val LAUNCHER_ALIAS = "${BuildConfig.APPLICATION_ID}.LauncherActivity"
+    private val launcherAlias: String = "${MainActivity::class.java.packageName}.LauncherActivity"
     const val HIDE_CHANNELS = "hide_top_channels"
     const val HIDDEN_LABELS = "hidden_top_labels"
     const val KNOWN_LABELS = "known_top_labels"
@@ -58,7 +58,7 @@ internal object ModuleSettings {
     }
     fun preferences(context: Context) = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
     fun launcherIconVisible(context: Context): Boolean = runCatching {
-        val state = context.packageManager.getComponentEnabledSetting(ComponentName(context.packageName, LAUNCHER_ALIAS))
+        val state = context.packageManager.getComponentEnabledSetting(ComponentName(context.packageName, launcherAlias))
         state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT ||
             state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
     }.getOrDefault(true)
@@ -66,7 +66,7 @@ internal object ModuleSettings {
         val state = if (visible) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
         else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         context.packageManager.setComponentEnabledSetting(
-            ComponentName(context.packageName, LAUNCHER_ALIAS),
+            ComponentName(context.packageName, launcherAlias),
             state,
             PackageManager.DONT_KILL_APP,
         )

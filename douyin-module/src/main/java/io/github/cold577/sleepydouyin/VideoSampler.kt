@@ -121,7 +121,8 @@ internal class VideoSampler(private val root: View, private val report: (String)
         framePending = false
         if (active && root.hasWindowFocus()) {
             val commentOnly = panes.size == 1 && panes.first().name == "comment-sheet"
-            val samplingHz = GlassFrameRate.samplingHz(root).let { if (commentOnly) it.coerceAtMost(15f) else it }
+            val samplingHz = if (commentOnly) GlassFrameRate.commentSamplingHz(root)
+                else GlassFrameRate.samplingHz(root)
             val frameNs = (1_000_000_000.0 / samplingHz).toLong()
             if (time + 500_000L < nextFrameTime) {
                 if (commentOnly) {
@@ -522,7 +523,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
         val nonLiveMedia = if (liveScene) emptyList() else mediaCandidates.filterNot(::isLive)
         val sceneMedia = jobs.associate { (pane, bounds) ->
             val media = if (liveScene) primaryLive.takeIf {
-                it != null && pane.ownsSampleSource(it) && scene.layers.any { layer -> Rect.intersects(layer.visible, bounds) }
+                pane.ownsSampleSource(it) && scene.layers.any { layer -> Rect.intersects(layer.visible, bounds) }
             } else scene.mediaFor(bounds, if (pane.name == FEED_SIDEBAR_PANE) nonLiveMedia.filter(pane::ownsSampleSource) else nonLiveMedia)
             if (media == null && scene.layers.any { it.view in mediaCandidates && Rect.intersects(it.visible, bounds) })
                 metricCoveredPanes++
@@ -553,8 +554,10 @@ internal class VideoSampler(private val root: View, private val report: (String)
             if (!firstFrameReported || now - metricStart >= 10_000) {
                 firstFrameReported = true
                 val elapsed = (now - metricStart).coerceAtLeast(1)
-                lastMetrics = JSONObject().put("targetHz", GlassFrameRate.samplingHz(root))
-                    .put("requestedMinHz", GlassFrameRate.MIN_HZ).put("requestedMaxHz", GlassFrameRate.MAX_HZ)
+                val requestedMaxHz = if (commentOnly) GlassFrameRate.COMMENT_MAX_HZ else GlassFrameRate.MAX_HZ
+                lastMetrics = JSONObject().put("targetHz", if (commentOnly)
+                    GlassFrameRate.commentSamplingHz(root) else GlassFrameRate.samplingHz(root))
+                    .put("requestedMinHz", GlassFrameRate.MIN_HZ).put("requestedMaxHz", requestedMaxHz)
                     .put("displayRefreshHz", root.display?.refreshRate ?: 0f).put("windowMs", elapsed)
                     .put("captureTicks", metricCaptureTicks).put("captureHz", metricCaptureTicks * 1000.0 / elapsed)
                     .put("completedSamples", metricSamples).put("sampleHz", metricSamples * 1000.0 / elapsed)
@@ -598,6 +601,8 @@ internal class VideoSampler(private val root: View, private val report: (String)
                     if (result.stale || (live && (sampledOwner !== contentOwner || liveEpoch != liveGlass.epoch))) {
                         metricStaleReads++; return@read
                     }
+                    val sceneCurrent = backdrop === capturedBackdrop && contentOwner === sampledOwner &&
+                        this@VideoSampler.jobs() == jobs
                     if (valid() && result.pixels != null && serial >= (completedSerial[media] ?: 0L) &&
                         (!live || liveGlass.confirmFrame(liveEpoch, result.producer, result.liveBinding))) {
                         completedFrames[media] = CompletedFrame(slot, result.pixels, epoch, result.producer,
@@ -607,8 +612,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
                         // PixelCopy completes between sampling ticks. Publish the new
                         // comment frame immediately when its scene still matches,
                         // instead of displaying the previous frame for another tick.
-                        if (commentOnly && sources.size == 1 && backdrop === capturedBackdrop &&
-                            contentOwner === sampledOwner && this@VideoSampler.jobs() == jobs) {
+                        if (commentOnly && sources.size == 1 && sceneCurrent) {
                             publish(jobs, sceneMedia, scene, liveScene)
                         }
                         request()

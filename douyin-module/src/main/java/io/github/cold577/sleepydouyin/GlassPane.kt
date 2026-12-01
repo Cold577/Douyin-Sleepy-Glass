@@ -264,8 +264,8 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
             button.copy(bounds = IntRect(rect.left - bounds.left, rect.top - bounds.top,
                 rect.right - bounds.left, rect.bottom - bounds.top),
                 foregroundBounds = button.foregroundBounds?.let { foreground ->
-                    IntRect(foreground.left - rect.left, foreground.top - rect.top,
-                        foreground.right - rect.left, foreground.bottom - rect.top)
+                    IntRect(foreground.left - bounds.left, foreground.top - bounds.top,
+                        foreground.right - bounds.left, foreground.bottom - bounds.top)
                 })
         }
         // The host scan runs several times per second. Do not invalidate Compose
@@ -282,7 +282,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         var shown = hasContent && presentationVisible && resumed && visible && container.isShown && container.getGlobalVisibleRect(visiblePixels)
         var ancestor: View? = container
         while (shown && ancestor != null) {
-            if (ancestor.alpha <= 0f) shown = false
+            if (ancestor.alpha <= 0f && !(name == "top-channels" && ancestor === container)) shown = false
             ancestor = ancestor.parent as? View
         }
         view.visibility = if (shown) View.VISIBLE else View.INVISIBLE

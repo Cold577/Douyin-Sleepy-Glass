@@ -21,10 +21,12 @@ internal class SystemNavigationLayout(private val window: Window) {
     private val originalUi = window.decorView.systemUiVisibility
     private val originalFlags = window.attributes.flags
     private val originalAppearance = window.insetsController?.systemBarsAppearance ?: 0
+    private val originalBehavior = window.insetsController?.systemBarsBehavior
     private val margins = WeakHashMap<View, Int>()
     private var applied = false
     private var statusBarEnabled = false
     private var navigationBarEnabled = false
+    private var navigationBarHidden = false
     private var commentStatusAppearance: Int? = null
     var bottomInset = 0
         private set
@@ -57,7 +59,7 @@ internal class SystemNavigationLayout(private val window: Window) {
         statusBarEnabled = statusEnabled
         navigationBarEnabled = navigationEnabled
         val decor = window.decorView
-        bottomInset = if (navigationEnabled) decor.rootWindowInsets?.getInsets(WindowInsets.Type.navigationBars())?.bottom ?: 0 else 0
+        bottomInset = 0
         if (firstApply) window.setDecorFitsSystemWindows(false)
 
         val layoutMask = View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
@@ -100,6 +102,13 @@ internal class SystemNavigationLayout(private val window: Window) {
             statusAppearance or navigationAppearance,
             statusMask or navigationMask,
         )
+        if (navigationEnabled) {
+            window.insetsController?.let { controller ->
+                controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsets.Type.navigationBars())
+                navigationBarHidden = true
+            }
+        } else showNavigation()
 
         val currentBar = bottomBar.takeIf { navigationEnabled }
         val previousMargins = margins.entries.iterator()
@@ -139,7 +148,10 @@ internal class SystemNavigationLayout(private val window: Window) {
             .put("navigationBarContrastEnforced", window.isNavigationBarContrastEnforced)
             .put("lightNavigationBarIcons", (appearance and navigationMask) != 0)
             .put("layoutHideNavigation", (layoutFlags and View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION) != 0)
+            .put("navigationBarHidden", navigationBarHidden)
             .put("bottomInset", bottomInset)
+            .put("systemGestureInset", window.decorView.rootWindowInsets
+                ?.getInsets(WindowInsets.Type.systemGestures())?.bottom ?: 0)
             .put("decorBounds", ScreenGeometry.bounds(window.decorView)?.toShortString())
     }
 
@@ -148,6 +160,7 @@ internal class SystemNavigationLayout(private val window: Window) {
         applied = false
         statusBarEnabled = false
         navigationBarEnabled = false
+        showNavigation()
         bottomInset = 0
         for ((view, margin) in margins) setBottomMargin(view, margin)
         margins.clear()
@@ -165,5 +178,14 @@ internal class SystemNavigationLayout(private val window: Window) {
             WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
         window.setFlags(originalFlags, flags)
         window.setDecorFitsSystemWindows(true)
+    }
+
+    private fun showNavigation() {
+        if (!navigationBarHidden) return
+        navigationBarHidden = false
+        window.insetsController?.let { controller ->
+            controller.show(WindowInsets.Type.navigationBars())
+            originalBehavior?.let { controller.systemBarsBehavior = it }
+        }
     }
 }

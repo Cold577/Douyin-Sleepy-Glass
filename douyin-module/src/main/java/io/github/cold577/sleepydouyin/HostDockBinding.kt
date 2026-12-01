@@ -27,6 +27,7 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
     private val accessibility = native.importantForAccessibility
     private val decorationAlpha = decoration?.alpha
     private var lastRead = 0L
+    private var lastHealthyAt = 0L
     private var targets = emptyList<View>()
     private var catalog = emptyList<Triple<View, String, TextView>>()
     private var reported = emptySet<String>()
@@ -139,12 +140,41 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
             .put("labelMatches", entries.size).put("selectedCount", selected.size)
         if (pane == null) {
             catalog = nextCatalog
+            if (nextCatalog.isNotEmpty()) lastHealthyAt = now
             selectedChannel = activeLabel?.takeIf { it in DouyinModule.NAV_LABELS }
                 ?: selectedChannel?.takeIf { label -> catalog.any { it.second == label } }
-            description.put("state", "native-channels").put("selected", selectedChannel ?: JSONObject.NULL)
+            if (compact && (settings.topMode == "hidden" ||
+                    catalog.isNotEmpty() && catalog.all { it.second in settings.hiddenLabels })) {
+                presenting = true
+                syncNativePresentation()
+                description.put("state", "channels-hidden")
+            } else {
+                releasePresentation()
+                description.put("state", "native-channels")
+            }
+            description.put("selected", selectedChannel ?: JSONObject.NULL)
             return
         }
         if (compact && nextCatalog.none { it.first.isEnabled && visibleTab(it) }) {
+            val hiddenBySettings = settings.topMode == "hidden" ||
+                nextCatalog.isNotEmpty() && nextCatalog.all { it.second in settings.hiddenLabels }
+            if (hiddenBySettings) {
+                catalog = nextCatalog
+                lastHealthyAt = now
+                targets = emptyList()
+                presenting = true
+                syncNativePresentation()
+                pane.setDock(null)
+                description.put("state", "channels-hidden")
+                return
+            }
+            if (presenting && now - lastHealthyAt <= TRANSITION_GRACE_MS) {
+                // Douyin fades the channel items during page switches; keep the
+                // native bar hidden until the catalog is really gone.
+                syncNativePresentation()
+                description.put("state", "dock-retained-transition")
+                return
+            }
             releasePresentation()
             pane.setDock(null)
             catalog = nextCatalog
@@ -156,7 +186,8 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         }
         val canShowUnselected = compact && hostIds.homeFeedPager != 0 && nextCatalog.size >= 2
         if (entries.isEmpty() || (!compact && entries.size !in 3..5) || (selectedEntry == null && !canShowUnselected)) {
-            if (presenting && native.isAttachedToWindow && targets.any { it.isAttachedToWindow }) {
+            if (presenting && native.isAttachedToWindow &&
+                (targets.any { it.isAttachedToWindow } || now - lastHealthyAt <= TRANSITION_GRACE_MS)) {
                 description.put("state", "dock-retained")
                 syncNativePresentation()
                 return
@@ -205,7 +236,10 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
             }
         }
         if (compact && window.isEmpty()) {
-            releasePresentation()
+            if (visible.isEmpty()) {
+                presenting = true
+                syncNativePresentation()
+            } else releasePresentation()
             pane.setDock(null)
             targets = emptyList()
             return
@@ -230,6 +264,7 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
                 labelGap = if (compact) 2f else 1f)
         }
         pane.appearance.followForeground(window.map { it.third })
+        lastHealthyAt = now
         presenting = true
         syncNativePresentation()
         pane.setDock(PaneDockSpec(items, window.indexOfFirst { it.first === current }, compact,
@@ -254,20 +289,36 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
             generateSequence<View>(node) { it.parent as? View }
                 .takeWhile { it !== native }.all { it.visibility == View.VISIBLE && it.alpha > 0f }
         }
+        fun isBadgeNode(node: View) = node !== target &&
+            (node is TextView && node.text?.toString()?.trim()?.matches(Regex("[1-9][0-9]{0,2}\\+?")) == true ||
+                node.javaClass.simpleName == "DuxBadgeView" ||
+                node.javaClass.simpleName.contains("Badge", true) ||
+                node.javaClass.simpleName.contains("RedDot", true) ||
+                node.javaClass.simpleName.contains("RedPoint", true))
         // The mapped resource can move between Douyin builds. Fall back to a small visible
-        // dot/counter inside the Messages tab so the red dot survives resource drift.
+        // dot/counter inside the tab so the red dot survives resource drift. Some layouts
+        // keep DuxBadgeView beside the tab instead of under it, so also map a visible badge
+        // by its on-screen overlap with the friend/navigation target.
         val badge = descendants(target).firstOrNull { node ->
             node.id == hostIds.unreadBadge && visibleToNative(node)
         } ?: descendants(target).firstOrNull { node ->
             node !== target && visibleToNative(node) && Rect().let { node.getGlobalVisibleRect(it) } &&
-                (node is TextView && node.text?.toString()?.trim()?.matches(Regex("[1-9][0-9]{0,2}\\+?")) == true ||
-                    node.javaClass.simpleName.contains("Badge", true) ||
-                    node.javaClass.simpleName.contains("RedDot", true) ||
-                    node.javaClass.simpleName.contains("RedPoint", true))
+                isBadgeNode(node)
+        } ?: descendants(native).firstOrNull { node ->
+            node.id == hostIds.unreadBadge && visibleToNative(node) &&
+                overlapsNavigationTarget(node, target)
+        } ?: descendants(native).firstOrNull { node ->
+            node.id == hostIds.unreadBadge && visibleToNative(node) &&
+                containsNavigationTarget(node, target)
+        } ?: descendants(native).firstOrNull { node ->
+            visibleToNative(node) && isBadgeNode(node) &&
+                Rect().let { node.getGlobalVisibleRect(it); it.width() > 0 && it.height() > 0 } &&
+                overlapsNavigationTarget(node, target)
         }
+        if (badge == null) return null
         val text = (badge as? TextView)?.text?.toString()?.trim()
         val positive = text?.matches(Regex("[1-9][0-9]{0,2}\\+?")) == true
-        val active = badge != null && (text.isNullOrEmpty() || positive)
+        val active = text.isNullOrEmpty() || positive
         val previous = unread[target]
         if (active) return (previous ?: BadgeState(now, 0, null).also { unread[target] = it }).apply {
             seenAt = now; zeros = 0; this.text = text?.takeIf { positive }
@@ -279,6 +330,33 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         }
         return null
     }
+
+    private fun containsNavigationTarget(node: View, target: View): Boolean {
+        var current: View? = target
+        while (current != null && current !== native) {
+            if (current === node) return true
+            current = current.parent as? View
+        }
+        return false
+    }
+
+    private fun overlapsNavigationTarget(node: View, target: View): Boolean {
+        val targetOrigin = IntArray(2)
+        val nodeOrigin = IntArray(2)
+        target.getLocationOnScreen(targetOrigin)
+        node.getLocationOnScreen(nodeOrigin)
+        val nodeWidth = node.width.takeIf { it > 0 } ?: return false
+        val nodeHeight = node.height.takeIf { it > 0 } ?: return false
+        val nodeCenterX = nodeOrigin[0] + nodeWidth / 2f
+        val nodeCenterY = nodeOrigin[1] + nodeHeight / 2f
+        val horizontalRoom = target.width * .55f
+        val verticalRoom = target.height * .75f
+        return nodeCenterX >= targetOrigin[0] - horizontalRoom &&
+            nodeCenterX <= targetOrigin[0] + target.width + horizontalRoom &&
+            nodeCenterY >= targetOrigin[1] - verticalRoom &&
+            nodeCenterY <= targetOrigin[1] + target.height + verticalRoom
+    }
+
     fun syncNativePresentation() {
         if (!presenting || !native.isAttachedToWindow) return
         if (native.alpha != 0f) native.alpha = 0f
@@ -308,5 +386,7 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
 
     private companion object {
         val NAVIGATION_LABELS = setOf("首页", "商城", "朋友", "消息", "我", "团购")
+        // A page switch can leave every channel item invisible for a few frames.
+        const val TRANSITION_GRACE_MS = 600L
     }
 }

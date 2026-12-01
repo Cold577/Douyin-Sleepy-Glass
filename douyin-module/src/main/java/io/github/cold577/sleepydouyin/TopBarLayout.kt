@@ -225,8 +225,7 @@ internal class TopBarLayout {
             centerGlyph(icon, region, container, inverse)
             if (name in pressHosts) result[name] = region
         }
-        if (channels !== container && !within(container, channels) && channels.isShown &&
-            settings.topMode != "hidden") {
+        if (channels.isShown && settings.topMode != "hidden") {
             val gap = (8 * density).roundToInt()
             val left = (result["top-menu"]?.right ?: gap) + gap
             val right = (result["top-search"]?.left ?: container.width - gap) - gap

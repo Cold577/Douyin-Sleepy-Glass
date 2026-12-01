@@ -1,3 +1,66 @@
+## SleepyLiquid 0.4.3.16 / code 160 — 加号玻璃挖空与底栏角标修复 — 2026-12-01
+
+- 变更：关注加号背后的玻璃挖空从宽触摸目标椭圆改为加号中心圆形区域；底部未读角标识别增加 Tab 包含关系兜底，移除未使用的旧识别函数。
+- 自动化检查通过：`:douyin-module:assembleDebug :douyin-module:testDebugUnitTest --offline --no-configuration-cache`。
+- Release 构建通过，APK `outputs/0.4.3.16-release/SleepyLiquid-0.4.3.16.apk`，2,802,743 字节，SHA-256 `9D27D771BD3C4B3A7A140719EED97D554EAEBF577D986269DF23147E1E862E1F`。zipalign、V2 签名、证书 SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`、包身份 code160/version0.4.3.16、arm64-only、LSPosed API 102 元数据、scope 和权限检查均通过。R8 资源剔除清单为 335 项。
+- 设备验证：待用户实测。请检查普通/直播头像下关注加号不再被玻璃遮住一半，头像液态边框保持圆形；从底栏商城切到朋友后再返回，右上角红点随原生未读状态显示、消失。
+
+## SleepyLiquid 0.4.3.15 / code 159 — 关注浮层裁切修复 — 2026-12-01
+
+- 头像玻璃承载范围加入关注加号完整边界。此前加号常在头像环外露出下半部分，超出侧栏画布时被父容器裁切；现在整颗加号在顶层完整显示。
+- 保留 0.4.3.14 的完整圆形头像环、顶层关注浮层和原生点击转发。
+- 自动化检查通过：`:douyin-module:assembleDebug :douyin-module:testDebugUnitTest --offline --no-configuration-cache`。Release 构建通过，APK `outputs/0.4.3.15-release/SleepyLiquid-0.4.3.15.apk`，2,802,743 字节，SHA-256 `D4E2EB58F2C718BEFCC6BE7A967DD36E24934D35EEBC3C1346803EEAE64B2603`。zipalign、V2 签名、证书 SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`、包身份 code159/version0.4.3.15、arm64-only、LSPosed API 102 元数据、scope 和权限检查均通过。R8 资源剔除清单为 335 项。
+- 本轮未连接测试设备，未安装 APK。加号完整显示、顶层层级、点击关注和滑动切换后的还原仍待实机验证。
+
+---
+
+## SleepyLiquid 0.4.3.14 / code 158 — 头像环与关注顶层浮层 — 2026-12-01
+
+- 头像液态环改为以头像最大边为基准的完整圆形轮廓，不再在关注加号位置挖孔。
+- 关注加号复用原按钮 Drawable，按原坐标和透明度渲染在侧栏玻璃顶层；点击转发原生关注。加号隐藏、头像玻璃关闭、面板隐藏或关闭时恢复原生加号。
+- 新增侧栏专用承载层，玻璃在底层、关注加号浮层在顶层，不改变视频层和右侧其他控件。
+- 保留 0.4.3.13 全区域沉浸、系统手势隐藏、设置主页搜索，以及 0.4.3.12 评论 60Hz 采样和 0.4.3.11 顶栏修复。
+- 自动化检查通过：`:douyin-module:assembleDebug :douyin-module:testDebugUnitTest --offline --no-configuration-cache`。Release 构建通过，APK `outputs/0.4.3.14-release/SleepyLiquid-0.4.3.14.apk`，2,802,743 字节，SHA-256 `60D2C904F85A2F451D8EFDCE10FF7B01912FBD68CE2A31486A9B299612ACB2F7`。zipalign、V2 签名、证书 SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`、包身份 code158/version0.4.3.14、arm64-only、LSPosed API 102 元数据、scope 和权限检查均通过。R8 资源剔除清单为 335 项。
+- 本轮未连接测试设备，未安装 APK。头像环完整度、加号顶层位置、点击命中、未关注/已关注状态切换、透明度还原和滑动切换恢复均待实机验证。
+
+---
+
+## SleepyLiquid 0.4.3.13 / code 157 — 全区域沉浸与设置搜索 — 2026-12-01
+
+- 底部沉浸不再只绑定首页底部 Dock：页面扫描和评论、输入覆盖期间都会应用沉浸设置。开启底部沉浸后隐藏系统导航手势条，切换为底部上滑临时唤出；关闭后恢复系统导航条和原行为。
+- 设置主页顶部新增 Sleepy 玻璃搜索框，只在主页显示。可按分组和常用设置关键词过滤，结果跳转对应设置页；主页常规内容和搜索结果互斥显示。
+- 保留 0.4.3.12 的评论 60Hz 动态采样和 0.4.3.11 的顶栏切换修复。
+- 自动化检查通过：`:douyin-module:assembleDebug :douyin-module:testDebugUnitTest --offline --no-configuration-cache`。Release 构建通过，APK `outputs/0.4.3.13-release/SleepyLiquid-0.4.3.13.apk`，2,802,743 字节，SHA-256 `E3BB7940A3C9A09D9D7C75C58DC2397874043A5A976B3BCC3A7F13D79A1EFFD4`。zipalign、V2 签名、证书 SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`、包身份 code157/version0.4.3.13、arm64-only、LSPosed API 102 元数据、scope 和权限检查均通过。R8 资源剔除清单为 335 项。
+- 本轮未连接测试设备，未安装 APK。系统导航条实际隐藏/恢复、评论页与输入页沉浸、底部上滑临时唤出、设置搜索跳转和功耗表现均待实机验证。
+
+---
+
+## SleepyLiquid 0.4.3.12 / code 156 — 评论背景恢复动态采样 — 2026-12-01
+
+- 恢复评论磨砂背景的持续动态采样，调度频率封顶 60Hz。屏幕刷新率低于 60Hz 时跟随实际刷新率，屏幕刷新率不可用时按 60Hz 调度。
+- 保留 0.4.3.11 的顶栏切换修复：频道转场期间继续隐藏原生顶栏，并在每帧重申隐藏状态。
+- 新增频率边界单测，覆盖高刷屏封顶、低刷屏跟随与无效刷新率回退。
+- 自动化检查通过：`:runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug :douyin-module:testDebugUnitTest --offline --no-configuration-cache --console=plain`，125 个 Gradle 任务成功。
+- Release 构建通过，APK `outputs/0.4.3.12-release/SleepyLiquid-0.4.3.12.apk`，2,802,743 字节，SHA-256 `F6CA229F771F2C460A1F0699B8B2804B96319FC6E74EDBC02925040F45DA83C7`。zipalign、V2 签名、证书 SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`、包身份 code156/version0.4.3.12、arm64-only、LSPosed API 102 元数据、scope 和权限检查均通过。R8 资源剔除清单为 335 项。
+- ADB 当前未发现设备，本轮未安装 APK，也未进行评论动态背景效果、实际采样频率、发热或顶栏切换的实机验证。
+
+---
+## SleepyLiquid 0.4.3.11 / code 155 — 顶栏切换闪原生栏 — 2026-12-01
+
+- 修复频道来回切换时原生顶栏闪现：频道项在转场动画中短暂不可见时不再立刻恢复原生栏，而是在 600ms 保持期内继续隐藏并保留玻璃 Dock；转场结束仍不可见才交还原生栏。绘制前同时重申原生栏隐藏，覆盖抖音在动画中改回容器 alpha 的情况。
+- 评论磨砂曾在弹窗稳定后采样一次并冻结，失败最多重试 3 次；磨砂评论面板显示期间曾跳过首页部件逐帧绑定、原生填充清理和重复树扫描。0.4.3.12 恢复为动态采样。
+- Release 使用 `scripts/build-release.ps1` 构建成功并退出 0：zipalign、APK Signature Scheme v2（证书 SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`）、包身份 `versionCode=155` / `versionName=0.4.3.11`、arm64-only ABI、LSPosed API 102 元数据、scope 与权限最小化检查通过。
+- APK `outputs/0.4.3.11-release/SleepyLiquid-0.4.3.11.apk`，2,802,743 字节，SHA-256 `886DD3B46556A17FD9273CFAD45C8204A28A786AA4233314B7C0033AB1A59AC2`。R8 资源剔除清单 `outputs/0.4.3.11-release/SleepyLiquid-0.4.3.11.resources-removed.txt`。
+- 已安装到 PDSM00（OPPO，Android 15，抖音 41.3.0 / 410301），包管理器报告 155 / 0.4.3.11。来回切换频道录像对比和评论弹窗帧耗时尚未实机测量。
+
+---
+## SleepyLiquid 0.4.3.9 / code 153 — 41.3 顶栏频道绑定 — 2026-11-30
+
+- 修复紧凑顶栏玻璃 Dock 被原生频道容器透明度一同隐藏的问题。频道 Dock 在窗口级宿主绘制，按原生频道 View 的屏幕位置布局，并保留原生点击回调。全部频道隐藏或关闭顶栏时，绑定器隐藏原生绘制，同时保留已解析频道目标供后续恢复。
+- 本地 Gradle 检查通过：`:runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --offline --no-configuration-cache --console=plain`。Android Host Test 报告包含 5 个测试套件。Release 使用 `scripts/build-release.ps1` 构建成功。
+- APK `outputs/0.4.3.9-release/SleepyLiquid-0.4.3.9.apk`，versionName `0.4.3.9`，versionCode `153`，大小 2,786,359 字节，SHA-256 `3A399371E111D28FF4439D1A067731DE7C809A6DFF0DD0B8E2C4D28109F2519E`。V2 签名证书 SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`。zipalign、LSPosed API 102 元数据、scope `com.ss.android.ugc.aweme` 和 arm64 ABI 检查通过。
+- R8 未达资源清单为 335 项，位于 `outputs/0.4.3.9-release/SleepyLiquid-0.4.3.9.resources-removed.txt`。ADB 未列出设备，41.3 横滑经过商城、隐藏商城后横滑、调整频道顺序和恢复频道的实机行为尚待确认。
+
 # SleepyLiquid 0.4.3.7 / code 151 — settings entry and version-card placement — 2026-11-30
 
 - Settings root page now uses a right-side “隐藏桌面图标” switch below the restore-defaults card. The separate Launcher Activity Alias keeps LSPosed module settings reachable while the desktop icon is hidden.

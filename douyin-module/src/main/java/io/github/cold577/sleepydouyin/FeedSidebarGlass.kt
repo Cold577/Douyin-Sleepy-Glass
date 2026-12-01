@@ -260,8 +260,14 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
             targetMatrix.reset()
             follow.transformMatrixToGlobal(targetMatrix)
             targetMatrix.postConcat(inverse)
-            targetBox.set(0f, 0f, follow.width.toFloat(), follow.height.toFloat())
+            // The follow owner is a wide touch target. Cut only the round glyph zone
+            // at the avatar edge so the glass ring behind the rest of that target stays.
+            val glyphSide = minOf(follow.width, follow.height) + 2f * density
+            val left = (follow.width - glyphSide) / 2f
+            val top = (follow.height - glyphSide) / 2f
+            targetBox.set(left, top, left + glyphSide, top + glyphSide)
             targetMatrix.mapRect(targetBox)
+            targetBox.inset(-2f * density, -2f * density)
             IntRect(targetBox.left.roundToInt(), targetBox.top.roundToInt(),
                 targetBox.right.roundToInt(), targetBox.bottom.roundToInt())
         }
@@ -273,9 +279,9 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
             glyph.transformMatrixToGlobal(targetMatrix)
             targetMatrix.postConcat(inverse)
             val side = when (icon) {
-                // Match DYLT's measured ring: the avatar ring extends 3dp past the
-                // native bitmap and the music disc ring 7dp past the cover.
-                SidebarIcon.Avatar -> glyph.width + 3f * density
+                // Keep the avatar annulus square so it encloses the whole circular
+                // bitmap; the music disc ring extends 7dp past the cover.
+                SidebarIcon.Avatar -> maxOf(glyph.width, glyph.height) + 3f * density
                 SidebarIcon.Music -> minOf(glyph.width, glyph.height) + 7f * density
                 else -> if (icon.replacesGlyph) 26f * density else minOf(glyph.width, glyph.height) * icon.fill
             }
@@ -293,6 +299,11 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
                 foregroundBounds = if (icon == SidebarIcon.Avatar) followBounds else null))
             region.union(bounds.left, bounds.top, bounds.right, bounds.bottom)
             if (icon.replacesGlyph && !native.showNative) activeGlyphs.add(glyph)
+        }
+        if (buttons.any { it.icon == SidebarIcon.Avatar } && followBounds != null) {
+            // Keep the carrier large enough for the cutout, while the cutout itself
+            // stays limited to the plus glyph.
+            region.union(followBounds.left, followBounds.top, followBounds.right, followBounds.bottom)
         }
         if (buttons.isEmpty()) { hidePane(); return }
         current.placeSidebar(region, buttons)

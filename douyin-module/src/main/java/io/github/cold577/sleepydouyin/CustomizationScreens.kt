@@ -75,6 +75,79 @@ internal fun settingsTitle(route: String) = when (route) {
     "top_order" -> "顶栏频道顺序"; "drawer_order" -> "抽屉频道顺序"; else -> "设置"
 }
 
+private data class SettingsSearchEntry(val title: String, val detail: String, val route: String)
+
+private val settingsSearchEntries = listOf(
+    SettingsSearchEntry("玻璃与颜色", "液态材质、颜色模式、模糊、折射与省电", "material"),
+    SettingsSearchEntry("评论区背景", "评论区和底部输入区域样式、透明度、磨砂半径", "material"),
+    SettingsSearchEntry("主页玻璃与布局", "顶栏、底栏、右侧控件与系统沉浸", "layout"),
+    SettingsSearchEntry("底部沉浸", "内容延伸至系统手势区域", "layout"),
+    SettingsSearchEntry("状态栏沉浸", "状态栏透明并跟随顶部明暗调整图标", "layout"),
+    SettingsSearchEntry("顶栏与频道", "玻璃 Dock、紧凑 Dock、抽屉与频道顺序", "top"),
+    SettingsSearchEntry("底栏 Dock", "导航样式、尺寸、发布与快捷按钮", "bottom"),
+    SettingsSearchEntry("视频右侧按钮", "头像、点赞、评论、收藏、分享与音乐面板", "sidebar"),
+    SettingsSearchEntry("双击确认侧边操作", "点赞、评论、收藏和分享的双击确认", "sidebar"),
+    SettingsSearchEntry("内容与入口", "推荐条、合集、保留的频道和底栏入口", "entries"),
+    SettingsSearchEntry("标签文字", "修改频道与导航名称", "labels"),
+    SettingsSearchEntry("触感与双击动作", "导航触感、全屏双击动作与系统手势", "interaction"),
+    SettingsSearchEntry("全屏双击动作", "点赞、评论、收藏或分享", "interaction"),
+    SettingsSearchEntry("顶栏频道顺序", "调整胶囊内的频道顺序", "top_order"),
+    SettingsSearchEntry("抽屉频道顺序", "单独调整抽屉顺序", "drawer_order"),
+)
+
+@Composable
+private fun ColumnScope.SettingsHome(state: ModuleAppState, navigate: (String) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val focusManager = LocalFocusManager.current
+    ModuleGlassTextField(query, { query = it }, "搜索设置",
+        placeholder = "搜索沉浸、频道、Dock、评论、双击",
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp))
+    val normalized = query.trim().lowercase()
+    if (normalized.isEmpty()) {
+        SectionHeading("外观材质")
+        SettingsCard {
+            SettingsLink("玻璃与颜色", "液态材质、颜色模式、模糊、折射与省电") { navigate("material") }
+        }
+        SectionHeading("界面布局")
+        SettingsCard {
+            SettingsLink("主页玻璃与布局", "顶栏、底栏、右侧控件与系统沉浸") { navigate("layout") }
+        }
+        SectionHeading("内容显示")
+        SettingsCard {
+            SettingsLink("内容与入口", "推荐条、合集、保留的频道和底栏入口") { navigate("content") }
+        }
+        SectionHeading("交互体验")
+        SettingsCard {
+            SettingsLink("触感与双击动作", "导航触感、全屏双击动作与系统手势") { navigate("interaction") }
+        }
+        SectionHeading("全局重置")
+        RestoreDefaults(state)
+        SettingsCard {
+            LauncherIconControl(state)
+        }
+        Text("设置自动保存，切回抖音后生效。", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } else {
+        val results = settingsSearchEntries.filter { entry ->
+            entry.title.lowercase().contains(normalized) || entry.detail.lowercase().contains(normalized)
+        }.distinctBy { it.title }
+        if (results.isEmpty()) {
+            Text("没有匹配的设置项。", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+        } else {
+            SectionHeading("搜索结果")
+            SettingsCard {
+                results.forEachIndexed { index, entry ->
+                    if (index > 0) SettingsDivider()
+                    SettingsLink(entry.title, entry.detail) { navigate(entry.route) }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun ColumnScope.CustomizationSettings(state: ModuleAppState, route: String, navigate: (String) -> Unit) {
     when (route) {
@@ -89,31 +162,7 @@ internal fun ColumnScope.CustomizationSettings(state: ModuleAppState, route: Str
         "entries" -> EntrySettings(state)
         "labels" -> LabelSettings(state)
         "top_order", "drawer_order" -> OrderSettings(state, route)
-        else -> {
-            SectionHeading("外观材质")
-            SettingsCard {
-                SettingsLink("玻璃与颜色", "液态材质、颜色模式、模糊、折射与省电") { navigate("material") }
-            }
-            SectionHeading("界面布局")
-            SettingsCard {
-                SettingsLink("主页玻璃与布局", "顶栏、底栏、右侧控件与系统沉浸") { navigate("layout") }
-            }
-            SectionHeading("内容显示")
-            SettingsCard {
-                SettingsLink("内容与入口", "推荐条、合集、保留的频道和底栏入口") { navigate("content") }
-            }
-            SectionHeading("交互体验")
-            SettingsCard {
-                SettingsLink("触感与双击动作", "导航触感、全屏双击动作与系统手势") { navigate("interaction") }
-            }
-            SectionHeading("全局重置")
-            RestoreDefaults(state)
-            SettingsCard {
-                LauncherIconControl(state)
-            }
-            Text("设置自动保存，切回抖音后生效。", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        else -> SettingsHome(state, navigate)
     }
 }
 
@@ -423,7 +472,7 @@ private fun ColumnScope.MaterialSettings(state: ModuleAppState) {
             Text(when (finish) {
                 "translucent" -> "保留页面背景并叠加半透明底色。"
                 "opaque" -> "使用不透明底色，遮住评论区后方页面。"
-                "frosted" -> "模糊评论区后方页面，并叠加半透明底色。"
+                "frosted" -> "持续采样评论区后方画面并应用磨砂，最高 60Hz。"
                 else -> "液态效果的观感仍需优化，使用时可能产生延迟和发热。"
             }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

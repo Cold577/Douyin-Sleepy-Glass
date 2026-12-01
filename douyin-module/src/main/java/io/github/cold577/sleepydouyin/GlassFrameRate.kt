@@ -69,6 +69,7 @@ internal class GlassFrameRate(private val window: Window) {
     companion object {
         const val MIN_HZ = 60f
         const val MAX_HZ = 120f
+        const val COMMENT_MAX_HZ = 60f
         private val minField = runCatching { WindowManager.LayoutParams::class.java.getField("preferredMinDisplayRefreshRate") }.getOrNull()
         private val maxField = runCatching { WindowManager.LayoutParams::class.java.getField("preferredMaxDisplayRefreshRate") }.getOrNull()
 
@@ -78,5 +79,11 @@ internal class GlassFrameRate(private val window: Window) {
 
         fun samplingHz(view: View): Float = (view.display?.refreshRate ?: MIN_HZ)
             .takeIf { it.isFinite() && it > 0f }?.coerceIn(MIN_HZ, MAX_HZ) ?: MIN_HZ
+
+        fun commentSamplingHz(view: View): Float = commentSamplingHz(view.display?.refreshRate)
+
+        internal fun commentSamplingHz(refreshRate: Float?): Float = refreshRate
+            ?.takeIf { it.isFinite() && it > 0f }
+            ?.coerceAtMost(COMMENT_MAX_HZ) ?: MIN_HZ
     }
 }

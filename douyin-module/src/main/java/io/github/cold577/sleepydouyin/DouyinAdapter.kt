@@ -157,6 +157,10 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         val previousChannel = channelBinding?.selectedChannel
         bottomBinding?.refresh()
         channelBinding?.refresh()
+        // Douyin can restore the native bar alpha mid-transition; re-assert the
+        // hidden state in the same frame.
+        bottomBinding?.syncNativePresentation()
+        channelBinding?.syncNativePresentation()
         if (previousDestination != bottomBinding?.selectedDestination() || previousChannel != channelBinding?.selectedChannel) {
             scheduleScan(0)
         }
@@ -736,6 +740,14 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         }
         presentation.update(nodes)
         commentAppearance.update(nodes, appearance)
+        val systemBarsEnabled = appearance.immersiveNavigation || appearance.immersiveStatusBar
+        if (systemBarsEnabled) systemNavigation.apply(
+            null,
+            navigationEnabled = appearance.immersiveNavigation,
+            statusEnabled = appearance.immersiveStatusBar,
+            navigationDark = true,
+            statusDark = topAppearance.dark.value,
+        ) else systemNavigation.restore()
         updateCommentStatus()
         if (!touchHeld) {
             feedSuggestions.update(nodes, appearance.flag("hide_feed_suggestions"), appearance.flag("hide_feed_collections"))
@@ -785,14 +797,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         val bottomBar = nodes.firstOrNull {
             it.javaClass.name == BOTTOM || it.javaClass.simpleName == BOTTOM.substringAfterLast('.')
         } as? FrameLayout
-        val systemBarsEnabled = appearance.immersiveNavigation || appearance.immersiveStatusBar
-        if (systemBarsEnabled && !freezeLayout) systemNavigation.apply(
-            bottomBar,
-            navigationEnabled = appearance.immersiveNavigation,
-            statusEnabled = appearance.immersiveStatusBar,
-            navigationDark = bottom?.appearance?.dark?.value ?: true,
-            statusDark = topAppearance.dark.value,
-        ) else if (!systemBarsEnabled) systemNavigation.restore()
         updateCommentStatus()
         // APK 41.0.0: a9= contains cfd (native backdrop) then cu9 (native controls).
         // Mount above cfd so host background updates cannot cover our material.
