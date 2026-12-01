@@ -4,4 +4,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "SleepyDYYT"
-include(":runtime", ":backdrop", ":sample", ":render-probe", ":douyin-module")
+include(":runtime", ":sample", ":render-probe", ":douyin-module")

@@ -25,7 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.Backdrop
+import io.github.neoruaa.glasmio.glass.render.Backdrop
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassStyle
 
 internal data class HostDockAccessory(val item: ModuleDockItem, val click: () -> Unit,

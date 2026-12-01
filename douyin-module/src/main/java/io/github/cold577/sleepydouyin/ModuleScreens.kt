@@ -39,8 +39,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import com.lingion.sleepy.ui.component.liquidglass.BackdropContentSignal
 import com.lingion.sleepy.ui.component.liquidglass.notifyBackdropDraw
 import com.lingion.sleepy.ui.component.liquidglass.withContentSignal
@@ -97,11 +97,11 @@ internal fun SleepyModuleApp() {
             Box(Modifier.fillMaxSize()) {
                 // The source contains the page, but never its navigation consumer.
                 Box(Modifier.fillMaxSize().graphicsLayer()
-                    .notifyBackdropDraw(sceneSignal).layerBackdrop(scene, drawRecordedContent = true)
+                    .notifyBackdropDraw(sceneSignal).layerBackdrop(scene, reuseContent = true)
                     .onGloballyPositioned { overlayScene.sourceCoordinates = it }) {
                     // Keep the window covered while the foreground page scales.
                     Box(Modifier.fillMaxSize().then(if (lightweight) Modifier else Modifier.graphicsLayer()
-                        .notifyBackdropDraw(baseSignal).layerBackdrop(base, drawRecordedContent = true))
+                        .notifyBackdropDraw(baseSignal).layerBackdrop(base, reuseContent = true))
                         .settingsPageBackground(colors.background, dark))
                     val target = Triple(page, settingsRoute, showNotices)
                     // Only one live page of optical surfaces. Retaining the

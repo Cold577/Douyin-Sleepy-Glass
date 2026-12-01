@@ -96,11 +96,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.drawPlainBackdrop
+import io.github.neoruaa.glasmio.glass.render.Backdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
+import io.github.neoruaa.glasmio.glass.render.drawPlainBackdrop
 import com.lingion.sleepy.ui.component.liquidglass.*
 import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
@@ -404,25 +404,11 @@ internal fun ModuleSleepyDock(
             style = android.graphics.Paint.Style.FILL
         }
     }
-    // Reuse compiled shaders across short vertical feed transitions; never allocate
-    // them for a Dock that starts and stays in lightweight mode.
-    fun newLensShader(): android.graphics.RuntimeShader? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-            runCatching { android.graphics.RuntimeShader(LiquidGlassShader.shaderSource(context)) }.getOrNull()
-        else null
-    val lensShaderCache = remember(context) { lazy { newLensShader() } }
-    val contentShaderCache = remember(context) { lazy { newLensShader() } }
     val gaussian = LayoutOptions.value(options, "material_finish") == "gaussian"
-    val lensShader = if (lightweight || gaussian) null else lensShaderCache.value
-    val contentShader = if (lightweight || gaussian) null else contentShaderCache.value
     fun computeInsideTransform(index: Int): DestinationTransform {
         val lift = liftSpring.value
         if (gaussian) return DestinationTransform()
         val centerMag = 1f + FlClashDockPhysics.LENS_MAGNIFY * lift
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && contentShader != null) {
-            return DestinationTransform(scaleX = centerMag, scaleY = centerMag)
-        }
-
         // 老设备无硬件着色器时: 中心标准 1.16x 纯光学放大，边缘过渡区辅以自然的非线性微曲面拉伸 (edgeStretch)，
         // 保持图标清晰不走形，同时与 FLClash 凸透镜物理质感对齐
         val currentPos = lensSpring.value
@@ -843,54 +829,7 @@ internal fun ModuleSleepyDock(
                         shape = DockLensClip(left, top, rect.width * density.density, rect.height * density.density)
                         clip = true
                     }
-                    .graphicsLayer {
-                        // 2. 着色器滤镜处理层：接收未裁切的底图作为 uTexture 输入，执行真实光学曲率弯折与色散
-                        val lift = liftSpring.value
-                        if (lensShader != null && lift > 0.001f && size.width > 0f && size.height > 0f) {
-                            val lensRect = paintedLensRect(lift)
-                            val dockContentTopPx = (shadowRoomDp + FlClashDockPhysics.BAR_PADDING.dp).toPx()
-                            val dockContentLeftPx = opticalSidePx + FlClashDockPhysics.BAR_PADDING.dp.toPx()
-                            val leftPx = dockContentLeftPx + (layout.inset + lensRect.left) * density.density
-                            val topPx = dockContentTopPx + lensRect.top * density.density
-
-                            val style = LiquidGlassStyle.lens(colorScheme, materialDark).configured(options).scale(lift.toDouble())
-                            val sizeDp = Size(lensRect.width, lensRect.height)
-                            val radiusDp = lensRect.height / 2f
-                            val corners = LiquidGlassCornerRadii(radiusDp, radiusDp, radiusDp, radiusDp)
-                            val originPx = Offset(leftPx, topPx)
-
-                            val atlasSizePx = Size(size.width, size.height)
-                            val sampling = LiquidGlassShader.sampling(
-                                originPx = originPx,
-                                texelsPerDp = density.density,
-                                clampPx = Rect(0f, 0f, size.width, size.height),
-                            )
-
-                            val uniforms = LiquidGlassShader.build(
-                                size = sizeDp,
-                                corners = corners,
-                                style = style,
-                                originPx = originPx,
-                                density = density.density,
-                                stretch = 1f,
-                                atlasSizePx = atlasSizePx,
-                                sampling = sampling,
-                                glow = touchGlow,
-                                circularCorners = true,
-                            )
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                uniforms.forEach { (name, values) ->
-                                    lensShader.setFloatUniform(name, values)
-                                }
-                                this.renderEffect = android.graphics.RenderEffect.createRuntimeShaderEffect(
-                                    lensShader,
-                                    "uTexture",
-                                ).asComposeRenderEffect()
-                            }
-                        } else {
-                            this.renderEffect = null
-                        }
-                    }
+                    .graphicsLayer { renderEffect = null }
                     .drawBehind {
                         // Sample the completed backing before the foreground
                         // and lens are drawn. Both source and consumer live
@@ -904,7 +843,7 @@ internal fun ModuleSleepyDock(
                                 }
                             }
                             // 4. 老设备 (API < 33) 1:1 FLClash 悬浮凸透镜微晶拟物质感
-                            if (lensShader == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                            if (!gaussian) {
                                 val lensRect = paintedLensRect(lift)
                                 val dockContentTopPx = (shadowRoomDp + FlClashDockPhysics.BAR_PADDING.dp).toPx()
                                 val dockContentLeftPx = opticalSidePx + FlClashDockPhysics.BAR_PADDING.dp.toPx()
@@ -980,52 +919,7 @@ internal fun ModuleSleepyDock(
                     modifier = Modifier
                         .requiredWidth(opticalWidth)
                         .height(barHeightDp + shadowRoomDp * 2)
-                        .graphicsLayer {
-                            val lift = liftSpring.value
-                            if (contentShader != null && lift > 0.001f && size.width > 0f && size.height > 0f) {
-                                val lensRect = paintedLensRect(lift)
-                                val dockContentTopPx = (shadowRoomDp + FlClashDockPhysics.BAR_PADDING.dp).toPx()
-                                val dockContentLeftPx = opticalSidePx + FlClashDockPhysics.BAR_PADDING.dp.toPx()
-                                val leftPx = dockContentLeftPx + (layout.inset + lensRect.left) * density.density
-                                val topPx = dockContentTopPx + lensRect.top * density.density
-
-                                val style = LiquidGlassStyle.lensContent(colorScheme, materialDark).configured(options).scale(lift.toDouble())
-                                val sizeDp = Size(lensRect.width, lensRect.height)
-                                val radiusDp = lensRect.height / 2f
-                                val corners = LiquidGlassCornerRadii(radiusDp, radiusDp, radiusDp, radiusDp)
-                                val originPx = Offset(leftPx, topPx)
-                                val atlasSizePx = Size(size.width, size.height)
-                                val sampling = LiquidGlassShader.sampling(
-                                    originPx = originPx,
-                                    texelsPerDp = density.density,
-                                    clampPx = Rect(0f, 0f, size.width, size.height),
-                                )
-
-                                val uniforms = LiquidGlassShader.build(
-                                    size = sizeDp,
-                                    corners = corners,
-                                    style = style,
-                                    originPx = originPx,
-                                    density = density.density,
-                                    stretch = 1f,
-                                    atlasSizePx = atlasSizePx,
-                                    sampling = sampling,
-                                    glow = LiquidGlassGlow.None,
-                                    circularCorners = true,
-                                )
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    uniforms.forEach { (name, values) ->
-                                        contentShader.setFloatUniform(name, values)
-                                    }
-                                    this.renderEffect = android.graphics.RenderEffect.createRuntimeShaderEffect(
-                                        contentShader,
-                                        "uTexture",
-                                    ).asComposeRenderEffect()
-                                }
-                            } else {
-                                this.renderEffect = null
-                            }
-                        },
+                        .graphicsLayer { renderEffect = null },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(

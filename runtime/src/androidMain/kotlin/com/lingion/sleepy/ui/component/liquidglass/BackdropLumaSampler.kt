@@ -29,8 +29,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.toSize
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.LayerBackdrop
+import io.github.neoruaa.glasmio.glass.render.Backdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -206,7 +206,7 @@ private class BackdropLumaSamplerNode(
         var recordedRevision: Int? = null
         try {
             observeReads {
-                recordedRevision = (source as? LayerBackdrop)?.recordingRevision
+
                 layer.record(recordingDensity, layoutDirection, IntSize(5, 1)) {
                     drawRect(fallback)
                     val bounds = currentGeometry.bounds

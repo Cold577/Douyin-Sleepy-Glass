@@ -30,8 +30,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.*
+import io.github.neoruaa.glasmio.glass.render.Backdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.*
 
 import com.lingion.sleepy.ui.component.liquidglass.*
 import kotlinx.coroutines.launch

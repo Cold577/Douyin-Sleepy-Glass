@@ -5,7 +5,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import android.content.Context
 import androidx.compose.ui.graphics.Path
-import com.kyant.backdrop.BackdropEffectScope
+import io.github.neoruaa.glasmio.glass.render.BackdropEffectScope
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassCachedOutlineProfile
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassGlow
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassRim

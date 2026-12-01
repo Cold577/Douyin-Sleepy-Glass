@@ -51,15 +51,11 @@ are packaged automatically into the runtime AAR or the sample APK.
 
 ## Backdrop and dependencies
 
-The `backdrop` module begins from Kyant0/AndroidLiquidGlass tag 2.0.0, commit
-bebb11a91bd97bf1dabde479f3b332ad9898731f, under Apache-2.0. Only four files are
-locally adapted for the extracted runtime: BackdropEffectScope.kt,
-DrawBackdropModifier.kt, backdrops/LayerBackdrop.kt and
-backdrops/LayerBackdropModifier.kt. Their original portions retain Apache-2.0;
-newly authored adaptations have their stated GPL notice. The baseline manifest
-contains exact original Git blob identities, not hashes of the modified files.
-https://github.com/Kyant0/AndroidLiquidGlass
-Full text: backdrop/LICENSE and third-party/notices/Kyant-Backdrop-Apache-2.0.txt
+Starting with SleepyLiquid 0.5.0.0, backdrop primitives, native optical effects and
+settings controls are supplied by Glasmio 0.1.4 from Maven Central under Apache-2.0.
+The Douyin sampler, view discovery and lifecycle adapter remain project code.
+https://github.com/NEORUAA/Glasmio
+Full text: third-party/notices/Glasmio-Apache-2.0.txt
 
 The SleepDown-customized backdrop used in the Sleepy app is not included here.
 This standalone backend does not claim its additional features or equivalent

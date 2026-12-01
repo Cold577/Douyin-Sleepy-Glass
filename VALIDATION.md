@@ -569,3 +569,9 @@ No hosted workflow is configured for this initial source publication. Contributo
 - APK `outputs/0.4.3.5-release/SleepyLiquid-0.4.3.5.apk` 为 2,786,359 字节，SHA-256 `20070CE4497DD9EEED0772F2E08B79D20A802F912A39D2FA06C9B641CBFEC435`。
 - R8 剔除资源清单为 335 项，报告文件 20,337 字节。APK 仅包含 `lib/arm64-v8a` 原生库，未发现测试、AndroidTest 或 `.git` 条目。
 - ADB 未检测到设备。评论区结构兜底、个人主页顶部玻璃移除和隐藏右栏后的快捷按钮尚未实机验证；抖音 41.2.0 / 410201、41.3.0 / 410300 和第三台 Android 17 设备的表现仍需用户测试。
+# SleepyLiquid 0.5.0.0 / code 161 — Glasmio 0.1.4 大版本迁移 — 2026-12-01
+
+- 变更：本地 `:backdrop` 模块和私有 Sleepy AGSL 着色器路径移除；backdrop 捕获、模糊、折射、鲜艳度与 runtime shader 生命周期切换到 Maven Central 的 Glasmio 0.1.4。设置开关和滑块通过现有模块 API 使用 `GlasmioSwitch` / `GlasmioSlider`，Dock 旧内容着色器移除并保留几何放大回退。抖音采样、资源发现、生命周期恢复、隐藏控件、动作转发、角标和设置持久化保持不变。
+- 自动化检查通过：`:runtime:testAndroidHostTest :douyin-module:assembleDebug :douyin-module:testDebugUnitTest :sample:assembleDebug`。
+- Release 构建通过，APK `outputs/0.5.0.0-release/SleepyLiquid-0.5.0.0.apk`，3,431,321 字节，SHA-256 `7E13EFF9CF8DEC11514FBB3C9D867FDA7D770C17C9A26FDECDD1C44EE38E4E6E`。zipalign、V2 签名、证书 SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`、包身份 code161/version0.5.0.0、arm64-only、LSPosed API 102 元数据、scope `com.ss.android.ugc.aweme` 和权限最小化检查均通过。R8 资源剔除清单为 345 项。
+- ADB 未检测到设备，本轮未安装 APK。Glasmio 材质观感、设置开关/滑块手势、Dock 选中透镜、页面切换和实际功耗/温度均待实机验证。
