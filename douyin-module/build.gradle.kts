@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "io.github.cold577.sleepydouyin"
     compileSdk = 37
+    compileSdkMinor = 1
     packaging {
         resources {
             excludes += "/DebugProbesKt.bin"
@@ -15,8 +16,8 @@ android {
         applicationId = "io.github.cold577.sleepyliquid"
         minSdk = 33
         targetSdk = 35
-        versionCode = 161
-        versionName = "0.5.0.0"
+        versionCode = 176
+        versionName = "0.5.0.15"
         ndk {
             abiFilters += "arm64-v8a"
         }
@@ -57,6 +58,7 @@ dependencies {
     implementation(project(":runtime"))
     implementation("io.github.neoruaa.glasmio:glasmio-glass:0.1.4")
     implementation("io.github.neoruaa.glasmio:glasmio-ui:0.1.4")
+    implementation("io.github.neoruaa.glasmio:glasmio-scaffold:0.1.4")
     implementation("io.github.neoruaa.glasmio:glasmio-preference:0.1.4")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.compose.foundation:foundation:1.12.1")
@@ -64,3 +66,4 @@ dependencies {
     implementation("io.github.libxposed:service:102.0.0")
     testImplementation("junit:junit:4.13.2")
 }
+

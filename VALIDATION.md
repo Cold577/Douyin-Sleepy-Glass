@@ -1,3 +1,23 @@
+## SleepyLiquid 0.5.0.15 / code 176 — 设置页 Apple 动效与 SF 资产瘦身 — 2026-12-05
+
+- 深色外观按钮修复：`ModuleScreens.kt` 的 `setDark` 现在同时写 `material_mode` 和 `settings_theme`，右上角太阳/月亮切换立即生效，颜色模式选择器与抖音侧玻璃材质同步。
+- 底栏 Dock 按压弹性回弹改用 Apple 动量基线（damping 0.8 / response 0.3），仅手势释放带速度时使用；设置页折叠与展开仍走 Material3 motionScheme 临界阻尼弹簧，无过冲。
+- `CustomizationScreens.kt` 选项卡与排序页内边距从 20dp 收紧到 16dp，对齐 Glasmio 列表行距；折叠动画参数不变。
+- 底栏镜头按压扩张按 Glasmio 源码确认：TabBarIndicator 居中扩 16dp 属原生设计，布局不改。设置页底栏与搜索钮 8dp 间距与 sample 一致，"关于"文字未截断。
+- 新增 `glasmio.sfcompose.sourceRoots=douyin-module/src/main;runtime/src/androidMain` 精选打包，SF 符号资产从 8087 个（71MB）降到 110 个（0.7MB），APK 从 76.6MB 回到 6.3MB，符合包体积规范。
+- Release 构建通过，APK `outputs/0.5.0.15-release/SleepyLiquid-0.5.0.15.apk`，6,348,421 字节，SHA-256 `FEB615BD4FED333C6AA7E9C6AE88B27EC1DEF2709F63021FCA66FAC93A0C61E6`。zipalign、V2 签名、包身份 code176/version0.5.0.15、arm64-only（2 个 .so）、LSPosed API 102 元数据、权限最小化检查均通过。R8 资源剔除清单为 344 项。
+- 用户在充电，本轮未连接 ADB。深色按钮切换、颜色模式选择、底栏按压回弹与镜头不截字、设置页间距观感待实机确认。
+
+## SleepyLiquid 0.5.0.4 / code 165 — Glasmio 底栏镜片与直播半透明 — 2026-12-02
+
+- 底栏四栏布局改用 Glasmio 的 88.25dp 选中宽度，不再使用会把镜片压成窄椭圆的分栏宽度；新增单元测试覆盖四栏镜片宽度与步距。
+- 选中内容改为独立透明 source portal，并通过 `nativeControlLens(liftedContent = ...)` 交给 Glasmio 镜片着色器。拖动和按压期间，镜片直接采样底栏源图层，执行原生模糊、折射和选中内容传递。
+- 直播场景切换到现有轻量半透明材质，暂停直播 Surface 液态采样；退出直播或切换到普通视频后恢复常规采样。新增面板在直播半透明期间也会立即应用轻量材质。
+- 顶栏、右侧组件和评论 Sheet 继续复用现有 Glasmio 组件与 `ModuleGlasmioSurface` / `GlasmioSheetSurface` 路径；本轮未改动设置页。
+- 自动化检查通过：`:runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug :douyin-module:testDebugUnitTest --offline --no-configuration-cache --console=plain`，114 个任务成功。
+- Release 构建通过，APK `outputs/0.5.0.4-release/SleepyLiquid-0.5.0.4.apk`，4,430,745 字节，SHA-256 `33670B1B0AF0E9F28EDEF7B1FBFE4C83ECD57F2F4519486A48B935F7312088EB`。zipalign 16KB、V2 签名、证书 SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`、包身份 code165/version0.5.0.4、arm64-only、LSPosed API 102 元数据、scope `com.ss.android.ugc.aweme` 和权限最小化检查均通过。R8 资源剔除清单为 344 项。
+- ADB 未检测到设备，本轮未安装 APK。底栏实际外观、拖动镜片模糊、顶栏/右侧/评论区的 Glasmio 观感、直播半透明切入及退出恢复仍待实机确认；未测量帧率、功耗或温度。
+
 ## SleepyLiquid 0.4.3.16 / code 160 — 加号玻璃挖空与底栏角标修复 — 2026-12-01
 
 - 变更：关注加号背后的玻璃挖空从宽触摸目标椭圆改为加号中心圆形区域；底部未读角标识别增加 Tab 包含关系兜底，移除未使用的旧识别函数。
@@ -575,3 +595,12 @@ No hosted workflow is configured for this initial source publication. Contributo
 - 自动化检查通过：`:runtime:testAndroidHostTest :douyin-module:assembleDebug :douyin-module:testDebugUnitTest :sample:assembleDebug`。
 - Release 构建通过，APK `outputs/0.5.0.0-release/SleepyLiquid-0.5.0.0.apk`，3,431,321 字节，SHA-256 `7E13EFF9CF8DEC11514FBB3C9D867FDA7D770C17C9A26FDECDD1C44EE38E4E6E`。zipalign、V2 签名、证书 SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`、包身份 code161/version0.5.0.0、arm64-only、LSPosed API 102 元数据、scope `com.ss.android.ugc.aweme` 和权限最小化检查均通过。R8 资源剔除清单为 345 项。
 - ADB 未检测到设备，本轮未安装 APK。Glasmio 材质观感、设置开关/滑块手势、Dock 选中透镜、页面切换和实际功耗/温度均待实机验证。
+
+# SleepyLiquid 0.5.0.11 / code 172 — Glasmio Dock 与设置页收尾 — 2026-12-04
+
+- 单频道顶栏在抽屉开启时允许以未选中态呈现，绘制时移除无效抽屉格且不为抽屉预留宽度。多个可见频道继续使用 Glasmio 风格的独立抽屉与频道 Dock。设置页底部导航保留 Glasmio 主 Dock，并将搜索移动到独立搜索圆钮，搜索展开共用 Dock 的过渡进度。
+- 设置主页按“外观材质 → 界面布局 → 内容显示 → 交互体验 → 全局重置”分组，分组列表、标题、设置行和开关行使用 Glasmio 组件。深色背景继续使用项目原有紫色主题。设置列表底部保留 Dock 区域，Dock 选中色使用中性玻璃底和蓝色内容。
+- 自动化验证通过：`:runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug :douyin-module:testDebugUnitTest --offline --no-configuration-cache --console=plain`。
+- Release 构建和独立验收通过。APK `outputs/0.5.0.11/SleepyLiquid-0.5.0.11.apk`，4,558,233 字节，SHA-256 `8A721C33ED2EFB54415452AE5297F1A824A0B4BB6515E787971B8EDE31436E3C`。R8 未引用资源清单包含 344 项。
+- 包身份为 `io.github.cold577.sleepyliquid`、versionName `0.5.0.11`、versionCode `172`。zipalign 和 APK V2 签名通过，证书 SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`。APK 仅包含 `lib/arm64-v8a`，LSPosed API 为 102，`scope.list` 只有 `com.ss.android.ugc.aweme`，没有额外运行时权限。
+- ADB 设备列表为空，未安装或操作手机。单频道顶栏、搜索圆钮、设置滚动与搜索跳转、抖音 41.3 页面渲染、长时间温度和实际帧率仍需实机验收。

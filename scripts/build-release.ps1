@@ -18,7 +18,7 @@ if (-not $buildTools -or -not (Test-Path (Join-Path $buildTools 'zipalign.exe'))
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $outputFullPath) | Out-Null
 Remove-Item -LiteralPath $outputFullPath, $removedResourcesReport -Force -ErrorAction SilentlyContinue
 
-& .\gradlew.bat :douyin-module:assembleRelease --offline --no-configuration-cache --console=plain -x :douyin-module:lintVitalRelease
+& .\gradlew.bat :douyin-module:assembleRelease --no-configuration-cache --console=plain -x :douyin-module:lintVitalRelease
 if ($LASTEXITCODE -ne 0) { throw "Gradle Release build failed with exit code $LASTEXITCODE." }
 
 $builtApk = Join-Path $repoRoot 'douyin-module\build\outputs\apk\release\douyin-module-release.apk'
@@ -42,7 +42,7 @@ if ($LASTEXITCODE -ne 0 -or $signatureText -notmatch 'Verified using v2 scheme \
 
 $aapt = Join-Path $buildTools 'aapt.exe'
 $badgingText = (& $aapt dump badging $outputFullPath 2>&1) -join "`n"
-if ($LASTEXITCODE -ne 0 -or $badgingText -notmatch "package: name='io\.github\.cold577\.sleepyliquid' versionCode='161' versionName='0\.5\.0\.0'") { throw 'Release APK package identity verification failed.' }
+if ($LASTEXITCODE -ne 0 -or $badgingText -notmatch "package: name='io\.github\.cold577\.sleepyliquid' versionCode='176' versionName='0\.5\.0\.15'") { throw 'Release APK package identity verification failed.' }
 
 $jar = Join-Path $env:JAVA_HOME 'bin\jar.exe'
 if (-not (Test-Path -LiteralPath $jar -PathType Leaf)) { throw 'JAVA_HOME does not contain bin\jar.exe.' }
@@ -63,3 +63,6 @@ Set-Content -LiteralPath $removedResourcesReport -Value $removed -Encoding utf8
 Get-FileHash -LiteralPath $outputFullPath -Algorithm SHA256
 Get-Item -LiteralPath $outputFullPath | Select-Object FullName,Length
 Get-Item -LiteralPath $removedResourcesReport | Select-Object FullName,Length
+
+
+
