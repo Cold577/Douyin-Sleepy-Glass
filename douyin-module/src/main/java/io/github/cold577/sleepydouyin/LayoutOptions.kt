@@ -49,13 +49,13 @@ internal fun LiquidGlassStyle.configured(options: Map<String, String>): LiquidGl
 
 /** Uniform Gaussian prefilter inside Sleepy's existing backdrop pipeline. */
 internal fun BackdropEffectScope.renderModuleGlass(
-    context: Context, style: LiquidGlassStyle, options: Map<String, String>,
+    context: Context, style: LiquidGlassStyle, options: Map<String, String>, dark: Boolean,
     glow: LiquidGlassGlow = LiquidGlassGlow.None, outline: Path? = null,
     rim: LiquidGlassRim? = null, cachedOutlineProfile: LiquidGlassCachedOutlineProfile? = null,
     inputBlurPx: Float? = null,
 ) {
     val gaussian = LayoutOptions.value(options, "material_finish") == "gaussian"
-    liquidGlass(context, style, glow = glow, outline = outline, rim = if (gaussian) null else rim,
+    liquidGlass(context, style, dark = dark, glow = glow, outline = outline, rim = if (gaussian) null else rim,
         cachedOutlineProfile = cachedOutlineProfile,
         inputBlurPx = if (gaussian) androidBlurRadiusToSigma(style.blur.toFloat() * density) else inputBlurPx)
 }
@@ -66,7 +66,7 @@ internal object LayoutOptions {
         "top_mode" to "collapsed", "top_count" to "2", "top_menu" to "true", "top_search" to "true",
         "top_width" to "0", "top_scale" to "100", "top_offset" to "0", "top_order" to "", "top_drawer" to "true",
         "drawer_order" to "", "bottom_style" to "both", "bottom_height" to "60", "bottom_offset" to "0",
-        "hidden_bottom" to "", "label_overrides" to "{}", "material_mode" to "auto",
+        "hidden_bottom" to "", "label_overrides" to "{}", "material_mode" to "auto", "settings_theme" to "auto",
         "material_finish" to "liquid", "material_blur" to "-1", "material_refraction" to "100",
         "material_dispersion" to "50", "dock_haptics" to "true",
         "render_swipe_saver" to "false", "render_translucent_only" to "false",
@@ -76,6 +76,8 @@ internal object LayoutOptions {
         "sidebar_glass" to "true", "sidebar_avatar" to "true", "sidebar_like" to "true",
         "sidebar_comment" to "true", "sidebar_collect" to "true", "sidebar_share" to "true",
         "sidebar_music" to "true", "follow_translucent" to "true", "comment_background" to "true",
+        "sidebar_icon_scale" to "100", "sidebar_plate" to "true",
+        "caption_dim" to "0",
         "comment_finish" to "frosted", "comment_opacity" to "30", "comment_blur" to "9",
         "hide_sidebar_avatar" to "false", "hide_sidebar_follow" to "false",
         "hide_sidebar_like" to "false", "hide_sidebar_comment" to "false",
@@ -89,7 +91,8 @@ internal object LayoutOptions {
     val numericRanges = mapOf("top_count" to 1..4, "top_width" to -20..20,
         "top_scale" to 85..110, "top_offset" to -15..15, "bottom_height" to 45..76,
         "bottom_offset" to -15..45, "material_blur" to -1..30, "material_refraction" to 50..150,
-        "material_dispersion" to 0..100, "comment_opacity" to 0..100, "comment_blur" to 0..30)
+        "material_dispersion" to 0..100, "comment_opacity" to 0..100, "comment_blur" to 0..30,
+        "sidebar_icon_scale" to 70..130, "caption_dim" to 0..70)
     fun normalized(key: String, raw: String): String = numericRanges[key]?.let { range ->
         (raw.toLongOrNull() ?: defaults.getValue(key).toLong()).coerceIn(range.first.toLong(), range.last.toLong()).toString()
     } ?: raw.take(4096)

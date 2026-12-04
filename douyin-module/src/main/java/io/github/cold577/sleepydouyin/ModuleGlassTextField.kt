@@ -48,8 +48,8 @@ internal fun ModuleGlassTextField(value: String, onValueChange: (String) -> Unit
             modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
                 .semantics { contentDescription = label }
                 .moduleGlass(lightweight, translucentTint(dark, .46f), backdrop, { shape }, effects = {
-                    renderModuleGlass(context, style.copy(rim = style.rim + focus * .06), options)
-                })
+                    renderModuleGlass(context, style.copy(rim = style.rim + focus * .06), options, dark)
+                }, style = style)
                 .border((.5f + focus * .5f).dp,
                     (if (isError) colors.error else colors.primary).copy(alpha = if (isError) .8f else .10f + .38f * focus), shape),
             decorationBox = { field ->

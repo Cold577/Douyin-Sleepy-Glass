@@ -7,16 +7,15 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.animation.core.Animatable
 import androidx.activity.compose.BackHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -25,22 +24,29 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import io.github.neoruaa.glasmio.core.GlassAppearance
+import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.core.IosTypography
+import io.github.neoruaa.glasmio.core.glasmioColorScheme
+import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
+import io.github.neoruaa.glasmio.icons.SfIcon
+import io.github.neoruaa.glasmio.scaffold.GlasmioFloatingSearch
+import io.github.neoruaa.glasmio.scaffold.glasmioHorizontalContentPadding
+import io.github.neoruaa.glasmio.scaffold.glasmioHorizontalEdgeToEdge
+import io.github.neoruaa.glasmio.scaffold.rememberGlasmioSearchTransition
+import io.github.neoruaa.glasmio.ui.GlasmioIconButton
+import io.github.neoruaa.glasmio.ui.NavigationBarSurfaceHeight
 import com.lingion.sleepy.ui.component.liquidglass.BackdropContentSignal
 import com.lingion.sleepy.ui.component.liquidglass.notifyBackdropDraw
 import com.lingion.sleepy.ui.component.liquidglass.withContentSignal
@@ -48,37 +54,58 @@ import com.lingion.sleepy.ui.component.liquidglass.withContentSignal
 internal val LocalSettingsPageScroll = staticCompositionLocalOf<androidx.compose.foundation.ScrollState?> { null }
 
 @Composable
-internal fun SleepyModuleApp() {
+internal fun SleepyModuleApp(onAppearanceChanged: (Boolean) -> Unit) {
     val state = rememberModuleAppState()
     val lightweight = state.option("render_translucent_only") == "true"
     val settingsOptions = remember(state.options) { state.options + ("material_finish" to "liquid") }
-    val dockOptions = remember(state.options) { state.options + ("material_finish" to "liquid") }
-    val dark = when (state.option("material_mode")) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
-    val colors = remember(dark) {
-        if (dark) darkColorScheme(
-            primary = Color(0xffd8b8ff), onPrimary = Color(0xff3b145b),
-            primaryContainer = Color(0xff573078), onPrimaryContainer = Color(0xfff0dcff),
-            background = Color(0xff251331), surface = Color(0xff321e40), onSurface = Color(0xfff8efff),
-            onSurfaceVariant = Color(0xffd0bfdc), outlineVariant = Color(0xff604870),
-            surfaceContainerHighest = Color(0xff4b315b),
-            secondary = Color(0xff8cd6a8), secondaryContainer = Color(0xff163b29), onSecondaryContainer = Color(0xffb7efcb),
-        ) else lightColorScheme(
-            primary = Color(0xff75439e), onPrimary = Color.White,
-            primaryContainer = Color(0xffeddcff), onPrimaryContainer = Color(0xff482263),
-            background = Color(0xfffbf5ff), surface = Color(0xfffffbff), onSurface = Color(0xff24192b),
-            onSurfaceVariant = Color(0xff6f5b7d), outlineVariant = Color(0xffe4d7ec),
-            secondary = Color(0xff15803d), secondaryContainer = Color(0xffe3f4e9), onSecondaryContainer = Color(0xff166534),
-        )
+    val dark = when (state.option("material_mode")) {
+        "dark" -> true
+        "light" -> false
+        else -> isSystemInDarkTheme()
     }
-    MaterialTheme(colorScheme = colors, motionScheme = MotionScheme.expressive()) {
-        var page by rememberSaveable { mutableIntStateOf(state.preferences.getInt("ui_page", 0).coerceIn(0, 2)) }
-        var settingsRoute by rememberSaveable { mutableStateOf(state.preferences.getString("ui_route", "").orEmpty()) }
-        var showNotices by rememberSaveable { mutableStateOf(state.preferences.getBoolean("ui_notices", false)) }
-        LaunchedEffect(page, settingsRoute, showNotices) {
-            state.preferences.edit().putInt("ui_page", page).putString("ui_route", settingsRoute).putBoolean("ui_notices", showNotices).apply()
+    val setDark: (Boolean) -> Unit = {
+        state.setOption("material_mode", if (it) "dark" else "light")
+        state.setOption("settings_theme", if (it) "dark" else "light")
+    }
+    val colors = remember(dark) { glasmioColorScheme(dark, accent = Color(0xFF0091FF)) }
+    LaunchedEffect(dark) { onAppearanceChanged(dark) }
+    GlasmioTheme(
+        isDark = dark,
+        colorScheme = colors,
+        appearance = GlassAppearance(reduceTransparency = lightweight, adaptiveColorScheme = true),
+    ) {
+        var pageId by rememberSaveable { mutableIntStateOf(state.preferences.getInt("ui_page", ModulePage.Home.id)) }
+        val page = ModulePage.restore(pageId)
+        var settingsPath by rememberSaveable {
+            mutableStateOf(state.preferences.getString("ui_route_stack", null)
+                ?: state.preferences.getString("ui_route", "").orEmpty())
         }
-        BackHandler(page == 1 && settingsRoute.isNotEmpty()) { settingsRoute = parentSettingsRoute(settingsRoute) }
-        BackHandler(page == 2 && showNotices) { showNotices = false }
+        val settingsRoute = settingsPath.substringAfterLast('|')
+        var showNotices by rememberSaveable { mutableStateOf(state.preferences.getBoolean("ui_notices", false)) }
+        var showSettingsSearch by rememberSaveable { mutableStateOf(false) }
+        var settingsQuery by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+        val searchTransition = rememberGlasmioSearchTransition(showSettingsSearch)
+        var searchSourceBounds by remember { mutableStateOf<Rect?>(null) }
+        fun closeSearch() {
+            showSettingsSearch = false
+            settingsQuery = TextFieldValue()
+        }
+        fun openSettings(route: String) {
+            if (route == settingsRoute) return
+            settingsPath = if (settingsPath.isEmpty()) route else "$settingsPath|$route"
+        }
+        fun goBack() {
+            if (page == ModulePage.About) showNotices = false
+            else settingsPath = settingsPath.substringBeforeLast('|', "")
+        }
+        val isSubpage = (page == ModulePage.Settings && settingsRoute.isNotEmpty()) ||
+            (page == ModulePage.About && showNotices)
+        LaunchedEffect(page, settingsPath, showNotices) {
+            state.preferences.edit().putInt("ui_page", page.id)
+                .putString("ui_route", settingsRoute).putString("ui_route_stack", settingsPath)
+                .putBoolean("ui_notices", showNotices).apply()
+        }
+        BackHandler(isSubpage && !showSettingsSearch, onBack = ::goBack)
         val pageStates = rememberSaveableStateHolder()
         val baseSignal = remember { BackdropContentSignal() }
         val sceneSignal = remember { BackdropContentSignal() }
@@ -87,107 +114,141 @@ internal fun SleepyModuleApp() {
         val overlayScene = remember(scene) { SettingsOverlayBackdrop(scene) }
         val sampledBase = remember(base) { base.withContentSignal(baseSignal) }
         val sampledScene = remember(scene) { scene.withContentSignal(sceneSignal) }
-        val density = LocalDensity.current
-        var navigationHeight by remember { mutableStateOf(128.dp) }
-        val spatial = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-        CompositionLocalProvider(LocalSettingsBackdrop provides sampledBase,
+        CompositionLocalProvider(
+            LocalSettingsBackdrop provides sampledBase,
             LocalSettingsOverlayBackdrop provides overlayScene,
             LocalSettingsControlBackdrop provides sampledBase,
-            LocalModuleDark provides dark, LocalGlassOptions provides settingsOptions, LocalLightweightGlass provides lightweight) {
-            Box(Modifier.fillMaxSize()) {
-                // The source contains the page, but never its navigation consumer.
-                Box(Modifier.fillMaxSize().graphicsLayer()
-                    .notifyBackdropDraw(sceneSignal).layerBackdrop(scene, reuseContent = true)
-                    .onGloballyPositioned { overlayScene.sourceCoordinates = it }) {
-                    // Keep the window covered while the foreground page scales.
-                    Box(Modifier.fillMaxSize().then(if (lightweight) Modifier else Modifier.graphicsLayer()
-                        .notifyBackdropDraw(baseSignal).layerBackdrop(base, reuseContent = true))
-                        .settingsPageBackground(colors.background, dark))
-                    val target = Triple(page, settingsRoute, showNotices)
-                    // Only one live page of optical surfaces. Retaining the
-                    // outgoing glass page doubles capture work during navigation.
-                    key(target) {
-                        val pageEntrance = remember { Animatable(.97f) }
-                        LaunchedEffect(Unit) { pageEntrance.animateTo(1f, spatial) }
-                        pageStates.SaveableStateProvider("${target.first}:${target.second}:${target.third}") {
-                        val targetSubpage = target.first == 1 && target.second.isNotEmpty() || target.first == 2 && target.third
-                        val pageScroll = rememberSaveable(target, saver = androidx.compose.foundation.ScrollState.Saver) {
-                            androidx.compose.foundation.ScrollState(0)
-                        }
-                        LaunchedEffect(pageScroll, pageEntrance) {
-                            snapshotFlow { Triple(pageScroll.value, pageScroll.maxValue, pageEntrance.value) }
-                                .collect { sceneSignal.notifyContentChanged() }
-                        }
-                        CompositionLocalProvider(LocalSettingsPageScroll provides pageScroll) {
-                            Column(Modifier.fillMaxSize()
-                                .graphicsLayer {
-                                    scaleX = pageEntrance.value; scaleY = pageEntrance.value
+            LocalModuleDark provides dark,
+            LocalGlassOptions provides settingsOptions,
+            LocalLightweightGlass provides lightweight,
+        ) {
+            GlasmioFloatingSearch(
+                active = showSettingsSearch,
+                query = settingsQuery,
+                onQueryChange = { settingsQuery = it },
+                onSearch = {},
+                onDismiss = ::closeSearch,
+                placeholder = "搜索设置",
+                cancelLabel = "取消",
+                handleBack = true,
+                backdrop = sampledScene,
+                transition = searchTransition,
+                sourceBoundsInWindow = searchSourceBounds,
+                results = { padding ->
+                    SettingsSearchResults(settingsQuery.text, padding) { route ->
+                        pageId = ModulePage.Settings.id
+                        settingsPath = route
+                        closeSearch()
+                    }
+                },
+            ) {
+                Box(Modifier.fillMaxSize().background(colors.background)) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        Box(Modifier.widthIn(max = 560.dp).fillMaxSize()
+                            .notifyBackdropDraw(sceneSignal).layerBackdrop(scene, reuseContent = true)
+                            .onGloballyPositioned { overlayScene.sourceCoordinates = it }) {
+                            Box(Modifier.matchParentSize()
+                                .notifyBackdropDraw(baseSignal).layerBackdrop(base, reuseContent = true)
+                                .background(colors.background))
+                            val pageKey = "${page.id}:$settingsRoute:$showNotices"
+                            pageStates.SaveableStateProvider(pageKey) {
+                                val scroll = rememberSaveable(saver = androidx.compose.foundation.ScrollState.Saver) {
+                                    androidx.compose.foundation.ScrollState(0)
                                 }
-                                .settingsPageBackground(colors.background, dark)
-                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                                .imePadding().verticalScroll(pageScroll).padding(bottom = navigationHeight + 20.dp)
-                                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
-                                verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                                if (targetSubpage) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    ModuleGlassButton({ if (target.first == 2) showNotices = false else settingsRoute = parentSettingsRoute(target.second) },
-                                        Modifier.size(48.dp).semantics { contentDescription = "返回" }, compact = true, bodySize = 40f) {
-                                        ModuleIcon(11, colors.onSurface, Modifier.size(20.dp).graphicsLayer { rotationZ = 180f })
-                                    }
-                                    Text(if (target.first == 2) "开源来源与许可" else settingsTitle(target.second),
-                                        Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold, color = colors.onSurface)
-                                } else Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                    Text(when (target.first) { 1 -> "设置"; 2 -> "关于"; else -> "SleepyLiquid" },
-                                        fontSize = 28.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
-                                    Text(if (target.first == 0) "Cold577 / Lingion" else "SleepyLiquid",
-                                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                LaunchedEffect(scroll) {
+                                    snapshotFlow { scroll.value }.collect { sceneSignal.notifyContentChanged() }
                                 }
-                                when (target.first) {
-                                    1 -> if (target.second == "bottom") {
-                                        CompositionLocalProvider(LocalGlassOptions provides dockOptions) {
-                                            CustomizationSettings(state, target.second) { settingsRoute = it }
+                                val bottomContentPadding = WindowInsets.navigationBars.asPaddingValues()
+                                    .calculateBottomPadding() + NavigationBarSurfaceHeight + 16.dp
+                                CompositionLocalProvider(LocalSettingsPageScroll provides scroll) {
+                                    Column(
+                                        Modifier.fillMaxSize()
+                                            .glasmioHorizontalEdgeToEdge()
+                                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                                            .imePadding().verticalScroll(scroll)
+                                            .padding(glasmioHorizontalContentPadding(PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomContentPadding))),
+                                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                                    ) {
+                                        val title = when {
+                                            isSubpage && page == ModulePage.About -> "开源来源与许可"
+                                            isSubpage -> settingsTitle(settingsRoute)
+                                            page == ModulePage.Home -> "SleepyLiquid"
+                                            else -> page.title
                                         }
-                                    } else CustomizationSettings(state, target.second) { settingsRoute = it }
-                                    2 -> if (target.third) NoticesPage() else AboutScreen { showNotices = true }
-                                    else -> HomeScreen(state)
+                                        ModulePageHeader(title, dark, setDark, sampledBase, if (isSubpage) ::goBack else null)
+                                        when (page) {
+                                            ModulePage.Home -> HomeScreen(state)
+                                            ModulePage.Materials -> MaterialSettings(state)
+                                            ModulePage.Settings -> CustomizationSettings(state, settingsRoute, dark, setDark, ::openSettings)
+                                            ModulePage.About -> if (showNotices) NoticesPage() else AboutScreen { showNotices = true }
+                                        }
+                                    }
                                 }
                             }
                         }
+                        Box(
+                            Modifier.widthIn(max = 560.dp).fillMaxWidth().align(Alignment.BottomCenter)
+                                .navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp)
+                                .height(NavigationBarSurfaceHeight),
+                        ) {
+                            CompositionLocalProvider(
+                                io.github.neoruaa.glasmio.glass.LocalGlassBackdrop provides sampledBase,
+                                LocalGlassOptions provides settingsOptions,
+                                LocalLightweightGlass provides false,
+                            ) {
+                                GlassNavigation(
+                                    backdrop = sampledBase,
+                                    page = page,
+                                    onPage = {
+                                        if (!showSettingsSearch) {
+                                            pageId = it.id
+                                            settingsPath = ""
+                                            showNotices = false
+                                        }
+                                    },
+                                    onSearch = { showSettingsSearch = true },
+                                    searchProgress = searchTransition.progressState,
+                                    forceDarkMaterial = if (dark) true else null,
+                                    onSearchBoundsChanged = { bounds ->
+                                        if (!showSettingsSearch && searchTransition.progressState.value <= 0f) searchSourceBounds = bounds
+                                    },
+                                    modifier = Modifier.fillMaxWidth().height(NavigationBarSurfaceHeight),
+                                )
+                            }
                         }
-                    }
-                }
-                Box(Modifier.align(Alignment.BottomCenter)
-                    .onSizeChanged { navigationHeight = with(density) { it.height.toDp() } }
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 24.dp, vertical = 16.dp).widthIn(max = 520.dp)) {
-                    CompositionLocalProvider(LocalGlassOptions provides dockOptions, LocalLightweightGlass provides false) {
-                        GlassNavigation(sampledScene, dark, page, {
-                            page = it
-                            settingsRoute = ""
-                            showNotices = false
-                        }, Modifier.fillMaxWidth())
                     }
                 }
             }
         }
-
     }
 }
 
-/** Shared opaque page backing; brushes are rebuilt only when size/theme changes. */
-private fun Modifier.settingsPageBackground(background: Color, dark: Boolean): Modifier = drawWithCache {
-    val blue = if (dark) Color(0xff9145b5) else Color(0xffd1a4eb)
-    val lowerCenter = Offset(size.width * .72f, size.height * .92f)
-    val upperCenter = Offset(size.width * .05f, size.height * .29f)
-    val lowerRadius = (size.width * .95f).coerceAtLeast(1f)
-    val upperRadius = (size.width * .8f).coerceAtLeast(1f)
-    val lower = Brush.radialGradient(listOf(blue.copy(alpha = .48f), Color.Transparent), lowerCenter, lowerRadius)
-    val upper = Brush.radialGradient(listOf(blue.copy(alpha = .18f), Color.Transparent), upperCenter, upperRadius)
-    onDrawBehind {
-        drawRect(background)
-        drawCircle(lower, lowerRadius, lowerCenter)
-        drawCircle(upper, upperRadius, upperCenter)
+@Composable
+private fun ModulePageHeader(
+    title: String,
+    dark: Boolean,
+    setDark: (Boolean) -> Unit,
+    backdrop: Backdrop,
+    onBack: (() -> Unit)?,
+) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+        Box(Modifier.fillMaxWidth().height(48.dp)) {
+            if (onBack != null) {
+                GlasmioIconButton(onBack, Modifier.align(Alignment.CenterStart), backdrop = backdrop, size = 44.dp) {
+                    SfIcon("chevron.backward", "返回", mirrored = true)
+                }
+            }
+            GlasmioIconButton({ setDark(!dark) }, Modifier.align(Alignment.CenterEnd), backdrop = backdrop, size = 44.dp) {
+                SfIcon(if (dark) "sun.max" else "moon", if (dark) "切换为浅色" else "切换为深色")
+            }
+        }
+        Text(
+            title,
+            Modifier.padding(start = 4.dp, top = 12.dp).semantics { heading() },
+            style = IosTypography.largeTitle,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
     }
 }
 

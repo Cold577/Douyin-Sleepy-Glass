@@ -21,6 +21,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
@@ -50,22 +52,22 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.geometry.Offset
+import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import io.github.neoruaa.glasmio.ui.GlasmioIconButton
+import io.github.neoruaa.glasmio.core.IosTypography
+import io.github.neoruaa.glasmio.core.LocalGlassColors
+import io.github.neoruaa.glasmio.icons.SfIcon
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.layout.onSizeChanged
 import org.json.JSONObject
 
-internal fun parentSettingsRoute(route: String) = when (route) {
-    "top_order", "drawer_order" -> "top"
-    "top", "bottom", "sidebar", "sidebar_material" -> "layout"
-    "entries", "labels" -> "content"
-    else -> ""
-}
 internal fun settingsTitle(route: String) = when (route) {
     "material" -> "玻璃与颜色"
     "layout" -> "界面布局"
@@ -84,6 +86,8 @@ private val settingsSearchEntries = listOf(
     SettingsSearchEntry("底部沉浸", "内容延伸至系统手势区域", "layout"),
     SettingsSearchEntry("状态栏沉浸", "状态栏透明并跟随顶部明暗调整图标", "layout"),
     SettingsSearchEntry("顶栏与频道", "玻璃 Dock、紧凑 Dock、抽屉与频道顺序", "top"),
+    SettingsSearchEntry("显示频道数量", "调整顶栏展示的频道数量", "top"),
+    SettingsSearchEntry("显示频道抽屉", "打开所有未隐藏频道", "top"),
     SettingsSearchEntry("底栏 Dock", "导航样式、尺寸、发布与快捷按钮", "bottom"),
     SettingsSearchEntry("视频右侧按钮", "头像、点赞、评论、收藏、分享与音乐面板", "sidebar"),
     SettingsSearchEntry("双击确认侧边操作", "点赞、评论、收藏和分享的双击确认", "sidebar"),
@@ -96,52 +100,107 @@ private val settingsSearchEntries = listOf(
 )
 
 @Composable
-private fun ColumnScope.SettingsHome(state: ModuleAppState, navigate: (String) -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
-    val focusManager = LocalFocusManager.current
-    ModuleGlassTextField(query, { query = it }, "搜索设置",
-        placeholder = "搜索沉浸、频道、Dock、评论、双击",
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp))
-    val normalized = query.trim().lowercase()
-    if (normalized.isEmpty()) {
-        SectionHeading("外观材质")
-        SettingsCard {
-            SettingsLink("玻璃与颜色", "液态材质、颜色模式、模糊、折射与省电") { navigate("material") }
+private fun SettingsSettingLink(
+    title: String,
+    detail: String,
+    route: String,
+    trailing: @Composable () -> Unit,
+) {
+    GlasmioListRow(
+        title = title,
+        subtitle = detail,
+        onClick = {},
+        trailing = trailing,
+        showDisclosure = false,
+    )
+}
+
+@Composable
+private fun NumberAccessory(state: ModuleAppState, key: String, min: Int, max: Int, unit: String) {
+    val count = LayoutOptions.number(state.options, key, min, max)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        GlasmioIconButton({ state.setOption(key, (count - 1).coerceAtLeast(min).toString()) },
+            size = 38.dp, enabled = count > min) { SfIcon("minus", "减少数量") }
+        Text("$count$unit", Modifier.widthIn(min = 42.dp), textAlign = TextAlign.Center,
+            style = IosTypography.body, color = LocalGlassColors.current.secondaryContent)
+        GlasmioIconButton({ state.setOption(key, (count + 1).coerceAtMost(max).toString()) },
+            size = 38.dp, enabled = count < max) { SfIcon("plus", "增加数量") }
+    }
+}
+
+@Composable
+private fun ColumnScope.SettingsHome(state: ModuleAppState, dark: Boolean, setDark: (Boolean) -> Unit,
+    navigate: (String) -> Unit) {
+    SettingsSection("外观材质") {
+        SettingSwitch("深色外观", null, dark, onChange = setDark)
+        SettingsDivider()
+        OptionSwitch(state, "始终半透明", null, "render_translucent_only")
+        SettingsDivider()
+        SettingsLink("玻璃与颜色", "液态材质、颜色模式、模糊、折射与省电") { navigate("material") }
+    }
+    SettingsSection("界面布局") {
+        OptionSwitch(state, "显示频道抽屉", "只控制抽屉入口。频道数量设置只影响顶栏展示。", "top_drawer")
+        SettingsDivider()
+        SettingsSettingLink("显示频道数量", "顶栏展示数量。抽屉仍保留所有未隐藏频道。", "top",
+            trailing = { NumberAccessory(state, "top_count", 1, 4, "") })
+        SettingsDivider()
+        SettingsLink("顶栏与频道", "频道顺序、抽屉排列、两侧入口与尺寸") { navigate("top") }
+        SettingsDivider()
+        SettingsLink("主页玻璃与布局", "主页顶栏、底栏与系统沉浸") { navigate("layout") }
+        SettingsDivider()
+        SettingsLink("底栏 Dock", "导航样式、尺寸、发布与快捷按钮") { navigate("bottom") }
+        SettingsDivider()
+        SettingsLink("视频右侧按钮", "头像、点赞、评论、收藏、分享与音乐面板") { navigate("sidebar") }
+    }
+    SettingsSection("内容显示") {
+        SettingsLink("内容与入口", "推荐条、合集、保留的频道和底栏入口") { navigate("content") }
+        SettingsDivider()
+        SettingsLink("标签文字", "修改频道与导航名称") { navigate("labels") }
+    }
+    SettingsSection("交互体验") {
+        SettingsLink("触感与双击动作", "导航触感、全屏双击动作与系统手势") { navigate("interaction") }
+    }
+    SettingsSection("诊断") {
+        SettingSwitch("调试日志", "记录渲染和控件定位信息", state.option("feed_layout_diagnostics") == "true") { state.setOption("feed_layout_diagnostics", it.toString()) }
+        SettingsDivider()
+        SettingSwitch("导出诊断图片", null, state.diagnostics) {
+            state.setBoolean(ModuleSettings.DIAGNOSTICS, it)
         }
-        SectionHeading("界面布局")
-        SettingsCard {
-            SettingsLink("主页玻璃与布局", "顶栏、底栏、右侧控件与系统沉浸") { navigate("layout") }
-        }
-        SectionHeading("内容显示")
-        SettingsCard {
-            SettingsLink("内容与入口", "推荐条、合集、保留的频道和底栏入口") { navigate("content") }
-        }
-        SectionHeading("交互体验")
-        SettingsCard {
-            SettingsLink("触感与双击动作", "导航触感、全屏双击动作与系统手势") { navigate("interaction") }
-        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionHeading("全局重置")
         RestoreDefaults(state)
-        SettingsCard {
-            LauncherIconControl(state)
+        SettingsCard { LauncherIconControl(state) }
+    }
+}
+
+@Composable
+internal fun SettingsSearchResults(query: String, padding: PaddingValues,
+    navigate: (String) -> Unit) {
+    val normalized = query.trim().lowercase()
+    val results = remember(normalized) {
+        settingsSearchEntries.filter { entry ->
+            normalized.isNotEmpty() && (entry.title.contains(normalized, ignoreCase = true) ||
+                entry.detail.contains(normalized, ignoreCase = true))
         }
-        Text("设置自动保存，切回抖音后生效。", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-    } else {
-        val results = settingsSearchEntries.filter { entry ->
-            entry.title.lowercase().contains(normalized) || entry.detail.lowercase().contains(normalized)
-        }.distinctBy { it.title }
+    }
+    Column(
+        Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         if (results.isEmpty()) {
-            Text("没有匹配的设置项。", style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+            Text("没有匹配的设置项", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            SectionHeading("搜索结果")
-            SettingsCard {
+            SettingsSection("搜索结果") {
                 results.forEachIndexed { index, entry ->
-                    if (index > 0) SettingsDivider()
-                    SettingsLink(entry.title, entry.detail) { navigate(entry.route) }
+                    GlasmioListRow(
+                        title = entry.title,
+                        subtitle = entry.detail,
+                        onClick = { navigate(entry.route) },
+                        showDisclosure = true,
+                        showTopSeparator = index > 0,
+                    )
                 }
             }
         }
@@ -149,7 +208,16 @@ private fun ColumnScope.SettingsHome(state: ModuleAppState, navigate: (String) -
 }
 
 @Composable
-internal fun ColumnScope.CustomizationSettings(state: ModuleAppState, route: String, navigate: (String) -> Unit) {
+private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeading(title)
+        SettingsCard(content)
+    }
+}
+
+@Composable
+internal fun ColumnScope.CustomizationSettings(state: ModuleAppState, route: String, dark: Boolean,
+    setDark: (Boolean) -> Unit, navigate: (String) -> Unit) {
     when (route) {
         "material" -> MaterialSettings(state)
         "layout" -> LayoutSettings(state, navigate)
@@ -162,7 +230,7 @@ internal fun ColumnScope.CustomizationSettings(state: ModuleAppState, route: Str
         "entries" -> EntrySettings(state)
         "labels" -> LabelSettings(state)
         "top_order", "drawer_order" -> OrderSettings(state, route)
-        else -> SettingsHome(state, navigate)
+        else -> SettingsHome(state, dark, setDark, navigate)
     }
 }
 
@@ -241,16 +309,12 @@ private fun LauncherIconControl(state: ModuleAppState) {
 
 @Composable
 internal fun SettingsLink(title: String, detail: String, click: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    Row(Modifier.fillMaxWidth().heightIn(min = 72.dp)
-        .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = click)
-        .padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        ModuleIcon(11, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.padding(start = 12.dp).size(18.dp))
-    }
+    GlasmioListRow(
+        title = title,
+        subtitle = detail,
+        onClick = click,
+        showDisclosure = true,
+    )
 }
 
 @Composable
@@ -259,8 +323,8 @@ private fun OptionChoices(state: ModuleAppState, title: String, key: String, cho
     val items = remember(choices) { choices.map { (_, label) ->
         ModuleDockItem(label, -1, labelSize = if (choices.size > 3) 12f else 13f)
     } }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
         androidx.compose.runtime.key(key) {
             val colors = MaterialTheme.colorScheme
@@ -292,7 +356,7 @@ private fun OptionNumber(state: ModuleAppState, title: String, key: String, min:
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(), label = "参数展开")
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().clickable(interactionSource = interaction, indication = null,
-            role = Role.Button, onClick = { expanded = !expanded }).padding(horizontal = 20.dp, vertical = 16.dp),
+            role = Role.Button, onClick = { expanded = !expanded }).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
@@ -310,8 +374,8 @@ private fun OptionNumber(state: ModuleAppState, title: String, key: String, min:
                 fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
             exit = shrinkVertically(expandSpatial, shrinkTowards = Alignment.Top) +
                 fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("调整数值", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -388,7 +452,7 @@ private fun ColumnScope.LayoutSettings(state: ModuleAppState, navigate: (String)
         OptionChoices(state, "频道显示", "top_mode",
             listOf("expanded" to "玻璃 Dock", "collapsed" to "紧凑 Dock", "hidden" to "原生"))
         Text("玻璃 Dock：完整显示菜单、频道胶囊和搜索。紧凑 Dock：频道胶囊收窄，仍保留频道切换。原生：关闭模块顶栏接管。",
-            Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         SettingsDivider()
         OptionSwitch(state, "显示频道抽屉", "四点按钮打开频道列表。", "top_drawer")
@@ -413,7 +477,7 @@ private fun ColumnScope.ContentSettings(state: ModuleAppState, navigate: (String
 }
 
 @Composable
-private fun ColumnScope.MaterialSettings(state: ModuleAppState) {
+internal fun ColumnScope.MaterialSettings(state: ModuleAppState) {
     SectionHeading("渲染与功耗")
     SettingsCard {
         val translucent = state.option("render_translucent_only") == "true"
@@ -434,16 +498,16 @@ private fun ColumnScope.MaterialSettings(state: ModuleAppState) {
             "frosted" -> "背景更柔和，保留细微折射和柔光边缘，关闭色散。默认模糊半径 9 dp。"
             "gaussian" -> "均匀模糊背景，关闭折射与色散。默认模糊半径 14 dp。"
             else -> "保留 Sleepy 原有的透明度、折射和边缘高光。"
-        }, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
+        }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (state.option("render_translucent_only") == "true") {
-            Text("已开启始终半透明。关闭后才会显示所选材质。", Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            Text("已开启始终半透明。关闭后才会显示所选材质。", Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         SettingsDivider()
         OptionChoices(state, "颜色模式", "material_mode", listOf("auto" to "自动（推荐）", "light" to "浅色", "dark" to "深色"))
         Text("自动（推荐）：跟随页面明暗；文字始终按玻璃下的局部背景保持对比。浅色、深色固定玻璃外观。",
-            Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         SettingsDivider()
         OptionNumber(state, "模糊半径", "material_blur", -1, 30, unit = "dp", description = "−1 使用所选材质的默认半径", slider = true)
@@ -459,7 +523,7 @@ private fun ColumnScope.MaterialSettings(state: ModuleAppState) {
         ModuleGlassButton({ state.setOptions(mapOf("material_finish" to "liquid", "material_blur" to "-1",
             "material_refraction" to "100", "material_dispersion" to LayoutOptions.defaults.getValue("material_dispersion"),
             "material_mode" to "auto")) },
-            Modifier.fillMaxWidth().padding(12.dp)) { Text("恢复 Sleepy 默认材质") }
+            Modifier.fillMaxWidth().padding(16.dp)) { Text("恢复 Sleepy 默认材质") }
     }
     SectionHeading("评论区背景")
     SettingsCard {
@@ -474,7 +538,7 @@ private fun ColumnScope.MaterialSettings(state: ModuleAppState) {
                 "opaque" -> "使用不透明底色，遮住评论区后方页面。"
                 "frosted" -> "持续采样评论区后方画面并应用磨砂，最高 60Hz。"
                 else -> "液态效果的观感仍需优化，使用时可能产生延迟和发热。"
-            }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            }, Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (finish == "translucent" || finish == "frosted") {
                 SettingsDivider()
@@ -508,9 +572,9 @@ private fun ColumnScope.TopSettings(state: ModuleAppState, navigate: (String) ->
         OptionChoices(state, "频道显示", "top_mode",
             listOf("expanded" to "玻璃 Dock", "collapsed" to "紧凑 Dock", "hidden" to "原生"))
         SettingsDivider()
-        OptionSwitch(state, "显示频道抽屉", "四点按钮打开频道列表。", "top_drawer")
+        OptionSwitch(state, "显示频道抽屉", "用四点按钮切换到其他频道。", "top_drawer")
         SettingsDivider()
-        OptionNumber(state, "显示频道数量", "top_count", 1, 4, unit = "个")
+        OptionNumber(state, "显示频道数量", "top_count", 1, 4, unit = "个", description = "只调整顶栏展示数量。")
         SettingsDivider()
         SettingsLink("顶栏频道顺序", "调整胶囊内的频道顺序") { navigate("top_order") }
         SettingsDivider()
@@ -578,6 +642,11 @@ private fun ColumnScope.SidebarSettings(state: ModuleAppState, openMaterial: () 
     SettingsCard {
         OptionSwitch(state, "右侧组件玻璃", "四个操作图标沿用 Sleepy 玻璃轮廓，头像和音乐封面可单独设置。", "sidebar_glass")
         SettingsDivider()
+        OptionNumber(state, "图标大小", "sidebar_icon_scale", 70, 130, 5, unit = "%",
+            description = "四个操作图标共用同一尺寸，100% 为原生图标大小。", slider = true)
+        SettingsDivider()
+        OptionSwitch(state, "图标底板", "在四个操作图标下垫一层玻璃底板，关闭后只保留图标本身。", "sidebar_plate")
+        SettingsDivider()
         val material = if (state.option("render_translucent_only") == "true") "始终半透明" else when (state.option("material_finish")) {
             "frosted" -> "磨砂玻璃"
             "gaussian" -> "高斯模糊"
@@ -633,7 +702,7 @@ private fun ColumnScope.InteractionSettings(state: ModuleAppState) {
         OptionChoices(state, "双击动作", "fullscreen_double_tap_action", listOf(
             "like" to "原生点赞", "comment" to "评论", "collect" to "收藏", "share" to "分享"))
         Text("点赞保留抖音原生双击爱心；其他动作在第二次点击后转发当前作品的原生按钮。评论区、Dock 和右侧控件不拦截。",
-            Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall,
+            Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     SectionHeading("触感反馈")
@@ -672,7 +741,7 @@ private fun DockArtworkPicker(state: ModuleAppState) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ModuleGlassButton({ picker.launch(arrayOf("image/*")) }, Modifier.weight(1f), enabled = !busy) { Text("选择图片") }
             ModuleGlassButton({ DockArtwork.reset(context) }, Modifier.weight(1f), enabled = !busy && bitmap != null) { Text("恢复默认") }
         }
@@ -689,6 +758,9 @@ private fun ColumnScope.EntrySettings(state: ModuleAppState) {
         OptionSwitch(state, "隐藏作者头像限时日常", "隐藏作者头像上的日常标记和彩色外圈，保留头像与关注按钮。", "hide_avatar_daily")
         SettingsDivider()
         OptionSwitch(state, "隐藏首页听抖音", "隐藏视频右下角的听抖音入口，保留音乐封面和其他操作。", "hide_feed_listen")
+        SettingsDivider()
+        OptionNumber(state, "视频文案淡化", "caption_dim", 0, 70, 5, unit = "%",
+            description = "降低视频左下角文案的不透明度，0% 保持原生。", slider = true)
     }
     SectionHeading("视频底部")
     SettingsCard {
@@ -725,7 +797,7 @@ private fun ColumnScope.LabelSettings(state: ModuleAppState) {
     var saved by remember { mutableStateOf(false) }
     Text("每个标签最多 8 个字。相同原名称在顶栏、底栏和抽屉中共用修改；只改变显示名称。",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         ModuleGlassButton({
             val value = JSONObject()
             drafts.forEach { (key, label) -> if (label.isNotBlank() && label.trim() != key) value.put(key, label.trim()) }
@@ -821,7 +893,7 @@ private fun ColumnScope.OrderSettings(state: ModuleAppState, key: String) {
         }
     }
     Text("长按三条杠上下拖动，靠近屏幕边缘自动滚动；松手保存一次。也可用无障碍操作上移或下移。",
-        Modifier.padding(horizontal = 20.dp, vertical = 10.dp), style = MaterialTheme.typography.bodySmall,
+        Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
     SettingsCard {
         slots.forEachIndexed { baseIndex, label -> androidx.compose.runtime.key(label) {
@@ -840,17 +912,17 @@ private fun ColumnScope.OrderSettings(state: ModuleAppState, key: String) {
                 if (held) offset.snapTo(target) else offset.animateTo(target, spring(dampingRatio = .78f, stiffness = 520f))
             }
             val lift by animateFloatAsState(if (held) 1f else 0f, spring(.78f, 520f), label = "排序抬起")
-            Row(Modifier.fillMaxWidth().height(72.dp).onSizeChanged { rowHeight = it.height.toFloat() }
+            Row(Modifier.fillMaxWidth().height(52.dp).onSizeChanged { rowHeight = it.height.toFloat() }
                 .zIndex(if (held) 2f else 0f).graphicsLayer {
                     translationY = if (held) target else offset.value
                     scaleX = 1f + lift * .018f; scaleY = scaleX
                 }.background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = lift * .88f), RoundedCornerShape(20.dp))
                 .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface)
+                Text(label, Modifier.weight(1f), style = IosTypography.body,
+                    color = LocalGlassColors.current.content)
                 val lineColor = MaterialTheme.colorScheme.onSurfaceVariant
                 var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                Canvas(Modifier.size(48.dp).onGloballyPositioned { coordinates = it }
+                Canvas(Modifier.width(38.dp).fillMaxHeight().onGloballyPositioned { coordinates = it }
                     .semantics {
                         contentDescription = "拖动排序$label，第${at + 1}项"
                         customActions = listOf(
@@ -876,13 +948,13 @@ private fun ColumnScope.OrderSettings(state: ModuleAppState, key: String) {
                             onDragCancel = { dragging = null; items = initial })
                     }) {
                     repeat(3) { row -> drawLine(lineColor,
-                        Offset(size.width * .3f, size.height * (.35f + row * .15f)),
-                        Offset(size.width * .7f, size.height * (.35f + row * .15f)),
+                        Offset(size.width * .28f, size.height * (.30f + row * .20f)),
+                        Offset(size.width * .72f, size.height * (.30f + row * .20f)),
                         strokeWidth = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round) }
                 }
             }
         } }
         ModuleGlassButton({ dragging = null; items = state.labels; state.setOption(key, "") },
-            Modifier.fillMaxWidth().padding(12.dp)) { Text("恢复默认排序") }
+            Modifier.fillMaxWidth().padding(16.dp)) { Text("恢复默认排序") }
     }
 }

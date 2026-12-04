@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassStyle
+import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
 
 /** Module bridge for Sleepy's GlassButtons regular material and GlassPressMotion.
  * Source: Kerry1020/sleepy e6b69c2592824f9ebba016a15635449141d5b078,
@@ -52,29 +53,25 @@ internal fun ModuleGlassButton(onClick: () -> Unit, modifier: Modifier = Modifie
             if (selected) it.copy(tint = colors.primary.copy(alpha = .12f)) else it
         }
     }
-    val interaction = interactionSource ?: remember { MutableInteractionSource() }
-    val motion = rememberGlassPressMotion(interaction, enabled)
     Box(modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-        .semantics { this.selected = selected }
-        .clickable(interactionSource = interaction, indication = null, enabled = enabled,
-            role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        Row(Modifier.then(if (bodySize != null) Modifier.size(bodySize.dp)
-            else if (fillBody) Modifier.fillMaxWidth() else Modifier)
-            .defaultMinSize(minHeight = 34.dp).offset(x = bodyOffsetX.dp)
-            .moduleGlass(lightweight, translucentTint(dark, .28f), backdrop, { CircleShape }, effects = {
-            renderModuleGlass(context, material.copy(rim = material.rim + motion.lift.value * .06), options)
-        }, layerBlock = {
-            // Share the transform with the optical sampler so the background
-            // stays at screen scale while the button swells around its center.
-            val growth = pressGrowthDp.dp.toPx() / size.maxDimension.coerceAtLeast(1f)
-            scaleX = 1f + motion.lift.value * growth
-            scaleY = scaleX
-            alpha = if (enabled) 1f else .45f
-        })
-            .padding(horizontal = if (compact) 10.dp else 16.dp, vertical = if (compact) 10.dp else 8.dp),
-            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            CompositionLocalProvider(LocalContentColor provides (contentColor ?: colors.onSurface)) {
-                ProvideTextStyle(MaterialTheme.typography.labelLarge) { content() }
+        .semantics { this.selected = selected }, contentAlignment = Alignment.Center) {
+        ModuleGlasmioSurface(
+            Modifier.fillMaxSize(),
+            backdrop,
+            { CircleShape },
+            NavigationGlassMaterial.RegularMedium,
+            enabled = enabled,
+            navigationSurfaceColor = if (selected) colors.primary.copy(alpha = .12f) else null,
+            onClick = if (enabled) onClick else null,
+        ) {
+            Row(
+                Modifier.padding(horizontal = if (compact) 10.dp else 16.dp, vertical = if (compact) 10.dp else 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CompositionLocalProvider(LocalContentColor provides (contentColor ?: colors.onSurface)) {
+                    ProvideTextStyle(MaterialTheme.typography.labelLarge) { content() }
+                }
             }
         }
     }

@@ -1,37 +1,25 @@
 package io.github.cold577.sleepydouyin
 
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.neoruaa.glasmio.core.IosTypography
+import io.github.neoruaa.glasmio.core.LocalGlassColors
+import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.glass.render.Backdrop
-import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
-import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
-import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
-import com.lingion.sleepy.ui.component.liquidglass.BackdropContentSignal
-import com.lingion.sleepy.ui.component.liquidglass.notifyBackdropDraw
-import com.lingion.sleepy.ui.component.liquidglass.withContentSignal
-import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassStyle
-import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassRim
+import io.github.neoruaa.glasmio.preference.GlasmioSwitchPreference
+import io.github.neoruaa.glasmio.ui.GlasmioSectionTitle
+import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
 
 internal val LocalSettingsBackdrop = staticCompositionLocalOf<Backdrop> { error("Settings backdrop is required") }
 internal val LocalSettingsControlBackdrop = staticCompositionLocalOf<Backdrop> { error("Card material backdrop is required") }
@@ -40,51 +28,39 @@ internal val LocalModuleDark = staticCompositionLocalOf { false }
 @Composable
 internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     val backdrop = LocalSettingsBackdrop.current
-    val dark = LocalModuleDark.current
-    val boundary = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (dark) .30f else .55f)
-    val cardTint = if (dark) Color(0xFF1C1224).copy(alpha = .58f) else Color(0xFFFFFFFF).copy(alpha = .62f)
-    Box(Modifier.fillMaxWidth()) {
-        // Flat translucent surface by request: no backdrop sampling, no shader,
-        // no extra layer. Keeps the settings list crisp instead of grey and muddy.
-        Box(Modifier.matchParentSize().background(cardTint, RoundedCornerShape(24.dp)))
-        Box(Modifier.matchParentSize().border(.75.dp, boundary, RoundedCornerShape(24.dp)))
-        CompositionLocalProvider(LocalSettingsControlBackdrop provides backdrop) {
-            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), content = content)
+    CompositionLocalProvider(
+        LocalSettingsControlBackdrop provides backdrop,
+        LocalGlassBackdrop provides backdrop,
+    ) {
+        GlasmioGroupedList {
+            Column(Modifier.fillMaxWidth(), content = content)
         }
     }
 }
 
 @Composable
 internal fun SectionHeading(text: String) {
-    Text(text, Modifier.padding(start = 4.dp, top = 10.dp),
-        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    GlasmioSectionTitle(text, Modifier.semantics { heading() })
 }
 
 @Composable
 internal fun SettingSwitch(title: String, detail: String?, checked: Boolean, enabled: Boolean = true,
     onChange: (Boolean) -> Unit) {
-    val interactions = remember { MutableInteractionSource() }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 15.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Column(Modifier.weight(1f).clickable(interactionSource = interactions, indication = null,
-            enabled = enabled, onClick = { onChange(!checked) }),
-            verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .45f))
-            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else .5f))
-        }
-        SleepyToggle(checked = checked, onCheckedChange = onChange, enabled = enabled, interactionSource = interactions,
-            modifier = Modifier.semantics { contentDescription = title },
-            colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary,
-                checkedThumbColor = MaterialTheme.colorScheme.onPrimary))
+    CompositionLocalProvider(LocalGlassBackdrop provides LocalSettingsControlBackdrop.current) {
+        GlasmioSwitchPreference(
+            title = { Text(title) },
+            description = detail,
+            checked = checked,
+            onCheckedChange = onChange,
+            isEnabled = enabled,
+            showTopSeparator = false,
+        )
     }
 }
 
 @Composable
 internal fun SettingsDivider() {
-    HorizontalDivider(Modifier.padding(horizontal = 20.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f))
+    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = LocalGlassColors.current.separator)
 }
 
 @Composable
@@ -99,7 +75,7 @@ internal fun StatusBadge(text: String, confirmed: Boolean = false) {
 
 /** Official Lucide outline icons, imported with their license and pinned provenance. */
 @Composable
-internal fun ModuleIcon(kind: Int, color: Color, modifier: Modifier = Modifier) {
+internal fun ModuleIcon(kind: Int, color: Color, modifier: Modifier = Modifier, drawSize: Dp = 23.dp) {
     val resource = when (kind) {
         0 -> R.drawable.ic_lucide_house
         1 -> R.drawable.ic_lucide_sliders_horizontal
@@ -118,5 +94,5 @@ internal fun ModuleIcon(kind: Int, color: Color, modifier: Modifier = Modifier) 
         14 -> R.drawable.ic_lucide_forward
         else -> R.drawable.ic_lucide_house
     }
-    Icon(painterResource(resource), contentDescription = null, tint = color, modifier = modifier.size(23.dp))
+    Icon(painterResource(resource), contentDescription = null, tint = color, modifier = modifier.size(drawSize))
 }
