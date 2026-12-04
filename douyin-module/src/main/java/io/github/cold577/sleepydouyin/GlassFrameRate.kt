@@ -70,6 +70,20 @@ internal class GlassFrameRate(private val window: Window) {
         const val MIN_HZ = 60f
         const val MAX_HZ = 120f
         const val COMMENT_MAX_HZ = 60f
+        /**
+         * Backdrop capture ceiling for the feed. Douyin's video and the page under the Dock
+         * change at 30–60fps, so capturing every display tick bought no visible detail and
+         * cost a Surface read plus a composition on each one; measured at ~114Hz that kept a
+         * core busy and made the Dock stutter. The window still votes for the display rate.
+         */
+        const val CAPTURE_MAX_HZ = 60f
+        /**
+         * Ceiling while the finger is on the Dock. The lens follows the pointer at the display
+         * rate, so a 60Hz capture made the glass arrive one or two frames behind the moving
+         * platter on a 90/120Hz panel. Reads are the expensive part, so this only lifts while
+         * a gesture is held and drops back the moment it ends.
+         */
+        const val CAPTURE_GESTURE_MAX_HZ = 90f
         private val minField = runCatching { WindowManager.LayoutParams::class.java.getField("preferredMinDisplayRefreshRate") }.getOrNull()
         private val maxField = runCatching { WindowManager.LayoutParams::class.java.getField("preferredMaxDisplayRefreshRate") }.getOrNull()
 
@@ -77,8 +91,12 @@ internal class GlassFrameRate(private val window: Window) {
             if (android.os.Build.VERSION.SDK_INT >= 35) view.setRequestedFrameRate(rate)
         }
 
-        fun samplingHz(view: View): Float = (view.display?.refreshRate ?: MIN_HZ)
-            .takeIf { it.isFinite() && it > 0f }?.coerceIn(MIN_HZ, MAX_HZ) ?: MIN_HZ
+        internal fun captureSamplingHz(refreshRate: Float?, gesture: Boolean = false): Float = (refreshRate
+            ?.takeIf { it.isFinite() && it > 0f } ?: MIN_HZ)
+            .coerceAtMost(if (gesture) CAPTURE_GESTURE_MAX_HZ else CAPTURE_MAX_HZ)
+
+        fun captureSamplingHz(view: View, gesture: Boolean = false): Float =
+            captureSamplingHz(view.display?.refreshRate, gesture)
 
         fun commentSamplingHz(view: View): Float = commentSamplingHz(view.display?.refreshRate)
 

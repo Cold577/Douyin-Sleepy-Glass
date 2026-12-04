@@ -16,7 +16,16 @@ internal data class PaneDockSpec(
     val onDrawer: (() -> Unit)? = null, val settings: ModuleSettings.Appearance = ModuleSettings.Appearance(),
     val detachedIndex: Int = -1, val publishLabel: String = "发布", val publishSelected: Boolean = false,
     val shortcut: DockAction? = null, val onWindowSwipe: ((Int) -> Unit)? = null,
-)
+) {
+    fun withInlineChannelDrawer(): PaneDockSpec {
+        val open = onDrawer ?: return this
+        return copy(
+            items = listOf(ModuleDockItem("全部频道", 10, showLabel = false, demoIconSize = 15f)) + items,
+            selected = if (selected >= 0) selected + 1 else -1,
+            onSelect = { index -> if (index == 0) open() else onSelect(index - 1) },
+        )
+    }
+}
 
 /** Retains native navigation targets and real unread counts. */
 internal class HostDockBinding(val native: View, val pane: GlassPane?, private val compact: Boolean,
@@ -184,7 +193,12 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
             description.put("state", "native-fallback-incomplete-catalog")
             return
         }
-        val canShowUnselected = compact && hostIds.homeFeedPager != 0 && nextCatalog.size >= 2
+        val canShowUnselected = canShowUnselectedCompactDock(
+            compact = compact,
+            hasHomeFeedPager = hostIds.homeFeedPager != 0,
+            channelCount = nextCatalog.size,
+            drawerEnabled = settings.flag("top_drawer"),
+        )
         if (entries.isEmpty() || (!compact && entries.size !in 3..5) || (selectedEntry == null && !canShowUnselected)) {
             if (presenting && native.isAttachedToWindow &&
                 (targets.any { it.isAttachedToWindow } || now - lastHealthyAt <= TRANSITION_GRACE_MS)) {
@@ -250,14 +264,13 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         val style = settings.option("bottom_style")
         val items = window.map { (target, label, _) ->
             val badge = if (compact) null else readBadge(target, now)
-            val count = badge?.text
             val icon = if (compact || style == "text") -1 else when (label) {
                 "首页" -> 0; "商城" -> 4; "朋友" -> 8; "消息" -> 5; "我" -> 6; else -> 0
             }
-            // Keep the native unread state, but present messages as a red dot.
+            // Keep the native unread state, but present every count as a plain red dot.
             // Match the original destination before applying a custom label.
             ModuleDockItem(LayoutOptions.renamed(settings.options, label), icon, badge != null,
-                if (label == "消息") null else count,
+                null,
                 labelSize = if (compact) 12.5f else if (style == "both") 10f else 14f,
                 showLabel = compact || style == "text" || style == "both",
                 iconSize = if (style == "both") 19f else 20f,
@@ -390,3 +403,11 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         const val TRANSITION_GRACE_MS = 600L
     }
 }
+
+internal fun canShowUnselectedCompactDock(
+    compact: Boolean,
+    hasHomeFeedPager: Boolean,
+    channelCount: Int,
+    drawerEnabled: Boolean,
+): Boolean = compact && hasHomeFeedPager &&
+    (channelCount >= 2 || channelCount == 1 && drawerEnabled)
