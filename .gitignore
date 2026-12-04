@@ -13,3 +13,18 @@
 *.keystore
 .env
 .env.*
+# 诊断截图 / UI 转储 / 临时导出，只留本地证据，不进仓库
+/*.png
+/*.jpg
+/*.xml
+/*.json
+/*.log
+/*.db
+/*.idsig
+/*.zip
+/*.jar
+/outputs/
+/*.webp
+/glasmio-*-sources/
+/*.webp
+/*.txt

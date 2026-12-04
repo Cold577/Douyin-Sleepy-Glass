@@ -611,8 +611,6 @@ data class LiquidGlassStyle(
             if (style.haze == 0.0 && style.dispersion == 0.0) return style
             return style.copy(
                 blur = if (style.haze > 0.0) style.hazeBlur else style.blur,
-                haze = 0.0,
-                hazeBlur = 0.0,
                 dispersion = 0.0,
             )
         }

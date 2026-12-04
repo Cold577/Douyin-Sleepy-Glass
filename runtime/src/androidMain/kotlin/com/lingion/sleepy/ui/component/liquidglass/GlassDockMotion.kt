@@ -22,11 +22,16 @@ object NativeDockPosition {
 class GlassDockMotion(initialPosition: Float) {
     val position = SpringState(initialPosition)
     val lift = SpringState(0f)
+    val lensLift = SpringState(0f)
     val swell = SpringState(0f)
     val pull = SpringState(0f)
     val jelly = SpringState(0f, rest = FlClashDockPhysics.JELLY_REST)
     val glow = SpringState(0f)
     val glowSpread = SpringState(0f)
+    /** Glasmio 底栏的按下/松手弹簧，按 platter 宽度写入，下一次 press/release 生效。 */
+    var pressSpring: SpringDescription = FlClashSprings.pressSpringFor(0f)
+    var releaseSpring: SpringDescription = FlClashSprings.releaseSpringFor(0f)
+    var releasePositionTolerance = 0f
     private val parentMotion = NativeDockParentMotion()
     val parentTranslation: SpringState get() = parentMotion.translation
     var dropping by mutableStateOf(false)
@@ -48,6 +53,8 @@ class GlassDockMotion(initialPosition: Float) {
     private var activeEpoch: Long? = null
     private var inputHeld = false
     private var inputDragging = false
+    private var lensLiftAgeSeconds = 0f
+    private var lensReleasePending = false
     var requestedPosition by mutableFloatStateOf(initialPosition)
         private set
     var glowAt by mutableStateOf(Offset.Zero)
@@ -123,9 +130,12 @@ class GlassDockMotion(initialPosition: Float) {
                 previouslyHeld = true
                 dragDeformation.beginDirect()
                 glowAt = input.glowAt
-                position.springTo(input.target, FlClashSprings.TravelSpring)
-                lift.springTo(1f, FlClashSprings.LiftSpring)
-                swell.springTo(1f, FlClashSprings.PressSpring)
+                position.springTo(input.target, FlClashSprings.NavigationTrackingCenter)
+                lift.springTo(1f, pressSpring)
+                lensLiftAgeSeconds = 0f
+                lensReleasePending = false
+                lensLift.springTo(1f, FlClashSprings.LensLift)
+                swell.springTo(1f, pressSpring)
                 glowSpread.jumpTo(0f)
                 glow.springTo(1f, FlClashSprings.GlowInSpring)
             }
@@ -134,7 +144,7 @@ class GlassDockMotion(initialPosition: Float) {
                 inputDragging = true
                 glowAt = input.glowAt
                 pull.springTo(input.pull, FlClashSprings.TrackSpring)
-                position.springTo(input.target, NativeDockPosition.FollowSpring)
+                position.springTo(input.target, FlClashSprings.NavigationTrackingCenter)
             }
             is Input.Glow -> {
                 if (activeEpoch != input.epoch) return
@@ -145,8 +155,10 @@ class GlassDockMotion(initialPosition: Float) {
                 activeEpoch = null
                 inputHeld = false
                 inputDragging = false
-                dropping = true
-                position.springTo(input.target, FlClashSprings.TravelSpring)
+                dropping = false
+                lensReleasePending = true
+                position.springTo(input.target, FlClashSprings.NavigationRestingCenter)
+                lift.springTo(0f, releaseSpring)
                 lowerAccessories()
             }
             is Input.Cancel -> cancelPhysicalInput(input.target)
@@ -158,10 +170,10 @@ class GlassDockMotion(initialPosition: Float) {
     }
 
     private fun lowerAccessories() {
-        pull.springTo(0f, FlClashSprings.PressSpring)
+        pull.springTo(0f, releaseSpring)
         glow.springTo(0f, FlClashSprings.GlowOutSpring)
         glowSpread.springTo(1f, FlClashSprings.GlowOutSpring)
-        swell.springTo(0f, FlClashSprings.PressSpring)
+        swell.springTo(0f, releaseSpring)
     }
 
     private fun cancelPhysicalInput(target: Float) {
@@ -169,8 +181,11 @@ class GlassDockMotion(initialPosition: Float) {
         inputHeld = false
         inputDragging = false
         dropping = false
-        position.springTo(target, FlClashSprings.TravelSpring)
-        lift.springTo(0f, FlClashSprings.LiftSpring)
+        position.springTo(target, FlClashSprings.NavigationRestingCenter)
+        lift.springTo(0f, releaseSpring)
+        lensReleasePending = false
+        lensLiftAgeSeconds = 0f
+        lensLift.jumpTo(0f)
         lowerAccessories()
     }
 
@@ -188,7 +203,8 @@ class GlassDockMotion(initialPosition: Float) {
 
     val isRunning: Boolean
         get() = dropping || position.isRunning || lift.isRunning || swell.isRunning ||
-            pull.isRunning || jelly.isRunning || glow.isRunning || glowSpread.isRunning || parentTranslation.isRunning
+            lensLift.isRunning || pull.isRunning || jelly.isRunning || glow.isRunning ||
+            glowSpread.isRunning || parentTranslation.isRunning || lensReleasePending
 
     fun needsFrame(dragging: Boolean, scaleFactor: Float): Boolean =
         isRunning || dragging && scaleFactor > 0f
@@ -218,6 +234,7 @@ class GlassDockMotion(initialPosition: Float) {
         }
         position.tickDelta(scaledDelta)
         lift.tickDelta(scaledDelta)
+        lensLift.tickDelta(scaledDelta)
         swell.tickDelta(scaledDelta)
         pull.tickDelta(scaledDelta)
         glow.tickDelta(scaledDelta)
@@ -234,13 +251,15 @@ class GlassDockMotion(initialPosition: Float) {
             jelly.jumpTo(0f)
         }
 
-        // Normal motion still lowers only after rising and approaching its destination.
-        if (dropping && !held) {
-            val nearTarget = abs(position.target - position.value) <= FlClashDockPhysics.LIFT_RELEASE
-            if (nearTarget && (lift.value >= FlClashDockPhysics.LIFT_SNAP || !lift.isRunning && lift.value > 0f)) {
-                dropping = false
-                lift.springTo(0f, FlClashSprings.LiftSpring)
-            }
+        if (lensLift.target > 0f) {
+            lensLiftAgeSeconds = (lensLiftAgeSeconds + scaledDelta.toFloat()).coerceAtMost(.22f)
+        }
+        if (lensReleasePending &&
+            lensLiftAgeSeconds >= .22f &&
+            abs(position.target - position.value) <= releasePositionTolerance
+        ) {
+            lensReleasePending = false
+            lensLift.springTo(0f, FlClashSprings.LensLift)
         }
     }
 
@@ -248,6 +267,7 @@ class GlassDockMotion(initialPosition: Float) {
         previouslyHeld = held
         position.jumpTo(position.target)
         lift.jumpTo(if (held) 1f else 0f)
+        lensLift.jumpTo(if (held) 1f else 0f)
         swell.jumpTo(if (held) 1f else 0f)
         pull.jumpTo(if (held) pull.target else 0f)
         jelly.jumpTo(0f)
@@ -257,5 +277,7 @@ class GlassDockMotion(initialPosition: Float) {
         glow.jumpTo(if (held) 1f else 0f)
         glowSpread.jumpTo(if (held) glowSpread.target else 1f)
         dropping = false
+        lensReleasePending = false
+        lensLiftAgeSeconds = 0f
     }
 }

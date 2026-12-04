@@ -89,7 +89,7 @@ private fun GlassLab() {
                 }
                 Spacer(Modifier.weight(1f))
                 val style=LiquidGlassStyle.regular(colors,dark)
-                Box(Modifier.fillMaxWidth().height(180.dp).drawPlainBackdrop(scene,{RoundedCornerShape(28.dp)},effects={liquidGlass(context,style)}),contentAlignment=Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(180.dp).drawPlainBackdrop(scene,{RoundedCornerShape(28.dp)},effects={liquidGlass(context,style,dark)}),contentAlignment=Alignment.Center) {
                     Text("Runtime material preview",color=if(dark) Color.White else Color.Black,style=MaterialTheme.typography.titleLarge)
                 }
                 MotionPreview(scene,dark)
@@ -121,6 +121,6 @@ private fun MotionPreview(scene: Backdrop, dark: Boolean) {
     },contentAlignment=Alignment.Center) {
         Box(Modifier.size(64.dp,28.dp).background(colors.surfaceVariant,RoundedCornerShape(50)))
         Box(Modifier.size(64.dp,28.dp).background(colors.primary.copy(alpha=motion.position.value.coerceIn(0f,1f)),RoundedCornerShape(50)))
-        Box(Modifier.offset(x=(-11f+22f*motion.position.value).dp).size((37f+21f*lift).dp,(24f+14.3333f*lift).dp).drawPlainBackdrop(scene,{RoundedCornerShape(50)},effects={liquidGlass(context,style.scale(motion.lift.toDouble()))}).background(Color.White.copy(alpha=1f-motion.lift),RoundedCornerShape(50)))
+        Box(Modifier.offset(x=(-11f+22f*motion.position.value).dp).size((37f+21f*lift).dp,(24f+14.3333f*lift).dp).drawPlainBackdrop(scene,{RoundedCornerShape(50)},effects={liquidGlass(context,style.scale(motion.lift.toDouble()),dark)}).background(Color.White.copy(alpha=1f-motion.lift),RoundedCornerShape(50)))
     }
 }

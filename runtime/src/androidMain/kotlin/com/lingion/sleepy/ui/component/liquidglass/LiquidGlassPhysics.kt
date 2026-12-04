@@ -302,6 +302,45 @@ class SpringState(
  * FlClash 导航栏全部弹簧预设 (逐字对齐 `navigation_dock.dart:59-100`)。
  */
 object FlClashSprings {
+    /**
+     * Glasmio `GlassBottomBar` 的底栏按压与松手弹簧，按 platter 宽度插值。
+     * stiffness = (2π / response)²，单位质量；duration 不参与求解。
+     */
+    private fun fromResponse(damping: Float, response: Float): SpringDescription {
+        val omega = 2.0 * PI / response
+        return SpringDescription.withDampingRatio(mass = 1.0, stiffness = omega * omega,
+            ratio = damping.toDouble())
+    }
+
+    /** 按下：damping 固定 .625，response 0.262→0.314 s。 */
+    fun pressSpringFor(flex: Float): SpringDescription {
+        val f = flex.coerceIn(0f, 1f)
+        return fromResponse(.625f, .262f + (.314f - .262f) * f)
+    }
+
+    /**
+     * 松手：damping .375→.6，response 0.4→0.36 s。`momentum = true` 时
+     * 按苹果动效基线收敛（damping .8，response 0.3s）：拖拽/甩动本身携带
+     * 动量，允许一次小幅过冲后立即停住；纯点按仍走原来的无过冲曲线。
+     */
+    fun releaseSpringFor(flex: Float, momentum: Boolean = false): SpringDescription {
+        val f = flex.coerceIn(0f, 1f)
+        if (momentum) return fromResponse(.8f, .3f)
+        return fromResponse(.375f + (.6f - .375f) * f, .4f + (.36f - .4f) * f)
+    }
+
+    /** 按住跟手：iOS 导航交互跟踪，damping .85、response 0.08 s。 */
+    val TrackingSpring: SpringDescription = fromResponse(.85f, .08f)
+
+    /** Glasmio `NavigationTabMotion.LensLift`：临界阻尼，response 0.25 s。 */
+    val LensLift: SpringDescription = fromResponse(1f, .25f)
+
+    /** Glasmio 底栏选中镜片跟手移动：damping .85、response 0.20 s。 */
+    val NavigationTrackingCenter: SpringDescription = fromResponse(.85f, .20f)
+
+    /** Glasmio 底栏松手归位：damping .85、response 0.40 s。 */
+    val NavigationRestingCenter: SpringDescription = fromResponse(.85f, .40f)
+
     /** 120ms 弹性追踪过拖 */
     val TrackSpring = SpringDescription.withDurationAndBounce(
         durationMs = 120L,
