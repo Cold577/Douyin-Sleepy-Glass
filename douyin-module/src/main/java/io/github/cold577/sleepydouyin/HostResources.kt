@@ -252,6 +252,13 @@ internal class HostResourceIds(resources: Resources) {
     val share = HostResources.id(resources, "share_action")
     val feedImage = HostResources.id(resources, "x5b")
     val mallHost = HostResources.id(resources, "yaq")
+    /**
+     * The feed caption (文案). Its entry name is not obfuscated across these releases, so it
+     * resolves by name once here rather than through the per-version role tables.
+     */
+    val videoDesc = runCatching {
+        resources.getIdentifier("desc", "id", DouyinModule.TARGET)
+    }.getOrDefault(0)
     val bottomLabel = HostResources.id(resources, "0p0")
     val dockDestination = HostResources.id(resources, "1os")
     val dockDestination413 = HostResources.id(resources, "dock_destination_413")

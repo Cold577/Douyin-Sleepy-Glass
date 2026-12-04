@@ -64,7 +64,14 @@ internal class TopBarLayout {
 
     private fun applyPressScale(name: String, icon: View) {
         val original = scales[icon] ?: return
-        val growth = 1f + (presses[name]?.lift?.value ?: 0f) * .075f
+        // The side glyph follows the same Glasmio navigation platter rule as the Dock:
+        // a fixed optical lift normalised by the glyph's own long side, so the growth
+        // reads identically at every user icon scale.
+        val lift = presses[name]?.lift?.value ?: 0f
+        val bounds = Rect().also { icon.getGlobalVisibleRect(it) }
+        val density = icon.resources.displayMetrics.density
+        val diameterDp = maxOf(1, minOf(bounds.width(), bounds.height())).toFloat() / density
+        val growth = glasmioPlatterPressScale(diameterDp, diameterDp, lift)
         icon.scaleX = original.first * .72f * growth
         icon.scaleY = original.second * .72f * growth
     }
@@ -229,7 +236,8 @@ internal class TopBarLayout {
             val gap = (8 * density).roundToInt()
             val left = (result["top-menu"]?.right ?: gap) + gap
             val right = (result["top-search"]?.left ?: container.width - gap) - gap
-            val count = minOf(settings.number("top_count", 1, 4), labels.count { it !in settings.hiddenLabels })
+            val visibleLabelCount = labels.count { it !in settings.hiddenLabels }
+            val count = minOf(settings.number("top_count", 1, 4), visibleLabelCount)
             val minimumWidth = (96 * density).roundToInt()
             val drawerWidth = if (settings.flag("top_drawer")) 48 else 0
             if (count > 0 && right - left >= minimumWidth) {

@@ -50,6 +50,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
     private var liveFrameReady = false
     private val liveGlass = LiveGlassScene()
     private val livePlaceholders = HashSet<GlassPane>()
+    private var liveTranslucent = false
     private var reportedLiveEpoch = -1L
     private var liveBackdrop = LocalBackdrop(emptyList())
     private var liveBackdropSource: View? = null
@@ -74,9 +75,14 @@ internal class VideoSampler(private val root: View, private val report: (String)
     private var swipeSaver = false
     private var swipeInFeed = false
     private var swipeResumeAt = 0L
-    private var dockBackdropHeld = false
     private var feedDragging = false
     private var feedSettlesAt = 0L
+    /**
+     * Set while a finger is on the Dock. The backdrop capture ceiling lifts from
+     * [GlassFrameRate.CAPTURE_MAX_HZ] to [GlassFrameRate.CAPTURE_GESTURE_MAX_HZ] so the glass
+     * keeps up with the lens; it clears on release so idle sampling stays cheap.
+     */
+    private var dockGestureActive = false
     private val inFlight: Int get() = producerSlots.values.sumOf { slots -> slots.count { it.busy } }
     private var framePending = false
     private var dirty = false
@@ -117,12 +123,22 @@ internal class VideoSampler(private val root: View, private val report: (String)
     private var metricCoveredPanes = 0
     private var lastMetrics = JSONObject()
     private val next = Runnable { request() }
+    /**
+     * Live mode keeps sampling stopped, so the plain [next] hop can never observe the room
+     * ending: only [capture] re-evaluates the scene and clears [liveTranslucent]. Re-checking
+     * through [request] dead-ends in that same throttle branch forever, which is why the bars
+     * stayed translucent after leaving a live card.
+     */
+    private val liveRecheck: Runnable = Runnable {
+        capture()
+        if (liveTranslucent && !handler.hasCallbacks(liveRecheck)) handler.postDelayed(liveRecheck, 250L)
+    }
     private val frame = Choreographer.FrameCallback { time ->
         framePending = false
         if (active && root.hasWindowFocus()) {
             val commentOnly = panes.size == 1 && panes.first().name == "comment-sheet"
             val samplingHz = if (commentOnly) GlassFrameRate.commentSamplingHz(root)
-                else GlassFrameRate.samplingHz(root)
+                else GlassFrameRate.captureSamplingHz(root, dockGestureActive)
             val frameNs = (1_000_000_000.0 / samplingHz).toLong()
             if (time + 500_000L < nextFrameTime) {
                 if (commentOnly) {
@@ -262,7 +278,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
             }
             this.source = source
             this.panes = panes
-            if (renderingSuppressed()) panes.forEach { it.showLightweight() }
+            if (liveTranslucent || renderingSuppressed()) panes.forEach { it.showLightweight() }
             this.paneMedia = media
             this.mediaCandidates = mediaCandidates
             this.liveFeedPage = liveFeedPage
@@ -289,16 +305,25 @@ internal class VideoSampler(private val root: View, private val report: (String)
         request()
     }
     fun onHostDraw() {
-        if (!dockBackdropHeld) { dirty = true; request() }
+        // Every pane, the Dock band included, keeps receiving backdrop ticks while a
+        // finger stays on the bar. The glass has to follow the page underneath it.
+        dirty = true
+        request()
     }
 
-    fun holdDockBackdrop(held: Boolean) {
-        if (dockBackdropHeld == held) return
-        dockBackdropHeld = held
-        if (!held) request()
+    /**
+     * Raise or lower the backdrop capture ceiling for as long as the finger is on the Dock.
+     * Only the throttle changes; no extra work is scheduled here.
+     */
+    fun dockGesture(active: Boolean) {
+        if (dockGestureActive == active) return
+        dockGestureActive = active
+        if (active) request()
     }
+
     private fun cancelScheduled() {
         handler.removeCallbacks(next)
+        handler.removeCallbacks(liveRecheck)
         if (framePending) choreographer.removeFrameCallback(frame)
         framePending = false
     }
@@ -309,11 +334,12 @@ internal class VideoSampler(private val root: View, private val report: (String)
         completedFrames.clear(); completedSerial.clear()
         lastLiveComposeAt = 0L; lastLiveJobs = emptyList(); lastSources = emptyList()
         liveFrameReady = false
+        liveTranslucent = false
         liveGlass.reset(); livePlaceholders.clear(); liveBackdropSource = null
         liveBackdrop = LocalBackdrop(emptyList())
         publishedInputs.clear()
-        dockBackdropHeld = false
         feedDragging = false; feedSettlesAt = 0L; swipeInFeed = false; swipeResumeAt = 0L
+        dockGestureActive = false
         pulseUntil = 0
         carouselDragging = false
         carouselSettlesAt = 0
@@ -347,6 +373,10 @@ internal class VideoSampler(private val root: View, private val report: (String)
     }
     fun request() {
         if (!active || framePending || panes.isEmpty() || !root.hasWindowFocus() || isCarouselMoving() || playbackBackdropHeld) return
+        if (liveTranslucent) {
+            if (!handler.hasCallbacks(liveRecheck)) handler.postDelayed(liveRecheck, 250L)
+            return
+        }
         if (renderingSuppressed()) {
             if (!alwaysTranslucent && !feedDragging && !handler.hasCallbacks(next))
                 handler.postDelayed(next, (swipeResumeAt - SystemClock.uptimeMillis()).coerceAtLeast(1L))
@@ -382,9 +412,8 @@ internal class VideoSampler(private val root: View, private val report: (String)
         return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bands[pane] = it }
     }
 
-    private fun jobs(): List<Pair<GlassPane, Rect>> = panes.mapNotNull { pane ->
-        if (dockBackdropHeld && pane.name == "bottom") null else pane.bounds()?.let { pane to it }
-    }
+    private fun jobs(): List<Pair<GlassPane, Rect>> =
+        panes.mapNotNull { pane -> pane.bounds()?.let { pane to it } }
 
     private fun publishLivePlaceholder(jobs: List<Pair<GlassPane, Rect>>) {
         for ((pane, _) in jobs) {
@@ -414,7 +443,6 @@ internal class VideoSampler(private val root: View, private val report: (String)
             }
             val moving = feedDragging || SystemClock.uptimeMillis() < feedSettlesAt
             for ((pane, bounds) in jobs) {
-                if (dockBackdropHeld && pane.name == "bottom") continue
                 val source = media[pane]
                 val frame = frames[source]
                 var publication = if (source == null) "static-or-no-media" else if (frame == null) "frame-unavailable" else "pending"
@@ -430,8 +458,17 @@ internal class VideoSampler(private val root: View, private val report: (String)
                 val localScene = LocalBackdrop.Frame(scene.layers.filter {
                     Rect.intersects(it.visible, bounds) && pane.acceptsBackdropLayer(it.view)
                 })
+                // The sheet floats over the live feed. When no producer resolves for it,
+                // the theme base would be painted as an opaque plate and the sheet reads
+                // as a black panel until the feed is re-sampled after it closes. Keep that
+                // band clear so the real content stays visible through the glass instead.
+                val fallbackBase = when {
+                    liveScene -> Color.TRANSPARENT
+                    pane.name == "comment-sheet" -> Color.TRANSPARENT
+                    else -> pane.appearance.baseColor
+                }
                 val input = PaneInput(Rect(bounds), source, if (frame == null) 0L else completedSerial[source] ?: 0L,
-                    if (liveScene) Color.TRANSPARENT else pane.appearance.baseColor, localScene)
+                    fallbackBase, localScene)
                 // Unknown/animated drawables and article subtrees never use this shortcut.
                 // Exact matrices, clip rectangles, bitmap generations and producer serials
                 // must all agree before an unchanged band can skip software drawing/copying.
@@ -474,12 +511,45 @@ internal class VideoSampler(private val root: View, private val report: (String)
         val now = SystemClock.uptimeMillis()
         val page = liveFeedPage
         val pager = page?.parent as? ViewGroup
-        val primaryLive = source?.takeIf { isLive(it) && it.isShown && it.isAttachedToWindow }
-        val liveScene = primaryLive != null
-        val pendingLive = source == null && (page != null || mediaCandidates.any(::isLive))
         val pageMismatch = page != null && (pager == null || centeredFeedPage(pager) !== page)
+        val currentLivePage = page?.takeUnless { pageMismatch }
+        val primaryLive = source?.takeIf {
+            (page == null || currentLivePage != null) && isLive(it) && it.isShown && it.isAttachedToWindow
+        }
+        val liveScene = primaryLive != null
+        val pendingLive = source == null &&
+            ((page != null && currentLivePage != null) || mediaCandidates.any(::isLive))
+        if (liveScene) {
+            if (!liveTranslucent) {
+                liveTranslucent = true
+                generation++
+                completedFrames.clear(); completedSerial.clear()
+                publishedInputs.clear(); publishedSources.clear(); livePlaceholders.clear()
+                liveGlass.reset()
+                liveFrameReady = false
+                nextFrameTime = 0L
+                lastLiveComposeAt = 0L
+                cancelScheduled()
+                panes.forEach { it.showLightweight() }
+                report("live translucent fallback page=${System.identityHashCode(page)} " +
+                    "source=${System.identityHashCode(primaryLive)} panes=${panes.size}")
+            }
+            if (!handler.hasCallbacks(liveRecheck)) handler.postDelayed(liveRecheck, 250L)
+            return
+        }
+        if (liveTranslucent) {
+            liveTranslucent = false
+            generation++
+            completedFrames.clear(); completedSerial.clear()
+            publishedInputs.clear(); publishedSources.clear()
+            livePlaceholders.clear()
+            liveGlass.reset()
+            liveFrameReady = false
+            nextFrameTime = 0L
+            lastLiveComposeAt = 0L
+        }
         val geometry = Rect()
-        (page ?: primaryLive)?.getGlobalVisibleRect(geometry)
+        (currentLivePage ?: source)?.getGlobalVisibleRect(geometry)
         val viewport = geometry.hashCode().toLong() * 31L + (pager?.scrollY ?: 0)
         liveGlass.update(liveScene || pendingLive, contentOwner, primaryLive, viewport, feedDragging || pageMismatch, now)
         if (liveGlass.active && !liveGlass.canRead(now)) {
@@ -519,12 +589,11 @@ internal class VideoSampler(private val root: View, private val report: (String)
         val prepareStarted = SystemClock.elapsedRealtimeNanos()
         val commentOnly = jobs.all { it.first.name == "comment-sheet" }
         val capturedBackdrop = backdrop
-        val scene = (if (liveScene && !commentOnly) liveBackdrop else backdrop).prepare(jobs.map { it.second })
-        val nonLiveMedia = if (liveScene) emptyList() else mediaCandidates.filterNot(::isLive)
+        val scene = backdrop.prepare(jobs.map { it.second })
+        val nonLiveMedia = mediaCandidates.filterNot { isLive(it) }
         val sceneMedia = jobs.associate { (pane, bounds) ->
-            val media = if (liveScene) primaryLive.takeIf {
-                pane.ownsSampleSource(it) && scene.layers.any { layer -> Rect.intersects(layer.visible, bounds) }
-            } else scene.mediaFor(bounds, if (pane.name == FEED_SIDEBAR_PANE) nonLiveMedia.filter(pane::ownsSampleSource) else nonLiveMedia)
+            val media = scene.mediaFor(bounds,
+                if (pane.name == FEED_SIDEBAR_PANE) nonLiveMedia.filter(pane::ownsSampleSource) else nonLiveMedia)
             if (media == null && scene.layers.any { it.view in mediaCandidates && Rect.intersects(it.visible, bounds) })
                 metricCoveredPanes++
             pane to media
@@ -556,7 +625,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
                 val elapsed = (now - metricStart).coerceAtLeast(1)
                 val requestedMaxHz = if (commentOnly) GlassFrameRate.COMMENT_MAX_HZ else GlassFrameRate.MAX_HZ
                 lastMetrics = JSONObject().put("targetHz", if (commentOnly)
-                    GlassFrameRate.commentSamplingHz(root) else GlassFrameRate.samplingHz(root))
+                    GlassFrameRate.commentSamplingHz(root) else GlassFrameRate.captureSamplingHz(root, dockGestureActive))
                     .put("requestedMinHz", GlassFrameRate.MIN_HZ).put("requestedMaxHz", requestedMaxHz)
                     .put("displayRefreshHz", root.display?.refreshRate ?: 0f).put("windowMs", elapsed)
                     .put("captureTicks", metricCaptureTicks).put("captureHz", metricCaptureTicks * 1000.0 / elapsed)
@@ -631,14 +700,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
         // display cadence, including 24/30Hz video and transient copy failures.
         // A retained slot is excluded from new reads until it is superseded.
         if (!directCommentRead) {
-            if (primaryLive != null && usableFrame(primaryLive) == null) publishLivePlaceholder(jobs)
-            else {
-                publish(jobs, sceneMedia, scene, liveScene)
-                if (primaryLive != null && reportedLiveEpoch != liveEpoch) {
-                    reportedLiveEpoch = liveEpoch
-                    report("live glass accepted epoch=$liveEpoch page=${System.identityHashCode(sampledOwner)} source=${System.identityHashCode(primaryLive)}")
-                }
-            }
+            publish(jobs, sceneMedia, scene, liveScene = false)
         }
         scheduleSources(sources)
     }

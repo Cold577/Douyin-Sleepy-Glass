@@ -14,5 +14,8 @@ internal fun hostGlassStyle(colors: ColorScheme, dark: Boolean): LiquidGlassStyl
         rim = if (dark) .36 else .30, rimWidth = 1.8, rimTail = .12,
         rimFocus = .25, rimAdded = .14, rimBlur = .45,
         hairline = if (dark) .10 else .16, hairlineSide = if (dark) .12 else .23,
-        endShade = if (dark) .04 else .10, dispersion = 0.0,
+        // The library's navigation lens disperses at its rim, so the host material carries
+        // that edge at full strength and the 边缘色散 slider scales it toward zero.
+        // A zero here would make the slider inert.
+        endShade = if (dark) .04 else .10, dispersion = 6.5,
     )

@@ -71,8 +71,25 @@ internal class FeedCommentAppearance(
             is ColorDrawable -> original.color
             else -> null
         }
-        val dark = if (nativeColor != null && Color.alpha(nativeColor) > 128) Color.luminance(nativeColor) < .5f
-        else resolved.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        // The host theme, not the system uiMode, decides the sheet appearance.
+        // Fall back to the native comment text colour when the sheet fill is gone.
+        val textDark = nodes.asSequence()
+            .filterIsInstance<TextView>()
+            .filter { node ->
+                !node.text.isNullOrEmpty() &&
+                    generateSequence(node as View) { it.parent as? View }.any { it === resolved }
+            }
+            .mapNotNull { node ->
+                (originalColors[node]?.text ?: node.textColors).defaultColor
+                    .takeIf { Color.alpha(it) > 128 }
+                    ?.let { Color.luminance(it) > .5f }
+            }
+            .firstOrNull()
+        val dark = when {
+            nativeColor != null && Color.alpha(nativeColor) > 128 -> Color.luminance(nativeColor) < .5f
+            textDark != null -> textDark
+            else -> resolved.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        }
         if (resolved.width <= 0 || resolved.height <= 0) return
         if (pane?.container !== resolved) {
             pane?.close()

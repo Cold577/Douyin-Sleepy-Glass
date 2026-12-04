@@ -22,6 +22,9 @@ internal enum class SidebarIcon(val option: String, val nativeClass: String, val
     Collect("sidebar_collect", "FeedCollectAnimationView"),
     Share("sidebar_share", "FeedShareImageView"),
     Music("sidebar_music", "", 1f, false),
+    ;
+
+    val isActionGlyph: Boolean get() = this == Like || this == Comment || this == Collect || this == Share
 }
 
 internal data class SidebarIconBounds(
@@ -29,6 +32,7 @@ internal data class SidebarIconBounds(
     val bounds: IntRect,
     val accent: Int = 0,
     val foregroundBounds: IntRect? = null,
+    val plateBounds: IntRect? = null,
 )
 
 /** The CPU clip and Sleepy optics use the same closed silhouette. */
@@ -48,8 +52,10 @@ internal class SidebarIconShape(private val icon: SidebarIcon) : Shape, LiquidGl
         when (icon) {
             SidebarIcon.Avatar, SidebarIcon.Music -> {
                 fillType = PathFillType.EvenOdd
-                addOval(Rect(.5f, .5f, 23.5f, 23.5f))
-                addOval(Rect(3.1f, 3.1f, 20.9f, 20.9f))
+                // Enclose the whole circular bitmap and keep the annulus thick enough
+                // that its refraction reads as a frame instead of a hairline.
+                addOval(Rect(.25f, .25f, 23.75f, 23.75f))
+                addOval(Rect(2.35f, 2.35f, 21.65f, 21.65f))
             }
             SidebarIcon.Like -> {
                 moveTo(12f, 4.2f)
@@ -108,6 +114,9 @@ internal class SidebarIconShape(private val icon: SidebarIcon) : Shape, LiquidGl
         entries.firstOrNull { it.outline === outline }?.exact?.let(::listOf)
 
     fun opticalProfile(size: Size, density: Float): LiquidGlassCachedOutlineProfile = entry(size, density).profile
+
+    /** The glyph silhouette at its pixel size, used for the rim stroke over the glass body. */
+    fun contourPath(size: Size, density: Float): Path = entry(size, density).outline.path
 
     private fun entry(size: Size, density: Float): Entry {
         entries.firstOrNull { it.size == size && it.density == density }?.let { return it }

@@ -45,6 +45,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
     private var presented = true
     private var resumed = true
     private var owner: View? = null
+    private var lastSettings: ModuleSettings.Appearance? = null
     private val hiddenGlyphs = LinkedHashMap<View, Float>()
     private val hiddenControls = LinkedHashMap<View, HiddenControl>()
     private val followAlphas = LinkedHashMap<View, Float>()
@@ -166,6 +167,18 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
         view === control || generateSequence(view.parent as? View) { it.parent as? View }.any { it === control }
 
     fun update(item: View?, candidates: List<View>, settings: ModuleSettings.Appearance): Boolean {
+        val changed = updateInternal(item, candidates, settings)
+        if (diagnosticSummary != lastReportedSummary) {
+            lastReportedSummary = diagnosticSummary
+            android.util.Log.i("SleepySidebar", diagnosticSummary)
+        }
+        return changed
+    }
+
+    private var lastReportedSummary: String? = null
+
+    private fun updateInternal(item: View?, candidates: List<View>, settings: ModuleSettings.Appearance): Boolean {
+        lastSettings = settings
         val previous = pane
         val native = if (item == null) emptyList() else candidates.filter { it.isInside(item) }
             .distinctBy { role(it) ?: it.id }
@@ -262,14 +275,28 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
             targetMatrix.postConcat(inverse)
             // The follow owner is a wide touch target. Cut only the round glyph zone
             // at the avatar edge so the glass ring behind the rest of that target stays.
-            val glyphSide = minOf(follow.width, follow.height) + 2f * density
+            val glyphSide = minOf(follow.width, follow.height) + 1f * density
             val left = (follow.width - glyphSide) / 2f
             val top = (follow.height - glyphSide) / 2f
             targetBox.set(left, top, left + glyphSide, top + glyphSide)
             targetMatrix.mapRect(targetBox)
-            targetBox.inset(-2f * density, -2f * density)
             IntRect(targetBox.left.roundToInt(), targetBox.top.roundToInt(),
                 targetBox.right.roundToInt(), targetBox.bottom.roundToInt())
+        }
+        // Douyin sizes the collect glyph differently from the digg glyph. Share one side
+        // across the four action icons so the row reads as one set, then apply the user scale.
+        val iconScale = (lastSettings?.number("sidebar_icon_scale", 70, 130) ?: 100) / 100f
+        val plateEnabled = lastSettings?.flag("sidebar_plate") == true
+        val actionSide = run {
+            var smallest = Float.MAX_VALUE
+            for ((control, glyph, icon) in targets) {
+                if (!icon.isActionGlyph) continue
+                if (!glyph.isShown || glyph.width <= 0 || glyph.height <= 0 || !glyph.isInside(control) ||
+                    !control.isInside(container) || !glyph.getGlobalVisibleRect(visible)) continue
+                if (icon.replacesGlyph && !glyph.canReplaceIn(control)) continue
+                smallest = minOf(smallest, nativeGlyphSide(glyph, density))
+            }
+            if (smallest == Float.MAX_VALUE) 0f else smallest * iconScale
         }
         for ((control, glyph, icon) in targets) {
             if (!glyph.isShown || glyph.width <= 0 || glyph.height <= 0 || !glyph.isInside(control) ||
@@ -281,9 +308,10 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
             val side = when (icon) {
                 // Keep the avatar annulus square so it encloses the whole circular
                 // bitmap; the music disc ring extends 7dp past the cover.
-                SidebarIcon.Avatar -> maxOf(glyph.width, glyph.height) + 3f * density
-                SidebarIcon.Music -> minOf(glyph.width, glyph.height) + 7f * density
-                else -> if (icon.replacesGlyph) 26f * density else minOf(glyph.width, glyph.height) * icon.fill
+                SidebarIcon.Avatar -> maxOf(glyph.width, glyph.height) + 1f * density
+                SidebarIcon.Music -> minOf(glyph.width, glyph.height) + 1f * density
+                else -> if (icon.isActionGlyph && actionSide > 0f) actionSide
+                    else minOf(glyph.width, glyph.height) + 1f * density
             }
             val insetX = (glyph.width - side) / 2f
             val insetY = (glyph.height - side) / 2f
@@ -292,11 +320,26 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
             if (targetBox.width() < 12f * density || targetBox.height() < 12f * density) continue
             val bounds = IntRect(targetBox.left.roundToInt(), targetBox.top.roundToInt(),
                 targetBox.right.roundToInt(), targetBox.bottom.roundToInt())
+            val plateBounds = if (plateEnabled && icon.isActionGlyph) {
+                val plateSide = bounds.width * 1.55f
+                val centerX = (bounds.left + bounds.right) / 2f
+                val centerY = (bounds.top + bounds.bottom) / 2f
+                targetMatrix.reset()
+                control.transformMatrixToGlobal(targetMatrix)
+                targetMatrix.postConcat(inverse)
+                targetBox.set(0f, 0f, control.width.toFloat(), control.height.toFloat())
+                targetMatrix.mapRect(targetBox)
+                val halfWidth = minOf(plateSide / 2f, targetBox.width() / 2f)
+                val halfHeight = minOf(plateSide / 2f, targetBox.height() / 2f)
+                IntRect((centerX - halfWidth).roundToInt(), (centerY - halfHeight).roundToInt(),
+                    (centerX + halfWidth).roundToInt(), (centerY + halfHeight).roundToInt())
+            } else null
             val native = if (icon == SidebarIcon.Like || icon == SidebarIcon.Collect) {
                 nativeActionFrame(control, glyph, icon)
             } else ActionFrame()
             buttons.add(SidebarIconBounds(icon, bounds, native.accent,
-                foregroundBounds = if (icon == SidebarIcon.Avatar) followBounds else null))
+                foregroundBounds = if (icon == SidebarIcon.Avatar) followBounds else null,
+                plateBounds = plateBounds))
             region.union(bounds.left, bounds.top, bounds.right, bounds.bottom)
             if (icon.replacesGlyph && !native.showNative) activeGlyphs.add(glyph)
         }
@@ -467,6 +510,13 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
     }
 
     private data class ActionFrame(val accent: Int = 0, val showNative: Boolean = false)
+
+    /** Visible size of the native glyph, so a 100% scale matches Douyin's own icon. */
+    private fun nativeGlyphSide(glyph: View, density: Float): Float {
+        val bounds = (glyph as? ImageView)?.drawable?.copyBounds()
+        if (bounds != null && !bounds.isEmpty) return minOf(bounds.width(), bounds.height()).toFloat()
+        return minOf(glyph.width, glyph.height) + 1f * density
+    }
 
     private fun nativeActionFrame(control: View, glyph: View, icon: SidebarIcon): ActionFrame {
         val image = glyph as? ImageView ?: return ActionFrame(showNative = glyph.isSelected || control.isSelected)

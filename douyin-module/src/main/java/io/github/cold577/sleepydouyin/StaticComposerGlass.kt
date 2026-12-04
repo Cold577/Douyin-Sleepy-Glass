@@ -40,6 +40,10 @@ internal class StaticComposerGlass {
                 originalOutline = field.outlineProvider
                 originalClip = field.clipToOutline
             }
+            // The reference capture measures a pill about 14% lighter than the sheet behind it
+            // (sheet ~#2B, bar ~#4A), which is white at 0x24 over that base. Below that the
+            // field reads as bare video and stops looking like glass, so the bar keeps the
+            // measured alpha and stays translucent rather than a solid plate.
             val color = if (dark) 0x24FFFFFF else 0x1CFFFFFF
             val current = fills[field]?.takeIf { field.background === it.applied }?.applied as? GradientDrawable
             if (current != null) {
