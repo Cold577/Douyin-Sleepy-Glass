@@ -83,7 +83,7 @@ internal class GlassFrameRate(private val window: Window) {
          * platter on a 90/120Hz panel. Reads are the expensive part, so this only lifts while
          * a gesture is held and drops back the moment it ends.
          */
-        const val CAPTURE_GESTURE_MAX_HZ = 90f
+        const val CAPTURE_GESTURE_MAX_HZ = 120f
         private val minField = runCatching { WindowManager.LayoutParams::class.java.getField("preferredMinDisplayRefreshRate") }.getOrNull()
         private val maxField = runCatching { WindowManager.LayoutParams::class.java.getField("preferredMaxDisplayRefreshRate") }.getOrNull()
 

@@ -930,7 +930,7 @@ private fun ColumnScope.OrderSettings(state: ModuleAppState, key: String) {
                 leading = {
                     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
                     SfIcon("line.3.horizontal", "拖动排序$label，第${at + 1}项",
-                        modifier = Modifier.fillMaxHeight().fillMaxWidth().pointerInput(label) {
+                        modifier = Modifier.width(44.dp).fillMaxHeight().pointerInput(label) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = { point ->
                                     origin = items.indexOf(label); distance = 0f
@@ -955,8 +955,6 @@ private fun ColumnScope.OrderSettings(state: ModuleAppState, key: String) {
                         color = LocalGlassColors.current.secondaryContent)
                 },
             )
-            if (baseIndex < slots.lastIndex) SettingsDivider()
-                var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
         } }
         ModuleGlassButton({ dragging = null; items = state.labels; state.setOption(key, "") },
             Modifier.fillMaxWidth().padding(16.dp)) { Text("恢复默认排序") }
