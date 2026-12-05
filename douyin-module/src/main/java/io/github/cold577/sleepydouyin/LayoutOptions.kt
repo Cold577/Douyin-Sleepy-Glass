@@ -76,7 +76,7 @@ internal object LayoutOptions {
         "sidebar_glass" to "true", "sidebar_avatar" to "true", "sidebar_like" to "true",
         "sidebar_comment" to "true", "sidebar_collect" to "true", "sidebar_share" to "true",
         "sidebar_music" to "true", "follow_translucent" to "true", "comment_background" to "true",
-        "sidebar_icon_scale" to "100", "sidebar_plate" to "true",
+        "sidebar_icon_scale" to "70", "sidebar_plate" to "true",
         "caption_dim" to "0",
         "comment_finish" to "frosted", "comment_opacity" to "30", "comment_blur" to "9",
         "hide_sidebar_avatar" to "false", "hide_sidebar_follow" to "false",

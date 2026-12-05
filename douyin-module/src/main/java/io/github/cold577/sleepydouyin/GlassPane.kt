@@ -271,6 +271,10 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
                 foregroundBounds = button.foregroundBounds?.let { foreground ->
                     IntRect(foreground.left - bounds.left, foreground.top - bounds.top,
                         foreground.right - bounds.left, foreground.bottom - bounds.top)
+                },
+                plateBounds = button.plateBounds?.let { plate ->
+                    IntRect(plate.left - bounds.left, plate.top - bounds.top,
+                        plate.right - bounds.left, plate.bottom - bounds.top)
                 })
         }
         // The host scan runs several times per second. Do not invalidate Compose
@@ -503,7 +507,8 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                             Box(Modifier.absoluteOffset { IntOffset(plate.left - button.left, plate.top - button.top) }
                                 .size(with(density) { (plate.right - plate.left).toDp() },
                                     with(density) { (plate.bottom - plate.top).toDp() })) {
-                                ModuleGlasmioSurface(backdrop = sampled,
+                                if (lightweight) Box(Modifier.fillMaxSize().background(flatTint, RoundedCornerShape(percent = 34)))
+                                else ModuleGlasmioSurface(backdrop = sampled,
                                     shape = { RoundedCornerShape(percent = 34) },
                                     material = NavigationGlassMaterial.RegularSmall)
                             }
@@ -520,14 +525,14 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                                 NavigationGlassMaterial.RegularSmall
                             else -> NavigationGlassMaterial.RegularSmall
                         }
-                        ModuleGlasmioSurface(backdrop = sampled, shape = { shape },
+                        if (!lightweight) ModuleGlasmioSurface(backdrop = sampled, shape = { shape },
                             material = glyphMaterial,
                             navigationSurfaceColor = if (accent == 0) null else Color(accent).copy(alpha = .52f))
                         // Refraction alone cannot carry a solid glyph: over a bright feed the
                         // displaced pixels match the page, over a dark one the material body is
                         // darker than the scene. The spec asks for a stroked translucent glyph,
                         // so the same contour supplies the frost body and the rim highlight.
-                        if (icon != SidebarIcon.Avatar && icon != SidebarIcon.Music) {
+                        if (lightweight || (icon != SidebarIcon.Avatar && icon != SidebarIcon.Music)) {
                             val glyphTint = if (accent == 0) Color.White else Color(accent)
                             Canvas(Modifier.matchParentSize()) {
                                 val contour = shape.contourPath(size, density.density)

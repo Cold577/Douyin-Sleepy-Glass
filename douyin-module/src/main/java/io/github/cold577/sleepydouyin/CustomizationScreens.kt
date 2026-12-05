@@ -644,7 +644,7 @@ private fun ColumnScope.SidebarSettings(state: ModuleAppState, openMaterial: () 
         OptionSwitch(state, "右侧组件玻璃", "四个操作图标沿用 Sleepy 玻璃轮廓，头像和音乐封面可单独设置。", "sidebar_glass")
         SettingsDivider()
         OptionNumber(state, "图标大小", "sidebar_icon_scale", 70, 130, 5, unit = "%",
-            description = "四个操作图标共用同一尺寸，100% 为原生图标大小。", slider = true)
+            description = "四个操作图标共用同一尺寸，默认 70%。", slider = true)
         SettingsDivider()
         OptionSwitch(state, "图标底板", "在四个操作图标下垫一层玻璃底板，关闭后只保留图标本身。", "sidebar_plate")
         SettingsDivider()

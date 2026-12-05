@@ -285,7 +285,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
         }
         // Douyin sizes the collect glyph differently from the digg glyph. Share one side
         // across the four action icons so the row reads as one set, then apply the user scale.
-        val iconScale = (lastSettings?.number("sidebar_icon_scale", 70, 130) ?: 100) / 100f
+        val iconScale = (lastSettings?.number("sidebar_icon_scale", 70, 130) ?: 70) / 100f
         val plateEnabled = lastSettings?.flag("sidebar_plate") == true
         val actionSide = run {
             var smallest = Float.MAX_VALUE
@@ -341,6 +341,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
                 foregroundBounds = if (icon == SidebarIcon.Avatar) followBounds else null,
                 plateBounds = plateBounds))
             region.union(bounds.left, bounds.top, bounds.right, bounds.bottom)
+            plateBounds?.let { plate -> region.union(plate.left, plate.top, plate.right, plate.bottom) }
             if (icon.replacesGlyph && !native.showNative) activeGlyphs.add(glyph)
         }
         if (buttons.any { it.icon == SidebarIcon.Avatar } && followBounds != null) {
