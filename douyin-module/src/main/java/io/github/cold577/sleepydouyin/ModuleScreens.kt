@@ -189,8 +189,8 @@ internal fun SleepyModuleApp(onAppearanceChanged: (Boolean) -> Unit) {
                             }
                         }
                         Box(
-                            Modifier.widthIn(max = 560.dp).fillMaxWidth().align(Alignment.BottomCenter)
-                                .navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp)
+                            Modifier.widthIn(max = DOCK_MAX_WIDTH_DP.dp).fillMaxWidth().align(Alignment.BottomCenter)
+                                .navigationBarsPadding().padding(horizontal = DOCK_EDGE_MARGIN_DP.dp, vertical = DOCK_BOTTOM_GAP_DP.dp)
                                 .height(NavigationBarSurfaceHeight),
                         ) {
                             CompositionLocalProvider(

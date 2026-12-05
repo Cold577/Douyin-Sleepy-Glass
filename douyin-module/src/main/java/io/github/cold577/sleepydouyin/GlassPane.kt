@@ -16,61 +16,37 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import com.kyant.capsule.ContinuousRoundedRectangle
 import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
-import io.github.neoruaa.glasmio.glass.BottomNavigationContact
-import io.github.neoruaa.glasmio.ui.GlasmioSheetSurface
-import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.core.GlassAppearance
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.glasmioColorScheme
@@ -141,14 +117,16 @@ private class PaneContext(activity: Activity) : ContextWrapper(activity) {
 internal class GlassPane(val container: FrameLayout, activity: Activity, val name: String, insertIndex: Int = 0,
     private val separate: Boolean = false, val appearance: PaneAppearance = PaneAppearance(),
     private val nativePress: GlassPressMotion? = null, private val sampleOwner: View? = null,
-    initialLightweight: Boolean = false) {
+    initialLightweight: Boolean = false, private val fillCommentContainer: Boolean = name == "comment-sheet") {
     private val owner = PaneOwner()
     private val image = mutableStateOf<ImageBitmap?>(null)
     private val lightweight = mutableStateOf(initialLightweight)
     private val dock = mutableStateOf<PaneDockSpec?>(null)
     private val settings = mutableStateOf(ModuleSettings.Appearance())
+    val samplesCommentBackdrop: Boolean
+        get() = name == "comment-sheet" && CommentFinish.from(settings.value.options).samplesBackdrop
     val usesFrostedCommentBackdrop: Boolean
-        get() = name == "comment-sheet" && settings.value.option("comment_finish") == "frosted"
+        get() = name == "comment-sheet" && CommentFinish.from(settings.value.options) == CommentFinish.Frosted
     private val commentDark = mutableStateOf(false)
     private val drawer = mutableStateOf<List<ChannelAction>?>(null)
     private val sidebarButtons = mutableStateOf<List<SidebarIconBounds>>(emptyList())
@@ -167,7 +145,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     private val placementPixels = Rect()
     private val visiblePixels = Rect()
     private val hostOrigin = IntArray(2)
-    private val bodyHeight = mutableStateOf(container.height / container.resources.displayMetrics.density)
+    private var bodyHeight = container.height / container.resources.displayMetrics.density
     var lastBitmap: Bitmap? = null
         private set
     var contentRevision = 0
@@ -188,14 +166,13 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         clipToPadding = false
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         visibility = View.INVISIBLE
-        setContent { PaneMaterial(image, appearance.dark, separate, dock, bodyHeight, settings, drawer, sidebarButtons, name, nativePress, lightweight.value, commentDark.value) }
+        setContent { PaneMaterial(image, appearance.dark, separate, dock, settings, drawer, sidebarButtons, name, nativePress, lightweight.value, commentDark.value) }
     }
     private val touchCarrier = if (name == "bottom" || name == "top-channels") DockTouchCarrier(activity).apply {
         tag = "sleepy-independent-pane-$name-carrier"
         addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
     } else null
     private val positionedView: View = touchCarrier ?: view
-    private var containerLayoutListener: View.OnLayoutChangeListener? = null
 
     init {
         try {
@@ -204,17 +181,15 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
             // optical overflow cannot enlarge its measurement or be cut by its ancestors.
             check(container.height > 0) { "Wait for the native bar to be measured" }
             val index = if (renderHost === container) insertIndex else renderHost.childCount
-            renderHost.addView(positionedView, index, FrameLayout.LayoutParams(container.width, container.height))
+            val size = if (fillCommentContainer) FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
+            ) else FrameLayout.LayoutParams(container.width, container.height)
+            renderHost.addView(positionedView, index, size)
             syncPlacement()
-            if (name == "comment-sheet") {
-                val listener = View.OnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-                    if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) syncPlacement()
-                }
-                container.addOnLayoutChangeListener(listener)
-                containerLayoutListener = listener
-            }
             // Home host owns the pane lifetime, independently of a player's first frame.
-            accept(Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).apply { eraseColor(appearance.baseColor) })
+            accept(if (name == "comment-sheet") null else Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(appearance.baseColor)
+            })
         } catch (failure: Throwable) {
             view.disposeComposition()
             (positionedView.parent as? ViewGroup)?.removeView(positionedView)
@@ -225,7 +200,8 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
 
     fun bounds(): Rect? = ScreenGeometry.bounds(view)?.takeIf { bounds ->
         val maximumHeight = when (name) {
-            "channel-drawer", FEED_SIDEBAR_PANE, "comment-sheet" -> container.rootView.height * 3 / 4
+            "comment-sheet" -> return@takeIf true
+            "channel-drawer", FEED_SIDEBAR_PANE -> container.rootView.height * 3 / 4
             else -> container.rootView.height / 3
         }
         bounds.height() <= maximumHeight
@@ -259,8 +235,11 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     private fun fitBottomDock(rect: RectF) {
         if (name != "bottom" || dock.value == null) return
         val density = container.resources.displayMetrics.density
-        rect.top = rect.bottom - settings.value.number("bottom_height", 45, 76) * density
-        rect.offset(0f, -settings.value.number("bottom_offset", -15, 45) * density)
+        val inset = DOCK_EDGE_MARGIN_DP * density
+        val maxWidth = DOCK_MAX_WIDTH_DP * density
+        rect.inset(maxOf(inset, (rect.width() - maxWidth) / 2f), 0f)
+        rect.bottom -= bottomDockClearance(settings.value.options) * density
+        rect.top = rect.bottom - hostBottomDockHeight(settings.value.options) * density
     }
     fun setPresentationVisible(value: Boolean) {
         if (presentationVisible == value) return
@@ -313,8 +292,8 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         }
         view.visibility = if (shown) View.VISIBLE else View.INVISIBLE
         touchCarrier?.visibility = view.visibility
+        if (fillCommentContainer) return
         if (!separate && dock.value != null) region.set(0, 0, container.width, container.height)
-        if (name == "comment-sheet") region.set(0, 0, container.width, container.height)
         val rect = placementRect.apply { set(region) }
         fitBottomDock(rect)
         if (renderHost !== container) {
@@ -325,13 +304,12 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         val density = container.resources.displayMetrics.density
         // A thicker Dock grows upward from the same native safe bottom edge.
         // Its optical carrier never participates in the player's measurement.
-        bodyHeight.value = rect.height() / density
+        bodyHeight = rect.height() / density
         val overflow = ((if (dock.value != null) DOCK_OPTICAL_OVERFLOW_DP
             else if (nativePress != null) SIDE_OPTICAL_OVERFLOW_DP else 0f) * density).roundToInt()
-        // Bottom already has horizontal safe margins; the channel Dock needs room at both ends.
-        rect.inset(if (separate) -overflow.toFloat() else 0f, -overflow.toFloat())
+        rect.inset(-overflow.toFloat(), -overflow.toFloat())
         val placement = placementPixels.also { rect.roundOut(it) }
-        val inputInset = if (name == "top-channels") overflow.toFloat() else 8f * density
+        val inputInset = overflow.toFloat()
         touchCarrier?.hitBounds?.set(inputInset, rect.top + overflow - placement.top,
             placement.width() - inputInset, rect.bottom - overflow - placement.top)
         val params = positionedView.layoutParams as FrameLayout.LayoutParams
@@ -389,7 +367,8 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     fun sampleRetainedAppearance() { if (!closed) lastBitmap?.let { sampleAppearance(it) } }
 
     private fun sampleAppearance(bitmap: Bitmap) {
-        val bodyFraction = bodyHeight.value * container.resources.displayMetrics.density / view.height.coerceAtLeast(1)
+        if (name == "comment-sheet") return
+        val bodyFraction = bodyHeight * container.resources.displayMetrics.density / view.height.coerceAtLeast(1)
         appearance.sample(bitmap, priority = name == "top-channels", bodyHeightFraction = bodyFraction)
     }
 
@@ -443,8 +422,6 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         if (closed) return
         reset()
         closed = true
-        containerLayoutListener?.let { container.removeOnLayoutChangeListener(it) }
-        containerLayoutListener = null
         view.disposeComposition()
         (positionedView.parent as? ViewGroup)?.removeView(positionedView)
         owner.destroy()
@@ -453,10 +430,9 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
 
 @Composable
 private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separate: Boolean,
-    dock: State<PaneDockSpec?>, bodyHeight: State<Float>, settings: State<ModuleSettings.Appearance>,
+    dock: State<PaneDockSpec?>, settings: State<ModuleSettings.Appearance>,
     drawer: State<List<ChannelAction>?>, sidebarButtons: State<List<SidebarIconBounds>>, name: String,
     nativePress: GlassPressMotion?, lightweight: Boolean, commentDark: Boolean) {
-    val context = androidx.compose.ui.platform.LocalContext.current
     val signal = remember { BackdropContentSignal() }
     // Custom recording draws source pixels into the backdrop ONLY; the empty leaf is transparent.
     val record: ContentDrawScope.() -> Unit = remember(image) {
@@ -469,7 +445,13 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
     val backdrop = rememberLayerBackdrop(onDraw = record)
     val sampled = remember(backdrop) { backdrop.withContentSignal(signal) }
     val options = settings.value.options
-    val isDark = when (settings.value.option("material_mode")) { "dark" -> true; "light" -> false; else -> true }
+    val isDark = when {
+        name == "comment-sheet" -> commentDark
+        settings.value.option("material_mode") == "dark" -> true
+        settings.value.option("material_mode") == "light" -> false
+        name == "bottom" || name == "channel-drawer" -> dark.value
+        else -> true
+    }
     // Preserve Glasmio's semantic accent and content roles. Glass surfaces adapt
     // the ordinary foreground to their local backdrop while the selected accent
     // remains the native blue unless the user explicitly overrides it.
@@ -489,14 +471,16 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
         appearance = GlassAppearance(
             reduceTransparency = lightweight,
             liquidGlassEnabled = !lightweight,
-            adaptiveColorScheme = true,
+            adaptiveColorScheme = name != "comment-sheet",
         ),
     ) {
         Box(Modifier.fillMaxSize()) {
-        if (!lightweight) Box(Modifier.fillMaxSize().graphicsLayer().notifyBackdropDraw(signal).layerBackdrop(backdrop))
+        if (!lightweight && (name != "comment-sheet" || CommentFinish.from(options).samplesBackdrop)) {
+            Box(Modifier.fillMaxSize().graphicsLayer().notifyBackdropDraw(signal).layerBackdrop(backdrop))
+        }
         val spec = dock.value
         if (name == FEED_SIDEBAR_PANE) {
-            val density = androidx.compose.ui.platform.LocalDensity.current
+            val density = LocalDensity.current
             sidebarButtons.value.forEach { (icon, button, accent, foreground, plate) ->
                 key(icon) {
                     val shape = remember(icon) { SidebarIconShape(icon) }
@@ -556,108 +540,42 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                     }
                 }
             }
-        } else if (drawer.value != null) MaterialTheme(colorScheme = colors.copy(
-            secondaryContainer = colors.onSurface.copy(alpha = .075f))) {
-            CompositionLocalProvider(LocalModuleDark provides isDark, LocalSettingsControlBackdrop provides sampled,
-                LocalGlassOptions provides options, LocalLightweightGlass provides lightweight) {
-                val panel = rememberLayerBackdrop()
-                val panelSignal = remember { BackdropContentSignal() }
-                val sampledPanel = remember(panel) { panel.withContentSignal(panelSignal) }
-                Box(Modifier.fillMaxSize()) {
-                // One enclosing glass panel; rows only own their top-bar selection
-                // lens. Record the material sibling without labels or controls.
-                ModuleGlasmioSurface(Modifier.matchParentSize(), sampled, { RoundedCornerShape(24.dp) },
-                    NavigationGlassMaterial.RegularLarge)
-                Column(Modifier.fillMaxSize().padding(ChannelDrawer.PADDING_DP.dp)
-                    .verticalScroll(rememberScrollState()).selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    drawer.value.orEmpty().chunked(2).forEach { row ->
-                        if (row.size == 1) {
-                            val item = row.first()
-                            val selected = item.selected
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(GlasmioDockGeometry.DRAWER_SINGLE_ROW_HEIGHT_DP.dp)
-                                    .padding(horizontal = 4.dp)
-                                    .selectable(
-                                        selected = selected,
-                                        role = Role.Tab,
-                                        onClick = item.click,
-                                    ),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
-                                if (selected) {
-                                    ModuleGlasmioSurface(
-                                        modifier = Modifier.matchParentSize(),
-                                        backdrop = sampledPanel,
-                                        shape = { ContinuousRoundedRectangle(GlasmioDockGeometry.DRAWER_SINGLE_ROW_CORNER_DP.dp) },
-                                        material = NavigationGlassMaterial.RegularSmall,
-                                        enabled = false,
-                                        navigationSurfaceColor = colors.onSurface.copy(alpha = if (isDark) .12f else .07f),
-                                    )
-                                }
-                                Text(
-                                    item.label,
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = if (selected) colors.onSurface else colors.onSurfaceVariant,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        } else {
-                            val items = row.map { ModuleDockItem(it.label, -1, labelSize = 13f) }
-                            ModuleSleepyDock(items, row.indexOfFirst { it.selected }, { index -> row[index].click() },
-                                modifier = Modifier.fillMaxWidth(), backdrop = sampledPanel,
-                                heightDp = 40f, shadowRoom = 4f, edgeMargin = 0f,
-                                opticalSideRoom = 8f, hostShadowScale = 0f, fitLensToItem = true,
-                                foreground = DockForeground(labelsRaised = true), allowVerticalScroll = true,
-                                platterStyle = hostTopGlassStyle(colors, isDark), drawPlatter = false,
-                                demoGeometry = true)
-                        }
-                    }
-                    if (drawer.value.orEmpty().isEmpty()) Text("没有可显示的频道，请在模块设置中取消隐藏。", color = colors.onSurface)
-                }
-                }
-            }
+        } else if (name == "channel-drawer") {
+            ChannelDrawerContent(drawer.value.orEmpty(), sampled, isDark, lightweight, options)
         } else if (spec != null) MaterialTheme(colorScheme = colors.copy(
             secondaryContainer = colors.onSurface.copy(alpha = .075f))) {
             CompositionLocalProvider(LocalModuleDark provides isDark, LocalSettingsControlBackdrop provides sampled,
                 LocalGlassOptions provides options, LocalLightweightGlass provides lightweight) {
-                // Split mode has room for two surfaces when multiple channels are shown.
-                if (spec.compact && spec.onDrawer != null &&
-                    (settings.value.topMode != "collapsed" || spec.items.size == 1)) {
-                    Row(Modifier.fillMaxSize().padding(horizontal = 40.dp).graphicsLayer {
+                if (spec.compact && (spec.items.size == 1 || spec.onDrawer != null && settings.value.topMode != "collapsed")) {
+                    val single = spec.items.size == 1
+                    val drawerSize = if (single) TopChannelGeometry.SINGLE_DRAWER_DP else GlasmioDockGeometry.TOP_SURFACE_HEIGHT_DP
+                    val channelWidth = TopChannelGeometry.singleChannelWidth(settings.value.number("top_width", -20, 20))
+                    Row(Modifier.fillMaxSize().padding(horizontal = DOCK_OPTICAL_OVERFLOW_DP.dp).graphicsLayer {
                         val scale = settings.value.number("top_scale", 85, 110) / 100f
                         scaleX = scale; scaleY = scale
-                    }, horizontalArrangement = Arrangement.Center,
+                    }, horizontalArrangement = Arrangement.spacedBy(TopChannelGeometry.CONTROL_GAP_DP.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically) {
                         spec.onDrawer?.let { open ->
-                            // The separate drawer key sits beside a 40dp channel Dock and side
-                            // glyphs capped at 40dp, so it has to take the top surface height.
-                            // The bottom bar's 58dp made this one control read as oversized.
                             ModuleGlassButton(open,
-                                Modifier.size(GlasmioDockGeometry.TOP_SURFACE_HEIGHT_DP.dp)
+                                Modifier.size(drawerSize.dp)
                                     .semantics { contentDescription = "全部频道" },
-                                compact = true, bodySize = GlasmioDockGeometry.TOP_SURFACE_HEIGHT_DP,
-                                glassStyle = hostTopGlassStyle(colors, isDark), bodyOffsetX = 4f, pressGrowthDp = 3f) {
-                                ModuleIcon(10, colors.onSurface, Modifier.size(20.dp))
+                                compact = true, bodySize = drawerSize,
+                                glassStyle = hostTopGlassStyle(colors, isDark), pressGrowthDp = 3f) {
+                                ModuleIcon(10, colors.onSurface, Modifier.size(16.dp))
                             }
                         }
                         ModuleSleepyDock(spec.items, spec.selected, spec.onSelect, backdrop = sampled,
-                            modifier = if (spec.items.size == 1) Modifier.width(GlasmioDockGeometry.TOP_SINGLE_CHANNEL_WIDTH_DP.dp) else Modifier.weight(1f),
-                            heightDp = GlasmioDockGeometry.TOP_SURFACE_HEIGHT_DP,
+                            modifier = if (single) Modifier.width(channelWidth.dp) else Modifier.weight(1f),
+                            heightDp = if (single) TopChannelGeometry.SINGLE_DRAWER_DP else GlasmioDockGeometry.TOP_SURFACE_HEIGHT_DP,
                             edgeMargin = 0f, shadowRoom = 0f, opticalSideRoom = 0f, hostShadowScale = 0f,
                             maxItemExtentDp = 120f,
                             platterStyle = hostTopGlassStyle(colors, isDark),
                             foreground = spec.foreground.copy(iconsRaised = true),
-                            demoGeometry = true)
+                            demoGeometry = true, onWindowSwipe = spec.onWindowSwipe)
                     }
                 } else if (spec.compact) {
                     val inline = spec.withInlineChannelDrawer()
-                    Box(Modifier.fillMaxSize().padding(horizontal = 20.dp).graphicsLayer {
+                    Box(Modifier.fillMaxSize().padding(horizontal = DOCK_OPTICAL_OVERFLOW_DP.dp).graphicsLayer {
                         val scale = settings.value.number("top_scale", 85, 110) / 100f
                         scaleX = scale; scaleY = scale
                     }, contentAlignment = Alignment.Center) {
@@ -671,132 +589,13 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                             demoGeometry = true,
                             onWindowSwipe = spec.onWindowSwipe)
                     }
-                } else BoxWithConstraints(Modifier.fillMaxSize()) {
-                  val dockHeight = GlasmioDockGeometry.SURFACE_HEIGHT_DP
-                  val grouped = settings.value.option("bottom_style") == "grouped" &&
-                      spec.detachedIndex in spec.items.indices && spec.items.size > 1
-                  val mainIndices = spec.items.indices.filter { !grouped || it != spec.detachedIndex }
-                  val bottomDockContent: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        val items = mainIndices.map { spec.items[it] }
-                        ModuleSleepyDock(items, mainIndices.indexOf(spec.selected), { index -> spec.onSelect(mainIndices[index]) }, backdrop = sampled,
-                            heightDp = dockHeight, shadowRoom = 0f, opticalSideRoom = 0f, hostShadowScale = 0f,
-                            maxItemExtentDp = 120f, fitLensToItem = items.size == 1,
-                            platterStyle = hostBottomGlassStyle(colors, isDark),
-                            edgeMargin = 0f, foreground = spec.foreground,
-                            drawPlatter = lightweight, joinBottomContact = !lightweight,
-                            demoGeometry = true)
-                    }
-                    val accessories = buildList {
-                        spec.shortcut?.let { shortcut -> add(HostDockAccessory(
-                            ModuleDockItem(shortcut.label, shortcut.icon, showLabel = false, iconSize = 20f), shortcut.click,
-                            enabled = shortcut.enabled)) }
-                        if (grouped) add(HostDockAccessory(spec.items[spec.detachedIndex],
-                            { spec.onSelect(spec.detachedIndex) }, selected = spec.selected == spec.detachedIndex, navigation = true))
-                        spec.onPublish?.let { action -> add(HostDockAccessory(
-                            ModuleDockItem(spec.publishLabel, if (spec.publishLabel == "个人主页") 6 else 7,
-                                showLabel = false, iconSize = 21f), action, selected = spec.publishSelected,
-                            navigation = spec.publishLabel == "个人主页", artwork = settings.value.dockArtwork)) }
-                    }
-                    // Connected glass, with a full circular cell for the custom image.
-                    HostDockActionGroup(accessories, dockHeight, sampled, joinContact = !lightweight)
-                  }
-                  Box(
-                      Modifier.fillMaxSize()
-                          // The pane already carries 40dp of optical overflow below
-                          // the host body. Reserve both that overflow and Glasmio's
-                          // settled visual gap beneath the navigation surface. Glasmio's
-                          // demo keeps 8dp above the navigation-bar inset, and this pane
-                          // already stops at that inset, so only the 8dp remains here.
-                          .padding(
-                              start = 20.dp,
-                              end = 20.dp,
-                              bottom = (DOCK_OPTICAL_OVERFLOW_DP + 8f).dp,
-                          ),
-                      contentAlignment = Alignment.BottomCenter,
-                  ) {
-                      if (!lightweight) {
-                          val glassColors = LocalGlassColors.current
-                          CompositionLocalProvider(
-                              LocalGlassColors provides glassColors.copy(
-                                  container = glassColors.container.copy(alpha = glassColors.container.alpha * .72f),
-                              ),
-                          ) {
-                              BottomNavigationContact(
-                                  backdrop = sampled,
-                                  modifier = Modifier.fillMaxWidth(),
-                              ) {
-                                  Row(
-                                      Modifier.fillMaxWidth(),
-                                      verticalAlignment = Alignment.CenterVertically,
-                                      horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                  ) {
-                                      bottomDockContent()
-                                  }
-                              }
-                          }
-                      } else {
-                          Row(
-                              Modifier.fillMaxWidth(),
-                              verticalAlignment = Alignment.CenterVertically,
-                              horizontalArrangement = Arrangement.spacedBy(10.dp),
-                              content = bottomDockContent,
-                          )
-                      }
-                  }
+                } else Box(Modifier.fillMaxSize().padding(DOCK_OPTICAL_OVERFLOW_DP.dp), contentAlignment = Alignment.Center) {
+                    HostBottomDock(spec, settings.value, sampled, lightweight, isDark, Modifier.fillMaxWidth())
                 }
             }
         } else if (name == "comment-sheet") {
-            val finish = settings.value.option("comment_finish")
-            val opacity = settings.value.number("comment_opacity", 0, 100) / 100f
-            val tint = translucentTint(commentDark, if (finish == "opaque") 1f else opacity)
-            val paneView = LocalView.current
-            val paneDensity = LocalDensity.current
-            // Official sheet contour: 38dp continuous top corners, bottom follows the
-            // device screen corner radius minus the side inset (20dp floor).
-            val cornerRadius = paneView.rootWindowInsets
-                ?.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_LEFT)?.radius ?: 0
-            val bottomCorner = remember(cornerRadius, paneDensity) {
-                val sideInset = with(paneDensity) { 8.dp.toPx() }
-                val minimum = with(paneDensity) { 20.dp.toPx() }
-                with(paneDensity) { maxOf(minimum, cornerRadius - sideInset).toDp() }
-            }
-            val screenHeight = LocalConfiguration.current.screenHeightDp
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val fullScreen = maxHeight >= (screenHeight * 0.75f).dp
-                val activeSheetShape = remember(fullScreen, bottomCorner) {
-                    if (fullScreen) RectangleShape else ContinuousRoundedRectangle(
-                        topStart = 38.dp,
-                        topEnd = 38.dp,
-                        bottomStart = bottomCorner,
-                        bottomEnd = bottomCorner,
-                    )
-                }
-                // Official sheet behaviour: the glass clears to the page background once
-                // the sheet is expanded past the half-height detent.
-                val glassFraction by animateFloatAsState(
-                    if (maxHeight >= (screenHeight * 0.75f).dp) 0f else 1f,
-                    tween(220), label = "评论玻璃强度")
-                val card = Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp)
-                if (lightweight && finish != "liquid") {
-                        Box(card.background(tint, activeSheetShape))
-                } else {
-                    val tintLayer = if (finish == "frosted" || finish == "translucent" || finish == "opaque") tint
-                        else Color.Transparent
-                    GlasmioSheetSurface(
-                        modifier = card,
-                        backdrop = sampled,
-                        shape = activeSheetShape,
-                        glassFraction = if (finish == "opaque") 0f else glassFraction,
-                        interactive = false,
-                        applyDragScale = false,
-                    ) {
-                        if (tintLayer.alpha > 0f) {
-                            Box(Modifier.fillMaxSize().background(tintLayer, activeSheetShape))
-                        }
-                    }
-                }
-            }
+            val hasBackdrop by remember(image) { derivedStateOf { image.value != null } }
+            CommentSheetSurface(sampled, settings.value.options, commentDark, hasBackdrop && !lightweight)
         } else if (!separate) {
             ModuleGlasmioSurface(Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 2.dp),
                 sampled, { platterShape }, NavigationGlassMaterial.RegularLarge)

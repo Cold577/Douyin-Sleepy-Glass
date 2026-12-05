@@ -22,6 +22,20 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.geometry.Offset
 import com.lingion.sleepy.ui.component.liquidglass.GlassPressMotion
 
+internal object TopChannelGeometry {
+    const val SINGLE_DRAWER_DP = 32f
+    const val CONTROL_GAP_DP = 6f
+
+    fun singleChannelWidth(adjustment: Int): Float = (62f + adjustment).coerceIn(52f, 74f)
+
+    fun widthDp(count: Int, drawer: Boolean, adjustment: Int): Float {
+        if (count <= 0) return 0f
+        if (count == 1) return singleChannelWidth(adjustment) + if (drawer) SINGLE_DRAWER_DP + CONTROL_GAP_DP else 0f
+        val width = count * 42f + if (drawer) 48f else 0f
+        return (width + adjustment).coerceAtLeast(minOf(96f, width))
+    }
+}
+
 /** Own presentation only; native channel navigation stays alive. */
 internal class TopBarLayout {
     private val visibility = WeakHashMap<View, Int>()
@@ -238,11 +252,11 @@ internal class TopBarLayout {
             val right = (result["top-search"]?.left ?: container.width - gap) - gap
             val visibleLabelCount = labels.count { it !in settings.hiddenLabels }
             val count = minOf(settings.number("top_count", 1, 4), visibleLabelCount)
-            val minimumWidth = (96 * density).roundToInt()
-            val drawerWidth = if (settings.flag("top_drawer")) 48 else 0
+            val drawerEnabled = settings.flag("top_drawer")
+            val minimumWidth = (TopChannelGeometry.widthDp(count, drawerEnabled, -20) * density).roundToInt()
             if (count > 0 && right - left >= minimumWidth) {
-                val width = ((drawerWidth + count * 42 + settings.number("top_width", -20, 20)) * density)
-                    .roundToInt().coerceIn(minimumWidth, right - left)
+                val width = (TopChannelGeometry.widthDp(count, drawerEnabled,
+                    settings.number("top_width", -20, 20)) * density).roundToInt().coerceAtMost(right - left)
                 val x = (left + right - width) / 2
                 val y = (height - diameter) / 2 + (settings.number("top_offset", -15, 15) * density).roundToInt()
                 result["top-channels"] = Rect(x, y, x + width, y + diameter)

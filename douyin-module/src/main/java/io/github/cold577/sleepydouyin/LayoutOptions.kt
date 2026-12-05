@@ -65,7 +65,7 @@ internal object LayoutOptions {
     val defaults = linkedMapOf(
         "top_mode" to "collapsed", "top_count" to "2", "top_menu" to "true", "top_search" to "true",
         "top_width" to "0", "top_scale" to "100", "top_offset" to "0", "top_order" to "", "top_drawer" to "true",
-        "drawer_order" to "", "bottom_style" to "both", "bottom_height" to "60", "bottom_offset" to "0",
+        "drawer_order" to "", "bottom_style" to "both", "bottom_height" to "62", "bottom_offset" to "0",
         "hidden_bottom" to "", "label_overrides" to "{}", "material_mode" to "auto", "settings_theme" to "auto",
         "material_finish" to "liquid", "material_blur" to "-1", "material_refraction" to "100",
         "material_dispersion" to "50", "dock_haptics" to "true",

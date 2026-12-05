@@ -10,6 +10,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -33,6 +34,8 @@ internal class FeedCommentAppearance(
     private val childFills = WeakHashMap<View, ChildFill>()
     private val transparentFill = ColorDrawable(Color.TRANSPARENT)
     private val visibleBounds = Rect()
+    private val sheetRegion = Rect()
+    private var composerRoot: View? = null
     private var resolvedByStructure = false
     val isVisible: Boolean get() {
         val panel = target ?: return false
@@ -56,6 +59,7 @@ internal class FeedCommentAppearance(
         }
         val resolved = resolveTarget(nodes)
         if (resolved == null) {
+            if (isVisible) return
             restoreTarget()
             diagnosticSummary = "sheet=not-found"
             return
@@ -90,16 +94,22 @@ internal class FeedCommentAppearance(
             textDark != null -> textDark
             else -> resolved.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         }
-        if (resolved.width <= 0 || resolved.height <= 0) return
-        if (pane?.container !== resolved) {
+        val composer = resolveComposer(nodes, resolved)
+        val host = composer?.let { findSharedHost(resolved, it.root) } ?: resolved
+        composerRoot = composer?.root
+        if (pane?.container !== host) {
             pane?.close()
-            pane = runCatching { GlassPane(resolved, activity, COMMENT_PANE, insertIndex = 0, separate = true) }.getOrNull()
+            pane = runCatching {
+                GlassPane(host, activity, COMMENT_PANE, insertIndex = 0, separate = true,
+                    fillCommentContainer = host === resolved)
+            }.getOrNull()
             if (pane == null) {
                 restoreTarget()
                 diagnosticSummary = "sheet=pane-unavailable"
                 return
             }
         }
+        placeSharedSurface(resolved, host)
         if (appliedBackground == null || currentBackground !== appliedBackground) {
             // Sleepy owns the sheet surface; the host keeps its content and input.
             // A transparent host background lets the inset glass pane behind the
@@ -115,14 +125,20 @@ internal class FeedCommentAppearance(
         for (index in 0 until resolved.childCount) {
             val child = resolved.getChildAt(index)
             if (child.width < resolved.width * .8f || child.height < resolved.height * .8f) continue
-            if (child.background == null || childFills.containsKey(child)) continue
+            if (child.background == null || child.background === transparentFill) continue
             val original = child.background
             childFills[child] = ChildFill(original, transparentFill)
             child.background = transparentFill
         }
         darkSheet = dark
-        val composer = styleComposer(nodes, resolved)
-        if (darkSheet) applyTextColors(nodes, resolved, composer)
+        if (composer == null) {
+            composerGlass.clear()
+            idsState = "composer=not-found"
+        } else {
+            composerGlass.attach(composer.root, composer.surrounds, composer.field, composer.input, darkSheet)
+            idsState = "composer=${composer.root.id}/edit=${composer.input?.id ?: 0}/field=${composer.field?.id ?: 0}"
+        }
+        if (darkSheet) applyTextColors(nodes, resolved, composer?.root)
         else restoreTextColors()
         val bounds = Rect()
         resolved.getGlobalVisibleRect(bounds)
@@ -136,10 +152,17 @@ internal class FeedCommentAppearance(
     }
 
     fun contains(screenX: Float, screenY: Float): Boolean =
-        isVisible && target?.let(ScreenGeometry::bounds)?.contains(screenX.toInt(), screenY.toInt()) == true
+        isVisible && (pane?.bounds() ?: target?.let(ScreenGeometry::bounds))?.contains(screenX.toInt(), screenY.toInt()) == true
 
-    fun restoreIfHidden() {
-        if (target != null && !isVisible) restoreTarget()
+    fun syncPresentation() {
+        val panel = target ?: return
+        if (!isVisible) {
+            restoreTarget()
+            return
+        }
+        val glass = pane ?: return
+        if (glass.container !== panel) placeSharedSurface(panel, glass.container)
+        else glass.syncPlacement()
     }
 
     fun close() {
@@ -152,6 +175,7 @@ internal class FeedCommentAppearance(
         composerGlass.clear()
         pane?.close()
         pane = null
+        composerRoot = null
         childFills.forEach { (view, fill) -> if (view.background === fill.applied) view.background = fill.native }
         childFills.clear()
         target?.let { if (it.background === appliedBackground) it.background = originalBackground }
@@ -160,7 +184,9 @@ internal class FeedCommentAppearance(
         originalBackground = null
     }
 
-    private fun styleComposer(nodes: List<View>, panel: View): View? {
+    private data class Composer(val root: View, val surrounds: List<View>, val field: View?, val input: EditText?)
+
+    private fun resolveComposer(nodes: List<View>, panel: View): Composer? {
         val ids = HostResources.ids(panel.resources)
         val panelBounds = Rect()
         if (!panel.getGlobalVisibleRect(panelBounds)) return null
@@ -169,40 +195,55 @@ internal class FeedCommentAppearance(
         val bounds = Rect()
         fun inSheet(candidate: View): Boolean =
             generateSequence(candidate.parent as? View) { it.parent as? View }.any { it === panel || it === sheet }
-        fun editIn(candidate: View): EditText? =
-            if (ids.commentComposerEdit != 0) candidate.findViewById(ids.commentComposerEdit)
-            else candidate.findFirstEditText()
+        val maxHeight = panel.rootView.height / 5
+        val bottomTolerance = maxOf(maxHeight / 2, (24 * panel.resources.displayMetrics.density).toInt())
+        fun isFooter(candidate: View): Boolean = inSheet(candidate) && candidate.width >= panel.width * .75f &&
+            candidate.height in 1..maxHeight && candidate.getGlobalVisibleRect(bounds) &&
+            bounds.top > panelBounds.centerY() && bounds.top <= panelBounds.bottom + bottomTolerance &&
+            bounds.bottom >= panelBounds.bottom - bottomTolerance
+        fun editorNode(candidate: View): View? = if (ids.commentComposerEdit != 0)
+            candidate.findViewById<View>(ids.commentComposerEdit) else null
+        fun fieldNode(candidate: View): View? = if (ids.commentComposerField != 0)
+            candidate.findViewById<View>(ids.commentComposerField) else null
         val identified = nodes.firstOrNull { candidate ->
-            ids.commentComposer != 0 && candidate.id == ids.commentComposer &&
-                generateSequence(candidate.parent as? View) { it.parent as? View }.any { it === panel || it === sheet } &&
-                candidate.width >= panel.width * .85f && candidate.getGlobalVisibleRect(bounds) &&
-                bounds.top > panelBounds.centerY() && bounds.bottom >= panelBounds.bottom - panel.height / 10 &&
-                editIn(candidate) != null
+            ids.commentComposer != 0 && candidate.id == ids.commentComposer && isFooter(candidate)
         }
-        val composer = identified ?: nodes.asSequence().filterIsInstance<ViewGroup>().filter { candidate ->
-            inSheet(candidate) && candidate.width >= panel.width * .85f &&
-                candidate.height in 1..(panel.rootView.height / 5) &&
-                candidate.getGlobalVisibleRect(bounds) &&
-                bounds.top > panelBounds.centerY() &&
-                bounds.bottom >= panelBounds.bottom - panel.height / 10 &&
-                editIn(candidate) != null
-        }.maxByOrNull { candidate ->
-            Rect().let { candidateBounds ->
-                if (candidate.getGlobalVisibleRect(candidateBounds)) candidateBounds.bottom else 0
-            }
-        }
-        if (composer == null) return null
-        val edit = editIn(composer) ?: return null
-        val field = if (ids.commentComposerField != 0) composer.findViewById<View>(ids.commentComposerField)
-            else (edit.parent as? View)?.takeIf { it !== composer }
-        val parent = (composer.parent as? View)?.takeIf {
-            it.width >= panel.width * .85f && it.height <= panel.rootView.height / 5 &&
-                generateSequence(it as View?) { node -> node.parent as? View }.any { node -> node === panel || node === sheet }
-        }
-        composerGlass.attach(composer, parent?.takeUnless { it === panel }, field,
-            edit, darkSheet)
-        idsState = "composer=${composer.id}/edit=${edit.id}/field=${field?.id ?: 0}"
-        return composer
+        val composer = identified ?: nodes.asSequence().filterIsInstance<ViewGroup>().firstOrNull { candidate ->
+            isFooter(candidate) && (fieldNode(candidate) != null || editorNode(candidate) != null ||
+                candidate.findFirstEditText() != null)
+        } ?: nodes.asSequence().filterIsInstance<ViewGroup>().firstOrNull { candidate ->
+            // A few 41.3 layouts expose the footer as a plain container while
+            // the editor is mounted in a sibling. Keep the glass root alive so
+            // that the opaque native footer cannot cover the shared sheet.
+            isFooter(candidate) && candidate.id == ids.commentComposer
+        } ?: return null
+        val editor = editorNode(composer)
+        val input = editor as? EditText ?: composer.findFirstEditText()
+        val field = fieldNode(composer)?.takeUnless { it === composer }
+            ?: ((editor ?: input)?.parent as? View)?.takeUnless { it === composer }
+            ?: editor?.takeUnless { it === composer }
+            ?: input?.takeUnless { it === composer }
+        val surrounds = generateSequence(composer.parent as? View) { it.parent as? View }
+            .takeWhile { it !== panel && it !== sheet && isFooter(it) }.toList()
+        return Composer(composer, surrounds, field, input)
+    }
+
+    private fun findSharedHost(panel: FrameLayout, composer: View): FrameLayout =
+        if (generateSequence(composer) { it.parent as? View }.any { it === panel }) panel
+        else generateSequence(panel.parent as? View) { it.parent as? View }
+            .firstOrNull { it.javaClass.name == COMMENT_LAYOUT } as? FrameLayout ?: panel
+
+    private fun placeSharedSurface(panel: FrameLayout, host: FrameLayout) {
+        if (panel === host) return
+        // The footer can sit beside the main card in the scoped CommentNestedLayout.
+        // Place the same material under both siblings and leave their input ordering intact.
+        val body = ScreenGeometry.bounds(panel) ?: return
+        val hostBounds = ScreenGeometry.bounds(host) ?: return
+        composerRoot?.let(ScreenGeometry::bounds)?.let(body::union)
+        if (!body.intersect(hostBounds)) return
+        sheetRegion.set(body)
+        sheetRegion.offset(-hostBounds.left, -hostBounds.top)
+        pane?.place(sheetRegion)
     }
 
     private fun View.findFirstEditText(depth: Int = 0): EditText? {
@@ -253,17 +294,20 @@ internal class FeedCommentAppearance(
         val root = activity.window.decorView
         val rootBounds = Rect()
         if (!root.getGlobalVisibleRect(rootBounds) || rootBounds.isEmpty) return null
-        val minTop = rootBounds.top + (rootBounds.height() * .18f).toInt()
         val maxTop = rootBounds.top + (rootBounds.height() * .68f).toInt()
-        val minHeight = (rootBounds.height() * .40f).toInt()
-        val bottomTolerance = (rootBounds.height() * .03f).toInt()
+        val insets = root.rootWindowInsets
+        val imeBottom = insets?.getInsets(WindowInsets.Type.ime())?.bottom ?: 0
+        val minHeight = (rootBounds.height() * if (imeBottom > 0) .25f else .35f).toInt()
+        val bottomTolerance = maxOf((rootBounds.height() * .06f).toInt(), imeBottom)
+        val bounds = Rect()
+        fun fits(candidate: View): Boolean = candidate.isShown && candidate.width >= root.width * .90f &&
+            candidate.getGlobalVisibleRect(bounds) && bounds.width() >= rootBounds.width() * .90f &&
+            bounds.top in rootBounds.top..maxTop && bounds.height() >= minHeight &&
+            bounds.bottom >= rootBounds.bottom - bottomTolerance
         if (sheetId != 0) {
-            val bounds = Rect()
             nodes.filterIsInstance<FrameLayout>().firstOrNull { sheet ->
                 sheet.id == sheetId && (sheet.parent as? View)?.javaClass?.name == COMMENT_LAYOUT &&
-                    sheet.isShown && sheet.getGlobalVisibleRect(bounds) &&
-                    bounds.width() >= rootBounds.width() * .90f && bounds.top > rootBounds.top &&
-                    bounds.bottom >= rootBounds.bottom - bottomTolerance
+                    fits(sheet)
             }?.let {
                 resolvedByStructure = false
                 return it
@@ -272,12 +316,7 @@ internal class FeedCommentAppearance(
         val structural = nodes.filterIsInstance<FrameLayout>().filter { sheet ->
             val inCommentLayout = sheet.javaClass.name == COMMENT_LAYOUT ||
                 generateSequence(sheet.parent as? View) { it.parent as? View }.any { it.javaClass.name == COMMENT_LAYOUT }
-            val bounds = Rect()
-            inCommentLayout && sheet.isShown && sheet.width >= root.width * .90f &&
-                sheet.getGlobalVisibleRect(bounds) &&
-                bounds.width() >= rootBounds.width() * .90f &&
-                bounds.top in minTop..maxTop && bounds.height() >= minHeight &&
-                bounds.bottom >= rootBounds.bottom - bottomTolerance
+            inCommentLayout && fits(sheet)
         }.maxByOrNull { candidate ->
             Rect().let { bounds ->
                 if (candidate.getGlobalVisibleRect(bounds)) bounds.width().toLong() * bounds.height() else 0L
@@ -290,13 +329,10 @@ internal class FeedCommentAppearance(
         val headers = if (headerId == 0) emptyList()
         else nodes.filter { it.id == headerId && it is TextView && it.isShown }
         return headers.asSequence().flatMap { header ->
-            generateSequence(header.parent as? View) { it.parent as? View }.filterIsInstance<FrameLayout>()
+            generateSequence(header.parent as? View) { it.parent as? View }.takeWhile { it !== root }
+                .filterIsInstance<FrameLayout>()
         }.mapNotNull { candidate ->
-            val bounds = Rect()
-            if (candidate.isShown && candidate.width >= root.width * .90f &&
-                candidate.getGlobalVisibleRect(bounds) && bounds.width() >= rootBounds.width() * .90f &&
-                bounds.top in minTop..maxTop && bounds.height() >= minHeight &&
-                bounds.bottom >= rootBounds.bottom - bottomTolerance) {
+            if (fits(candidate) && bounds.top >= rootBounds.top + rootBounds.height() * .18f) {
                 candidate to bounds.width().toLong() * bounds.height()
             } else null
         }.maxByOrNull { it.second }?.first?.also { resolvedByStructure = false }

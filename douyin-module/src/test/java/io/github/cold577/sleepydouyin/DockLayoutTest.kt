@@ -25,15 +25,31 @@ class DockLayoutTest {
 
     @Test
     fun dockGeometryMatchesGlasmioDemo() {
-        assertEquals(58f, GlasmioDockGeometry.SURFACE_HEIGHT_DP)
-        assertEquals(76f, GlasmioDockGeometry.TOP_SINGLE_CHANNEL_WIDTH_DP)
-        assertEquals(44f, GlasmioDockGeometry.DRAWER_SINGLE_ROW_HEIGHT_DP)
-        assertEquals(16f, GlasmioDockGeometry.DRAWER_SINGLE_ROW_CORNER_DP)
         assertEquals(50f, GlasmioDockGeometry.SELECTED_HEIGHT_DP)
         assertEquals(28f, GlasmioDockGeometry.ICON_SIZE_DP)
         assertEquals(75f, GlasmioDockGeometry.ITEM_MIN_WIDTH_DP)
         assertEquals(4f, GlasmioDockGeometry.CONTENT_PADDING_DP)
         assertEquals(18f, GlasmioDockGeometry.protectedIconRadiusDp)
+    }
+
+    @Test
+    fun bottomDockUsesSavedHeightAndOffsetsFromTheSharedGap() {
+        assertEquals(62f, hostBottomDockHeight(emptyMap()), 0f)
+        assertEquals(60f, hostBottomDockHeight(mapOf("bottom_height" to "60")), 0f)
+        assertEquals(76f, hostBottomDockHeight(mapOf("bottom_height" to "100")), 0f)
+        assertEquals(8f, bottomDockClearance(emptyMap()), 0f)
+        assertEquals(20f, bottomDockClearance(mapOf("bottom_offset" to "12")), 0f)
+    }
+
+    @Test
+    fun singleChannelLensFitsAndDrawerGetsItsOwnSlot() {
+        val body = TopChannelGeometry.singleChannelWidth(0)
+        val layout = tabViewDockLayout(body, count = 1)
+        assertEquals(body - 2 * GlasmioDockGeometry.CONTENT_PADDING_DP, layout.lens, 0f)
+        assertEquals(0f, layout.inset, 0f)
+        assertEquals(body, TopChannelGeometry.widthDp(1, drawer = false, adjustment = 0), 0f)
+        assertEquals(body + TopChannelGeometry.SINGLE_DRAWER_DP + TopChannelGeometry.CONTROL_GAP_DP,
+            TopChannelGeometry.widthDp(1, drawer = true, adjustment = 0), 0f)
     }
 
     @Test

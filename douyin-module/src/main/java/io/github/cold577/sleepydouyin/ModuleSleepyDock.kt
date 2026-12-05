@@ -138,18 +138,7 @@ internal val LocalDockLumaObserver = androidx.compose.runtime.compositionLocalOf
 
 /** Measured values from Glasmio Demo's GlassBottomBar. */
 internal object GlasmioDockGeometry {
-    const val SURFACE_HEIGHT_DP = 58f
-    /**
-     * The host reserves a 40dp band for the top channel row, so the Dock must be drawn
-     * inside that band instead of inheriting the bottom bar's 58dp surface, which made
-     * the top glass overflow its own region and read as an oversized capsule.
-     */
     const val TOP_SURFACE_HEIGHT_DP = 40f
-    /** A single top channel keeps the compact tab surface content-sized. */
-    const val TOP_SINGLE_CHANNEL_WIDTH_DP = 76f
-    /** Drawer rows follow the Glasmio compact list rhythm. */
-    const val DRAWER_SINGLE_ROW_HEIGHT_DP = 44f
-    const val DRAWER_SINGLE_ROW_CORNER_DP = 16f
     const val SELECTED_HEIGHT_DP = 50f
     const val ICON_SIZE_DP = 28f
     const val VISIBLE_ICON_SIZE_DP = 22f
@@ -191,9 +180,9 @@ internal val LocalDockBaseMaterialProbe = androidx.compose.runtime.compositionLo
  * width instead of a device-specific constant.
  */
 internal fun tabViewDockLayout(fullWidth: Float, count: Int): FlClashDockPhysics.DockLayout {
-    if (count <= 1) return FlClashDockPhysics.dockLayout(fullWidth, count)
     val padding = GlasmioDockGeometry.CONTENT_PADDING_DP
     val contentWidth = (fullWidth - padding * 2f).coerceAtLeast(1f)
+    if (count <= 1) return FlClashDockPhysics.DockLayout(contentWidth, contentWidth, 0f)
     val maximumWidth = (
         2f * (contentWidth - (count - 1) * GlasmioDockGeometry.protectedIconRadiusDp) /
             (count + 1)

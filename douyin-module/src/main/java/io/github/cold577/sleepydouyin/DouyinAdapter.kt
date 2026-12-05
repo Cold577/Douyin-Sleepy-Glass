@@ -143,7 +143,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         feedEntries.refresh()
         captionDim.refresh()
         feedSidebar.refreshHiddenControls()
-        commentAppearance.restoreIfHidden()
+        commentAppearance.syncPresentation()
         updateCommentStatus()
         presentation.refreshChatVisibility()
         updatePresentation()
@@ -175,7 +175,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         top?.refreshNativeFills()
         bottom?.refreshNativeFills()
         watchSources()
-        if (!presentation.hidden || commentAppearance.pane != null) sampler.onHostDraw()
+        if (!presentation.hidden || commentAppearance.pane?.samplesCommentBackdrop == true) sampler.onHostDraw()
         true
     }
     private var stationaryFeedTouch = false
@@ -253,7 +253,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             drawer.close(immediate = true)
             // Keep the sampler alive only for the in-process comment sheet pane;
             // chat/input overlays without a Sleepy pane still pause it.
-            if (commentAppearance.pane == null) sampler.pause()
+            if (commentAppearance.pane?.samplesCommentBackdrop != true) sampler.pause()
         }
     }
 
@@ -771,8 +771,8 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             // Keep the page sources discovered before the sheet opened. Sampling
             // them at screen coordinates avoids capturing the sheet itself.
             commentAppearance.pane?.let { pane ->
-                if (appearance.option("comment_finish") == "opaque") {
-                    sampler.configure(null, listOf(pane), preserveRemoved = true)
+                if (!pane.samplesCommentBackdrop) {
+                    sampler.configure(null, emptyList(), preserveRemoved = true)
                     sampler.pause()
                 } else commentScene?.let { scene ->
                     val sheet = generateSequence(pane.container as View?) { it.parent as? View }

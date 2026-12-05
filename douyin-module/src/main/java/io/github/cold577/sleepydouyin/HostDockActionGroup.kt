@@ -46,7 +46,7 @@ internal fun HostDockActionGroup(actions: List<HostDockAccessory>, height: Float
     val colors = MaterialTheme.colorScheme
     val options = LocalGlassOptions.current
     val density = LocalDensity.current
-    val bodyHeight = height.coerceAtLeast(48f)
+    val bodyHeight = height
     val cellWidth = bodyHeight
     val presses = actions.mapIndexed { index, action -> key(action.item.label, index) {
         val interaction = remember { MutableInteractionSource() }

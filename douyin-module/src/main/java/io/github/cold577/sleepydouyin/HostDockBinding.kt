@@ -94,7 +94,7 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         return catalog.filter { it.second !in settings.hiddenLabels && it.first.isEnabled }
             .sortedWith(compareBy<Triple<View, String, TextView>> {
                 order.indexOf(it.second).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE
-            }).map { (target, label, _) -> ChannelAction(label, label == selectedChannel) {
+            }).map { (target, label, _) -> ChannelAction(LayoutOptions.renamed(settings.options, label), label == selectedChannel) {
                 if (target.isAttachedToWindow && target.isEnabled) target.performClick()
                 afterAction()
             } }
@@ -265,7 +265,7 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         val items = window.map { (target, label, _) ->
             val badge = if (compact) null else readBadge(target, now)
             val icon = if (compact || style == "text") -1 else when (label) {
-                "首页" -> 0; "商城" -> 4; "朋友" -> 8; "消息" -> 5; "我" -> 6; else -> 0
+                "首页" -> 0; "商城", "团购" -> 4; "朋友" -> 8; "消息" -> 5; "我" -> 6; else -> 0
             }
             // Keep the native unread state, but present every count as a plain red dot.
             // Match the original destination before applying a custom label.
@@ -274,7 +274,8 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
                 labelSize = if (compact) 12.5f else if (style == "both") 10f else 14f,
                 showLabel = compact || style == "text" || style == "both",
                 iconSize = if (style == "both") 19f else 20f,
-                labelGap = if (compact) 2f else 1f)
+                labelGap = if (compact) 2f else 1f,
+                demoIconSize = if (compact) null else if (style == "both") 19f else 20f)
         }
         pane.appearance.followForeground(window.map { it.third })
         lastHealthyAt = now

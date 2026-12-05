@@ -1,15 +1,18 @@
 package io.github.cold577.sleepydouyin
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.scaffold.GlasmioNavigationBarWithTrailingItem
@@ -24,6 +27,18 @@ internal enum class ModulePage(val id: Int, val title: String, val symbol: SfSym
     companion object {
         fun restore(id: Int): ModulePage = entries.firstOrNull { it.id == id } ?: Home
     }
+}
+
+@Composable
+internal fun NavigationGlassPalette(accent: Color? = null, content: @Composable () -> Unit) {
+    val colors = LocalGlassColors.current
+    val palette = remember(colors, accent) {
+        colors.copy(
+            accent = accent ?: colors.accent,
+            container = colors.container.copy(alpha = colors.container.alpha * .72f),
+        )
+    }
+    CompositionLocalProvider(LocalGlassColors provides palette, content = content)
 }
 
 @Composable
@@ -45,21 +60,23 @@ internal fun GlassNavigation(
     val search = remember { GlasmioTabItem<ModulePage?>(null, "搜索设置", SfSymbol.Search) }
     val expandedProgress = rememberUpdatedState(0f)
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
-    GlasmioNavigationBarWithTrailingItem(
-        items = items,
-        trailingItem = search,
-        selectedKey = page,
-        onSelected = { if (it == null) onSearch() else onPage(it) },
-        onExpand = {},
-        compactProgress = expandedProgress,
-        backdrop = backdrop,
-        onItemBoundsChanged = { key, bounds -> if (key == null) onSearchBoundsChanged(bounds) },
-        modifier = modifier.graphicsLayer {
-            val progress = searchProgress.value.coerceIn(0f, 1f)
-            alpha = 1f - progress
-            scaleX = 1f - .08f * progress
-            scaleY = scaleX
-            transformOrigin = TransformOrigin(if (isLtr) 1f else 0f, 1f)
-        },
-    )
+    NavigationGlassPalette {
+        GlasmioNavigationBarWithTrailingItem(
+            items = items,
+            trailingItem = search,
+            selectedKey = page,
+            onSelected = { if (it == null) onSearch() else onPage(it) },
+            onExpand = {},
+            compactProgress = expandedProgress,
+            backdrop = backdrop,
+            onItemBoundsChanged = { key, bounds -> if (key == null) onSearchBoundsChanged(bounds) },
+            modifier = modifier.graphicsLayer {
+                val progress = searchProgress.value.coerceIn(0f, 1f)
+                alpha = 1f - progress
+                scaleX = 1f - .08f * progress
+                scaleY = scaleX
+                transformOrigin = TransformOrigin(if (isLtr) 1f else 0f, 1f)
+            },
+        )
+    }
 }

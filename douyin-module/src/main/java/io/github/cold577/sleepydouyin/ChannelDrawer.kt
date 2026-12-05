@@ -9,6 +9,26 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.kyant.capsule.ContinuousRoundedRectangle
+import io.github.neoruaa.glasmio.core.LocalGlassColors
+import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
+import io.github.neoruaa.glasmio.glass.render.Backdrop
+import io.github.neoruaa.glasmio.ui.GlasmioMenuItem
 import kotlin.math.roundToInt
 import com.lingion.sleepy.ui.component.liquidglass.SpringState
 import com.lingion.sleepy.ui.component.liquidglass.SpringDescription
@@ -16,9 +36,9 @@ import com.lingion.sleepy.ui.component.liquidglass.SpringDescription
 /** Same-window drawer: no focus-stealing PopupWindow and no stretched top-bar bitmap. */
 internal class ChannelDrawer(private val activity: Activity, private val changed: () -> Unit) {
     companion object {
-        const val WIDTH_DP = 176
-        const val ITEM_HEIGHT_DP = 48
-        const val PADDING_DP = 8
+        const val WIDTH_DP = 208
+        const val ITEM_HEIGHT_DP = 44
+        const val PADDING_DP = 10
     }
     private var overlay: FrameLayout? = null
     private var panel: FrameLayout? = null
@@ -63,8 +83,9 @@ internal class ChannelDrawer(private val activity: Activity, private val changed
         val density = decor.resources.displayMetrics.density
         val edge = (12 * density).roundToInt()
         val width = minOf(decor.width - edge * 2, (WIDTH_DP * density).roundToInt())
-        val height = minOf((((items.size + 1) / 2).coerceAtLeast(1) * ITEM_HEIGHT_DP + PADDING_DP * 2) * density,
+        val height = minOf((items.size.coerceAtLeast(1) * ITEM_HEIGHT_DP + PADDING_DP * 2) * density,
             decor.height * .6f).roundToInt()
+        if (width <= 0 || height <= 0) return
         val origin = IntArray(2).also { decor.getLocationOnScreen(it) }
         val x = (anchor.left - origin[0]).coerceIn(edge, (decor.width - width - edge).coerceAtLeast(edge))
         val y = (anchor.bottom - origin[1] + (6 * density).roundToInt())
@@ -116,5 +137,32 @@ internal class ChannelDrawer(private val activity: Activity, private val changed
         overlay = null
         panel = null; closing = false
         changed()
+    }
+}
+
+@Composable
+internal fun ChannelDrawerContent(items: List<ChannelAction>, backdrop: Backdrop, dark: Boolean,
+    lightweight: Boolean, options: Map<String, String>) {
+    val colors = LocalGlassColors.current
+    val shape = ContinuousRoundedRectangle(26.dp)
+    val accent = if (LayoutOptions.value(options, "selected_accent") == "true") LayoutOptions.accent(options) else colors.accent
+    CompositionLocalProvider(LocalModuleDark provides dark, LocalLightweightGlass provides lightweight) {
+        Box(Modifier.fillMaxSize()) {
+            ModuleGlasmioSurface(Modifier.matchParentSize(), backdrop, { shape },
+                NavigationGlassMaterial.RegularMedium)
+            if (items.isEmpty()) {
+                Text("没有可显示的频道", Modifier.align(Alignment.Center), color = colors.content)
+            } else {
+                Column(Modifier.fillMaxSize().clip(shape).padding(vertical = ChannelDrawer.PADDING_DP.dp)
+                    .verticalScroll(rememberScrollState())) {
+                    for (item in items) {
+                        GlasmioMenuItem(title = item.label, onClick = item.click,
+                            modifier = Modifier.semantics { selected = item.selected },
+                            systemName = "checkmark".takeIf { item.selected }, iconTint = accent,
+                            rowHeight = ChannelDrawer.ITEM_HEIGHT_DP.dp, backdrop = backdrop)
+                    }
+                }
+            }
+        }
     }
 }
