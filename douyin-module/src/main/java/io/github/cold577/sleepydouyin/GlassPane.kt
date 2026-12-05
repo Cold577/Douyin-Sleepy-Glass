@@ -564,7 +564,11 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                                 ModuleIcon(10, colors.onSurface, Modifier.size(16.dp))
                             }
                         }
-                        ModuleSleepyDock(spec.items, spec.selected, spec.onSelect, backdrop = sampled,
+                        val topSegmentModifier = if (single) Modifier.width(channelWidth.dp) else Modifier.weight(1f)
+                        val topSegmentHeight = if (single) TopChannelGeometry.SINGLE_DRAWER_DP else GlasmioDockGeometry.TOP_SURFACE_HEIGHT_DP
+                        if (spec.onWindowSwipe == null) NavigationGlassPalette {
+                            TopChannelSegments(spec.items, spec.selected, spec.onSelect, sampled, topSegmentHeight, topSegmentModifier)
+                        } else ModuleSleepyDock(spec.items, spec.selected, spec.onSelect, backdrop = sampled,
                             modifier = if (single) Modifier.width(channelWidth.dp) else Modifier.weight(1f),
                             heightDp = if (single) TopChannelGeometry.SINGLE_DRAWER_DP else GlasmioDockGeometry.TOP_SURFACE_HEIGHT_DP,
                             edgeMargin = 0f, shadowRoom = 0f, opticalSideRoom = 0f, hostShadowScale = 0f,
@@ -579,7 +583,10 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                         val scale = settings.value.number("top_scale", 85, 110) / 100f
                         scaleX = scale; scaleY = scale
                     }, contentAlignment = Alignment.Center) {
-                        ModuleSleepyDock(inline.items, inline.selected, inline.onSelect,
+                        if (spec.onWindowSwipe == null) NavigationGlassPalette {
+                            TopChannelSegments(inline.items, inline.selected, inline.onSelect, sampled,
+                                GlasmioDockGeometry.TOP_SURFACE_HEIGHT_DP, Modifier.fillMaxWidth())
+                        } else ModuleSleepyDock(inline.items, inline.selected, inline.onSelect,
                             backdrop = sampled, modifier = Modifier.fillMaxSize(),
                             heightDp = GlasmioDockGeometry.TOP_SURFACE_HEIGHT_DP, edgeMargin = 0f,
                             shadowRoom = 0f, opticalSideRoom = 0f, hostShadowScale = 0f,
