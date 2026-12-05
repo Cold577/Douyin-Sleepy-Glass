@@ -3,7 +3,6 @@ package io.github.neoruaa.glasmio.scaffold
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -218,16 +217,6 @@ fun rememberGlasmioNavigationScrollState(
     listState: LazyListState,
     enabled: Boolean = true,
     scrollableRangePx: (() -> Float)? = null,
-): GlasmioNavigationScrollState = rememberGlasmioNavigationScrollState(
-    scrollState = listState, enabled = enabled, scrollableRangePx = scrollableRangePx,
-)
-
-/** Bind the bottom bar to the current page's vertical scroll container. */
-@Composable
-fun rememberGlasmioNavigationScrollState(
-    scrollState: ScrollableState?,
-    enabled: Boolean = true,
-    scrollableRangePx: (() -> Float)? = null,
 ): GlasmioNavigationScrollState {
     val state = rememberSaveable(saver = GlasmioNavigationScrollState.Saver) {
         GlasmioNavigationScrollState(initialCompact = false)
@@ -235,24 +224,22 @@ fun rememberGlasmioNavigationScrollState(
     val activeDistancePx = with(LocalDensity.current) { 64.dp.toPx() }
     SideEffect {
         state.bind(
-            enabled = enabled && scrollState != null,
+            enabled = enabled,
             activeDistancePx = activeDistancePx,
             scrollableRangePx = scrollableRangePx ?: {
-                scrollState?.scrollIndicatorState?.let { (it.contentSize - it.viewportSize).coerceAtLeast(0).toFloat() } ?: 0f
+                listState.scrollIndicatorState?.let { (it.contentSize - it.viewportSize).coerceAtLeast(0).toFloat() } ?: 0f
             },
             distanceToStartPx = {
-                if (scrollState is LazyListState) {
-                    if (scrollState.firstVisibleItemIndex == 0) scrollState.firstVisibleItemScrollOffset.toFloat()
-                    else Float.POSITIVE_INFINITY
-                } else scrollState?.scrollIndicatorState?.scrollOffset?.toFloat() ?: Float.POSITIVE_INFINITY
+                if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat()
+                else Float.POSITIVE_INFINITY
             },
-            atStart = { scrollState?.canScrollBackward != true },
-            atEnd = { scrollState?.canScrollForward != true },
+            atStart = { !listState.canScrollBackward },
+            atEnd = { !listState.canScrollForward },
         )
     }
-    LaunchedEffect(state, scrollState, enabled) {
+    LaunchedEffect(state, listState, enabled) {
         state.finishGesture()
-        snapshotFlow { scrollState?.isScrollInProgress == true }.collect { scrolling ->
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
             if (!scrolling) state.finishGesture()
         }
     }

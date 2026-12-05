@@ -8,11 +8,7 @@ import io.github.neoruaa.glasmio.glass.render.ProvideGlassMaterialContext
 import io.github.neoruaa.glasmio.glass.render.rememberGlassMaterialContext
 import io.github.neoruaa.glasmio.icons.*
 
-import android.os.Build
-import android.view.SurfaceControl
 import android.view.View
-import android.window.SurfaceSyncGroup
-import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -46,7 +42,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -57,7 +52,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -114,9 +108,6 @@ import io.github.neoruaa.glasmio.glass.InteractiveHighlight
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.resume
 
 
 internal val LocalIosPopupMenuInteractive = staticCompositionLocalOf { true }
@@ -320,7 +311,6 @@ fun GlasmioContextMenu(
     morphSourceUsesShadowLift: Boolean = true,
     morphSourceUsesInnerShadows: Boolean = true,
     morphSourceNativeMaterial: GlassMaterialSource? = null,
-    morphSourceBackdrop: Backdrop? = null,
     content: @Composable ColumnScope.(LayerBackdrop) -> Unit,
 ) {
     if (!visible) return
@@ -449,13 +439,12 @@ fun GlasmioContextMenu(
             // Keep the transition RenderEffect on the stable Popup host. A blur modifier
             // creates a bounded layer even with Unbounded edge treatment, so it must stay
             // outside the spring-sized menu to avoid exposing a menu-sized rectangle.
+            .blur(
+                if (morphMotion == null) (8.dp * (1f - progress)).coerceAtLeast(0.dp) else 0.dp,
+                BlurredEdgeTreatment.Unbounded,
+            )
             .graphicsLayer {
-                alpha = if (morphMotion != null && (!morphMotion.initialized || !morphSourceAcquired || menuScreenOrigin == null)) 0f else menuAlpha.coerceIn(0f, 1f)
-                val blurPx = if (morphMotion == null) (8.dp * (1f - progress)).coerceAtLeast(0.dp).toPx() else 0f
-                clip = blurPx > 0.01f
-                renderEffect = if (blurPx > 0.01f) {
-                    createAnimatedBlurComposeRenderEffect(blurPx, android.graphics.Shader.TileMode.DECAL)
-                } else null
+                alpha = if (morphMotion != null && (!morphMotion.initialized || !morphSourceAcquired)) 0f else menuAlpha.coerceIn(0f, 1f)
             },
     ) {
         Box(
@@ -498,7 +487,6 @@ fun GlasmioContextMenu(
                         sourceUsesShadowLift = morphSourceUsesShadowLift,
                         sourceUsesInnerShadows = morphSourceUsesInnerShadows,
                         sourceNativeMaterial = morphSourceNativeMaterial,
-                        sourceBackdrop = morphSourceBackdrop?.takeUnless { it === backdrop },
                         materialContext = materialContext,
                         shaderPrograms = morphShaderPrograms,
                         menuScale = menuScale,
@@ -511,17 +499,6 @@ fun GlasmioContextMenu(
                         },
                         content = { childBackdrop -> retainedContent(this, childBackdrop) },
                     )
-                } else if (morphMotion != null) {
-                    // Invisible 1-frame measurement host before LiquidMenuMorphSurface initializes.
-                    // Skip backdrop capture and glass shader compilation on this discarded frame.
-                    val contents = Modifier.clip(menuShape).padding(contentInset)
-                        .graphicsLayer { alpha = contentAlpha.coerceIn(0f, 1f) }
-                        .then(selection?.modifier ?: Modifier)
-                    Column(Modifier.fillMaxSize().then(contents)) {
-                        ProvideGlassMaterialContext(materialContext) {
-                            retainedContent(this, childBackdrop)
-                        }
-                    }
                 } else {
                     val surface = Modifier.navigationGlassBackground(
                         backdrop = samplingBackdrop,
@@ -655,83 +632,64 @@ fun GlasmioMenu(
         }
     }
     val hostView = LocalView.current
-    var popupView by remember { mutableStateOf<View?>(null) }
     val density = LocalDensity.current
     val liquidMotion = remember { LiquidMenuMorphMotion() }
     val usesAnchorMorph = morphFromAnchor
     var windowScreenOffset by remember { mutableStateOf(Offset.Zero) }
     DisposableEffect(sourceAnchor) { onDispose { sourceAnchor.release() } }
-    val morphSourceBounds = remember { arrayOfNulls<Rect>(1) }
-    var usesMorph by remember { mutableStateOf(false) }
+    var morphSourceBounds by remember { mutableStateOf<Rect?>(null) }
     var surfaceReady by remember { mutableStateOf(false) }
-    var previewComposed by remember { mutableStateOf(false) }
     var measuredMorphTarget by remember { mutableStateOf<Rect?>(null) }
     var positionAnchorBounds by remember { mutableStateOf<Rect?>(null) }
+    val usesMorph = morphSourceBounds != null
     val resolvedFullScreen = fullScreen || usesMorph
+    val contentAlpha = if (usesMorph) {
+        ((progress.value - 0.12f) / 0.64f).coerceIn(0f, 1f)
+    } else 1f
 
     LaunchedEffect(expanded) {
         if (expanded) {
             transitionStarted = true
             if (!popupAlive) {
                 surfaceReady = false
-                previewComposed = false
                 measuredMorphTarget = null
                 positionAnchorBounds = externalAnchorBounds
                 if (usesAnchorMorph) {
-                    sourceAnchor.retainOpeningPress()
                     val source = snapshotFlow { sourceAnchor.bounds?.takeUnless { it.isEmpty } }.first { it != null }!!
                     val screen = IntArray(2)
                     val window = IntArray(2)
                     hostView.getLocationOnScreen(screen)
                     hostView.getLocationInWindow(window)
                     windowScreenOffset = Offset((screen[0] - window[0]).toFloat(), (screen[1] - window[1]).toFloat())
-                    morphSourceBounds[0] = source.translate(windowScreenOffset)
-                    usesMorph = true
+                    morphSourceBounds = source.translate(windowScreenOffset)
                 }
             }
             popupAlive = true
-            if (morphSourceBounds[0] != null) {
+            if (morphSourceBounds != null) {
                 snapshotFlow { surfaceReady }.first { it }
-                // The previous close may have restored the button while its last frame
-                // was being submitted. Reacquire it before showing the popup again.
-                if (sourceAnchor.isAcquired && !sourceAnchor.isLiveSourceHidden) {
-                    popupView?.alpha = 0f
-                    sourceAnchor.release()
-                }
                 if (!sourceAnchor.isAcquired || !liquidMotion.initialized) {
-                    try {
-                        morphSourceBounds[0] = sourceAnchor.acquire(hideSource = false)?.translate(windowScreenOffset)
-                            ?: morphSourceBounds[0]
-                        liquidMotion.initialize(
-                            morphSourceBounds[0]!!,
-                            requireNotNull(measuredMorphTarget),
-                            with(density) { 34.dp.toPx() },
-                            density.density,
-                            through = sourceAnchor.previewBounds?.translate(windowScreenOffset) ?: morphSourceBounds[0]!!,
-                        )
-                        liquidMotion.setOpeningDirection(opensAbove && !forceBelowAnchor)
-                        if (sourceAnchor.isAcquired) {
-                            snapshotFlow { previewComposed }.first { it }
-                            val view = snapshotFlow { popupView }.first { it != null }!!
-                            showMenuAnchorPreview(hostView, view, sourceAnchor)
-                        }
-                    } finally {
-                        sourceAnchor.releaseOpeningPress()
-                    }
+                    morphSourceBounds = sourceAnchor.acquire()?.translate(windowScreenOffset) ?: morphSourceBounds
+                    liquidMotion.initialize(
+                        morphSourceBounds!!,
+                        requireNotNull(measuredMorphTarget),
+                        with(density) { 34.dp.toPx() },
+                        density.density,
+                        through = sourceAnchor.previewBounds?.translate(windowScreenOffset) ?: morphSourceBounds!!,
+                    )
                 }
                 // Reopening during collapse retains the live contour and every velocity.
                 // Its content may have changed while the source lease remained acquired.
                 liquidMotion.updateTarget(requireNotNull(measuredMorphTarget), with(density) { 34.dp.toPx() })
             }
             coroutineScope {
-                if (morphSourceBounds[0] != null) launch {
+                if (morphSourceBounds != null) launch {
                     progress.snapTo(1f)
                     shadowAlpha.snapTo(1f)
                     liquidMotion.animateTo(true)
                 } else launch {
                     progress.animateTo(1f, DropdownMorphSpring)
                 }
-                if (morphSourceBounds[0] == null) {
+                if (morphSourceBounds == null) {
                     // Native contentMorph sets the platform view alpha in the same spring
                     // transaction. Fade the whole surface once, including its shadow.
                     launch { menuAlpha.animateTo(1f, DropdownMorphSpring) }
@@ -740,10 +698,8 @@ fun GlasmioMenu(
                 }
             }
         } else {
-            sourceAnchor.releaseOpeningPress()
-            if (popupAlive && (morphSourceBounds[0] == null || sourceAnchor.isLiveSourceHidden)) coroutineScope {
-                if (morphSourceBounds[0] != null && liquidMotion.initialized) launch {
-                    liquidMotion.setOpeningDirection(opensAbove && !forceBelowAnchor)
+            if (popupAlive) coroutineScope {
+                if (morphSourceBounds != null && liquidMotion.initialized) launch {
                     sourceAnchor.liveBounds?.let {
                         liquidMotion.updateSource(
                             it.translate(windowScreenOffset),
@@ -752,25 +708,17 @@ fun GlasmioMenu(
                     }
                     liquidMotion.animateTo(false)
                 }
-                if (morphSourceBounds[0] == null) {
+                if (morphSourceBounds == null) {
                     launch { progress.animateTo(0f, DropdownMorphSpring) }
                     launch { menuAlpha.animateTo(0f, DropdownMorphSpring) }
                 } else {
                     launch { menuAlpha.animateTo(0f, tween(300)) }
                 }
             }
-            val closingView = popupView
-            if (closingView != null && sourceAnchor.isLiveSourceHidden &&
-                (sourceAnchor.isGroupedSource || sourceAnchor.portal != null)
-            ) {
-                restoreMenuAnchor(hostView, closingView, sourceAnchor)
-            }
             sourceAnchor.release()
             popupAlive = false
-            morphSourceBounds[0] = null
-            usesMorph = false
+            morphSourceBounds = null
             surfaceReady = false
-            previewComposed = false
             if (transitionStarted) {
                 transitionStarted = false
                 onClosed?.invoke()
@@ -796,12 +744,10 @@ fun GlasmioMenu(
 
     // The live content can change its measured destination while the opening is still running.
     // Geometry follows that size without restarting the native optical timeline or source lease.
-    LaunchedEffect(popupAlive, usesMorph, expanded) {
-        if (popupAlive && usesMorph && expanded) {
-            snapshotFlow { measuredMorphTarget }.collect { target ->
-                if (target != null && liquidMotion.initialized) {
-                    liquidMotion.animateToTarget(target, with(density) { 34.dp.toPx() })
-                }
+    LaunchedEffect(measuredMorphTarget, popupAlive, usesMorph, expanded) {
+        if (popupAlive && usesMorph && expanded && liquidMotion.initialized) {
+            measuredMorphTarget?.let { target ->
+                liquidMotion.animateToTarget(target, with(density) { 34.dp.toPx() })
             }
         }
     }
@@ -825,7 +771,7 @@ fun GlasmioMenu(
                 .drawWithContent {
                     // A local anchor's outer layer already hides its live pixels. Let
                     // the inner content update its portal when the selection changes.
-                    val alpha = if (!ownsLocalAnchor && sourceAnchor.isLiveSourceHidden && !sourceAnchor.isGroupedSource && sourceAnchor.portal != null) {
+                    val alpha = if (!ownsLocalAnchor && sourceAnchor.isAcquired && !sourceAnchor.isGroupedSource && sourceAnchor.portal != null) {
                         0f
                     } else if (keepAnchorVisible || usesMorph) {
                         1f
@@ -950,27 +896,16 @@ fun GlasmioMenu(
                 expanded && !menuAlpha.isRunning && menuAlpha.value == 1f &&
                     transitionSettled && scaleSettled
             }
-            val currentOnExpandedChange by rememberUpdatedState(onExpandedChange)
-            val dismissPopup = remember { { currentOnExpandedChange(false) } }
-            val popupProperties = remember(expanded) {
-                PopupProperties(
+            Popup(
+                popupPositionProvider = popupPositionProvider,
+                onDismissRequest = { onExpandedChange(false) },
+                properties = PopupProperties(
                     focusable = expanded,
                     dismissOnBackPress = expanded,
                     dismissOnClickOutside = expanded,
                     clippingEnabled = false,
-                )
-            }
-            StableMenuPopup(
-                popupPositionProvider = popupPositionProvider,
-                onDismissRequest = dismissPopup,
-                properties = popupProperties,
+                ),
             ) {
-                val view = LocalView.current
-                DisposableEffect(view) {
-                    if (usesMorph) view.alpha = 0f
-                    popupView = view
-                    onDispose { if (popupView === view) popupView = null }
-                }
                 // The overshoot margin is invisible window area; treat taps there like
                 // outside taps (dismiss) instead of letting them vanish into the window.
                 Box(
@@ -983,7 +918,7 @@ fun GlasmioMenu(
                         Modifier.matchParentSize().clickable(
                             interactionSource = null,
                             indication = null,
-                        ) { dismissPopup() },
+                        ) { onExpandedChange(false) },
                     )
                     ProvideMenuDragTargets(
                         drag = sourceAnchor.dragSelection,
@@ -1003,9 +938,6 @@ fun GlasmioMenu(
                             // Separate the popup window size from its animation shell, which
                             // can exceed the window when a wide menu needs room for shadows.
                             if (!resolvedFullScreen || resolvedFullScreenMenuOffset != null) {
-                                val contentAlpha = if (usesMorph) {
-                                    ((progress.value - 0.12f) / 0.64f).coerceIn(0f, 1f)
-                                } else 1f
                                 GlasmioContextMenu(
                                     visible = true,
                                     modifier = if (resolvedFullScreen) {
@@ -1038,18 +970,13 @@ fun GlasmioMenu(
                                     morphSourceUsesShadowLift = sourceAnchor.sourceUsesShadowLift,
                                     morphSourceUsesInnerShadows = sourceAnchor.sourceUsesInnerShadows,
                                     morphSourceNativeMaterial = sourceAnchor.sourceNativeMaterial,
-                                    morphSourceBackdrop = sourceAnchor.sourceBackdrop,
                                     morphShaderPrograms = sourceAnchor.shaderPrograms,
                                     onMorphReady = { target ->
                                         if (usesMorph) measuredMorphTarget = target
                                         surfaceReady = true
                                     },
                                 ) { childBackdrop ->
-                                    content(childBackdrop) { dismissPopup() }
-                                }
-                                if (usesMorph && sourceAnchor.isAcquired && liquidMotion.initialized) {
-                                    // The measurement host is gone and the initial preview is installed.
-                                    SideEffect { previewComposed = true }
+                                    content(childBackdrop) { onExpandedChange(false) }
                                 }
                             }
                             overlayContent { menuAlpha.value.coerceIn(0f, 1f) }
@@ -1059,89 +986,6 @@ fun GlasmioMenu(
             }
         }
     }
-}
-
-private suspend fun showMenuAnchorPreview(sourceView: View, popupView: View, anchor: GlasmioMenuAnchorState) {
-    withTimeoutOrNull(250L) {
-        if (Build.VERSION.SDK_INT >= 34 && syncMenuAnchorWindows(sourceView, popupView) {
-                Snapshot.withMutableSnapshot { anchor.hideLiveSource() }
-                popupView.alpha = 1f
-            }
-        ) return@withTimeoutOrNull
-        awaitMenuWindowFrame(popupView) { popupView.alpha = 1f }
-    }
-    Snapshot.withMutableSnapshot { anchor.hideLiveSource() }
-}
-
-private suspend fun restoreMenuAnchor(sourceView: View, popupView: View, anchor: GlasmioMenuAnchorState) {
-    withTimeoutOrNull(250L) {
-        if (Build.VERSION.SDK_INT >= 34 && syncMenuAnchorWindows(sourceView, popupView) {
-                Snapshot.withMutableSnapshot { anchor.restoreLiveSource() }
-                popupView.alpha = 0f
-            }
-        ) return@withTimeoutOrNull
-        awaitMenuWindowFrame(sourceView) { Snapshot.withMutableSnapshot { anchor.restoreLiveSource() } }
-    }
-    popupView.alpha = 0f
-}
-
-private suspend fun awaitMenuWindowFrame(view: View, update: () -> Unit) {
-    val tree = view.viewTreeObserver
-    val handler = view.handler
-    if (handler == null || !view.isShown || !view.isHardwareAccelerated || !tree.isAlive) {
-        update()
-        return
-    }
-    suspendCancellableCoroutine { continuation ->
-        val committed = Runnable { continuation.resume(Unit) }
-        tree.registerFrameCommitCallback(committed)
-        continuation.invokeOnCancellation {
-            handler.post { if (tree.isAlive) tree.unregisterFrameCommitCallback(committed) }
-        }
-        update()
-        view.invalidate()
-    }
-}
-
-@RequiresApi(34)
-private suspend fun syncMenuAnchorWindows(sourceView: View, popupView: View, handoff: () -> Unit): Boolean {
-    if (!sourceView.isShown || !popupView.isShown || sourceView.rootView === popupView.rootView) return false
-    val sourceSurface = sourceView.rootSurfaceControl ?: return false
-    val popupSurface = popupView.rootSurfaceControl ?: return false
-    return suspendCancellableCoroutine { continuation ->
-        val sync = SurfaceSyncGroup("GlasmioMenuAnchor")
-        try {
-            if (sync.add(sourceSurface, null) && sync.add(popupSurface, null)) {
-                SurfaceControl.Transaction().use { transaction ->
-                    transaction.addTransactionCommittedListener(sourceView.context.mainExecutor) {
-                        continuation.resume(true)
-                    }
-                    sync.addTransaction(transaction)
-                }
-                handoff()
-                popupView.invalidate()
-            } else continuation.resume(false)
-            sourceView.invalidate()
-        } finally {
-            sync.markSyncReady()
-        }
-    }
-}
-
-/** Isolates Popup's SideEffect(updateParameters) from live menu animation recompositions. */
-@Composable
-private fun StableMenuPopup(
-    popupPositionProvider: PopupPositionProvider,
-    onDismissRequest: () -> Unit,
-    properties: PopupProperties,
-    content: @Composable () -> Unit,
-) {
-    Popup(
-        popupPositionProvider = popupPositionProvider,
-        onDismissRequest = onDismissRequest,
-        properties = properties,
-        content = content,
-    )
 }
 
 @Composable

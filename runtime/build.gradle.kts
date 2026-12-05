@@ -7,7 +7,7 @@ plugins {
 kotlin {
     android {
         namespace = "com.lingion.liquidglass"
-        compileSdk = 37
+        compileSdk { version = release(37) { minorApiLevel = 1 } }
         minSdk = 31
         androidResources { enable = true }
         compilerOptions { jvmTarget = JvmTarget.JVM_17 }

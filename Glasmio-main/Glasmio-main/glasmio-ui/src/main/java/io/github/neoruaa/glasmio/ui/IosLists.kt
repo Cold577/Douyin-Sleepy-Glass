@@ -30,6 +30,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
@@ -50,7 +51,6 @@ import androidx.compose.ui.unit.Dp
 import com.kyant.capsule.ContinuousRoundedRectangle
 
 
-private val GroupedListShape = ContinuousRoundedRectangle(26.dp)
 private val LocalGroupedListCoordinates = staticCompositionLocalOf<State<LayoutCoordinates?>?> { null }
 
 /** Suppress only a separator placed on the framed group's actual top edge. */
@@ -64,27 +64,19 @@ fun Modifier.glasmioGroupedListSeparator(
     val group = LocalGroupedListCoordinates.current
     val inSheet = LocalIosSheetMaterialContext.current != null
     var coordinates by remember(group) { mutableStateOf<LayoutCoordinates?>(null) }
-    var atTopEdgeState by remember(group) { mutableStateOf<Boolean?>(null) }
+    var position by remember(group) { mutableStateOf(Offset.Unspecified) }
     return this
         .then(if (group != null) Modifier.onGloballyPositioned {
             coordinates = it
-            val owner = group.value
-            atTopEdgeState = if (owner != null && owner.isAttached && it.isAttached &&
-                owner.findRootCoordinates() === it.findRootCoordinates()
-            ) {
-                kotlin.math.abs(owner.localPositionOf(it, Offset.Zero).y) < 0.5f
-            } else {
-                null
-            }
+            // Coordinates are reused during keyed moves; the position invalidates drawing.
+            position = it.positionInRoot()
         } else Modifier)
         .drawBehind {
-            val atTopEdge = atTopEdgeState ?: run {
-                val owner = group?.value
-                val row = coordinates
-                owner != null && row != null && owner.isAttached && row.isAttached &&
-                    owner.findRootCoordinates() === row.findRootCoordinates() &&
-                    kotlin.math.abs(owner.localPositionOf(row, Offset.Zero).y) < 0.5f
-            }
+            val owner = group?.value
+            val row = coordinates.takeIf { position.isSpecified }
+            val atTopEdge = owner != null && row != null && owner.isAttached && row.isAttached &&
+                owner.findRootCoordinates() === row.findRootCoordinates() &&
+                kotlin.math.abs(owner.localPositionOf(row, Offset.Zero).y) < 0.5f
             if (!atTopEdge) {
                 val inset = horizontalInset.toPx()
                 // Framed groups own the shared row boundary. A virtual row clips its own
@@ -98,7 +90,7 @@ fun Modifier.glasmioGroupedListSeparator(
 /** The same grouped-cell material for virtualized rows that own their first/last corner shape. */
 @Composable
 fun Modifier.glasmioGroupedListBackground(
-    shape: Shape = GroupedListShape,
+    shape: Shape = ContinuousRoundedRectangle(26.dp),
 ): Modifier {
     val colors = LocalGlassColors.current
     val sheetMaterial = LocalIosSheetMaterialContext.current
@@ -107,7 +99,7 @@ fun Modifier.glasmioGroupedListBackground(
         if (sheetMaterial != null) Modifier.sheetCellBackground(sheetMaterial, sheetBackdrop, shape)
         else Modifier.background(colors.elevatedBackground.copy(
             alpha = LocalGroupedListBackgroundAlpha.current.coerceIn(0f, 1f),
-        )),
+        ), shape),
     )
 }
 
@@ -120,7 +112,7 @@ fun GlasmioGroupedList(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalGlassColors.current
-    val shape = GroupedListShape
+    val shape = ContinuousRoundedRectangle(26.dp)
     val groupCoordinates = remember { mutableStateOf<LayoutCoordinates?>(null) }
     Column(
         modifier
@@ -147,35 +139,6 @@ fun GlasmioGroupedList(
     }
 }
 
-/** Renders a grouped-row label with native sheet text vibrancy when hosted inside a sheet. */
-@Composable
-fun GlasmioListRowText(
-    text: String,
-    modifier: Modifier = Modifier,
-    secondary: Boolean = false,
-    color: Color = Color.Unspecified,
-    textAlign: TextAlign? = null,
-    maxLines: Int = 1,
-) {
-    val colors = LocalGlassColors.current
-    val resolvedColor = when {
-        color != Color.Unspecified -> color
-        secondary -> colors.secondaryContent
-        else -> colors.content
-    }
-    IosSheetText(
-        text = text,
-        modifier = modifier,
-        style = if (secondary) IosTypography.subheadline else IosTypography.body,
-        color = resolvedColor,
-        role = if (secondary) IosSheetTextRole.Secondary else IosSheetTextRole.Primary,
-        useMaterial = color == Color.Unspecified,
-        textAlign = textAlign,
-        maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
-
 /** Apple's 52dp regular row and 68dp title/subtitle row. Accessories remain caller-owned slots. */
 @Composable
 fun GlasmioListRow(
@@ -194,65 +157,11 @@ fun GlasmioListRow(
     titleAlignment: TextAlign = TextAlign.Start,
 ) {
     val colors = LocalGlassColors.current
-    val subtitleContent: (@Composable () -> Unit)? = subtitle?.let { text ->
-        @Composable {
-            IosSheetText(
-                text,
-                style = IosTypography.subheadline,
-                color = colors.secondaryContent,
-                role = IosSheetTextRole.Secondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-    GlasmioListRow(
-        titleContent = {
-            IosSheetText(
-                title,
-                modifier = Modifier.fillMaxWidth(),
-                style = IosTypography.body,
-                color = if (titleColor == Color.Unspecified) colors.content else titleColor,
-                useMaterial = titleColor == Color.Unspecified,
-                textAlign = titleAlignment,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        modifier = modifier,
-        subtitleContent = subtitleContent,
-        detail = detail,
-        systemName = systemName,
-        leading = leading,
-        onClick = onClick,
-        trailing = trailing,
-        showTopSeparator = showTopSeparator,
-        enabled = enabled,
-        showDisclosure = showDisclosure,
-    )
-}
-
-/** Uses custom labels within the regular grouped list row layout. */
-@Composable
-fun GlasmioListRow(
-    titleContent: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-    subtitleContent: (@Composable () -> Unit)? = null,
-    detail: String? = null,
-    systemName: String? = null,
-    leading: (@Composable () -> Unit)? = null,
-    onClick: (() -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = null,
-    showTopSeparator: Boolean = true,
-    enabled: Boolean = true,
-    showDisclosure: Boolean = onClick != null && trailing == null,
-) {
-    val colors = LocalGlassColors.current
     val inSheet = LocalIosSheetMaterialContext.current != null
     Row(
         modifier
             .fillMaxWidth()
-            .height(if (subtitleContent == null) 52.dp else 68.dp)
+            .height(if (subtitle == null) 52.dp else 68.dp)
             .then(if (onClick != null) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = if (inSheet) 20.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -272,8 +181,26 @@ fun GlasmioListRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                titleContent()
-                subtitleContent?.invoke()
+                IosSheetText(
+                    title,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = IosTypography.body,
+                    color = if (titleColor == Color.Unspecified) colors.content else titleColor,
+                    useMaterial = titleColor == Color.Unspecified,
+                    textAlign = titleAlignment,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                subtitle?.let {
+                    IosSheetText(
+                        it,
+                        style = IosTypography.subheadline,
+                        color = colors.secondaryContent,
+                        role = IosSheetTextRole.Secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),

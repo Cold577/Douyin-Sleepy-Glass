@@ -35,7 +35,6 @@ internal fun GlassNavigation(
     searchProgress: State<Float>,
     onSearchBoundsChanged: (Rect) -> Unit,
     modifier: Modifier = Modifier,
-    forceDarkMaterial: Boolean? = null,
 ) {
     val items = remember(page) {
         ModulePage.entries.map {
@@ -54,7 +53,6 @@ internal fun GlassNavigation(
         onExpand = {},
         compactProgress = expandedProgress,
         backdrop = backdrop,
-        forceDarkMaterial = forceDarkMaterial,
         onItemBoundsChanged = { key, bounds -> if (key == null) onSearchBoundsChanged(bounds) },
         modifier = modifier.graphicsLayer {
             val progress = searchProgress.value.coerceIn(0f, 1f)

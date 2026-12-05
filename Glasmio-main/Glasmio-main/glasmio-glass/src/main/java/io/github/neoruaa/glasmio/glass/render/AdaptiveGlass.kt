@@ -79,7 +79,6 @@ class GlassMaterialContext internal constructor(
 fun rememberGlassMaterialContext(
     sampleBackdrop: Boolean = true,
     inheritLuminance: Boolean = true,
-    environmentDark: Boolean? = null,
 ): GlassMaterialContext {
     val inherited = LocalBackdropLuminance.current.takeIf { inheritLuminance }
     val probe = inherited ?: rememberBackdropLuminance()
@@ -87,7 +86,7 @@ fun rememberGlassMaterialContext(
     val parent = LocalGlassMaterialContext.current
     val colors = if (parent != null && localColors == parent.colors) parent.environmentColors else localColors
     return rememberResolvedGlassMaterialContext(
-        colors, LocalGlassAppearance.current, environmentDark ?: colors.isDark, probe, inherited == null, sampleBackdrop,
+        colors, LocalGlassAppearance.current, colors.isDark, probe, inherited == null, sampleBackdrop,
     )
 }
 

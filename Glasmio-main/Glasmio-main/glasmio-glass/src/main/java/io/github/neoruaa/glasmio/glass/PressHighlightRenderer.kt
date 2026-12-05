@@ -22,7 +22,6 @@ internal data class SampledPressHighlight(
     val highlight: GlassPressHighlight,
     val bounds: Rect,
     val boundsHighlight: Boolean = true,
-    val roundBounds: Boolean = false,
 )
 
 /** UIKit's two backdrop-aware flex glows, applied after the material and before its caption. */
@@ -44,22 +43,6 @@ class PressHighlightRenderer {
         clear: Boolean = false,
         dissipationProgress: Float = 0f,
         boundsHighlight: Boolean = true,
-    ) = draw(scope, progress, position, sourceBounds, clampPosition, horizontalRadius, isDark, tint,
-        clear, dissipationProgress, boundsHighlight, roundBounds = false)
-
-    internal fun draw(
-        scope: DrawScope,
-        progress: Float,
-        position: Offset,
-        sourceBounds: Rect,
-        clampPosition: Boolean = true,
-        horizontalRadius: Float? = null,
-        isDark: Boolean = false,
-        tint: Color? = null,
-        clear: Boolean = false,
-        dissipationProgress: Float = 0f,
-        boundsHighlight: Boolean = true,
-        roundBounds: Boolean,
     ) {
         if (Build.VERSION.SDK_INT < 36 || progress <= 0f || sourceBounds.isEmpty) return
         val target = blender ?: NativePressBlender().also { blender = it }
@@ -70,7 +53,7 @@ class PressHighlightRenderer {
         val canvas = scope.drawContext.canvas.nativeCanvas
         if (!canvas.isHardwareAccelerated) return
         configureNativePressGlow(mask, progress, position, sourceBounds, scope.density,
-            clampPosition, horizontalRadius, isDark, tint, clear, dissipationProgress, boundsHighlight, roundBounds)
+            clampPosition, horizontalRadius, isDark, tint, clear, dissipationProgress, boundsHighlight)
         target.shader.setFloatUniform("glowGain", nativePressDodgeGain(isDark, tint, clear))
         paint.xfermode = target.shader
         canvas.drawRect(0f, 0f, scope.size.width, scope.size.height, paint)
@@ -88,11 +71,10 @@ class PressHighlightRenderer {
         clear: Boolean,
         dissipationProgress: Float = 0f,
         boundsHighlight: Boolean = true,
-        roundBounds: Boolean = false,
     ): RenderEffect {
         val effect = effectShader ?: RuntimeShader(NativePressGlowFunctions + PressEffectMain).also { effectShader = it }
         configureNativePressGlow(effect, progress, position, bounds, density,
-            true, null, isDark, tint, clear, dissipationProgress, boundsHighlight, roundBounds)
+            true, null, isDark, tint, clear, dissipationProgress, boundsHighlight)
         return RenderEffect.createRuntimeShaderEffect(effect, "content")
     }
 
@@ -140,7 +122,6 @@ internal fun configureNativePressGlow(
     clear: Boolean,
     dissipationProgress: Float,
     boundsHighlight: Boolean = true,
-    roundBounds: Boolean = false,
 ) {
     val size = bounds.size
     val t = nativeFlexSizeProgress(size, density)
@@ -156,7 +137,6 @@ internal fun configureNativePressGlow(
         opacity * if (compact) 1f else .3f - .1f * t)
     shader.setFloatUniform("pressDodgeGain", nativePressDodgeGain(isDark, tint, clear))
     shader.setFloatUniform("pressBounds", bounds.left, bounds.top, bounds.right, bounds.bottom)
-    shader.setFloatUniform("pressRoundBounds", if (roundBounds) 1f else 0f)
 }
 
 /** Native touch matrices omit inputClamp (default zero); the separate top CASDF keeps its 1.2 cap. */
@@ -187,13 +167,7 @@ uniform float2 pressRadius;
 uniform float2 pressOpacity;
 uniform float pressDodgeGain;
 uniform float4 pressBounds;
-uniform float pressRoundBounds;
 float nativePressBigMask(float2 p) {
-    if (pressRoundBounds > 0.5) {
-        float2 halfSize = max((pressBounds.zw - pressBounds.xy) * 0.5, float2(0.0001));
-        float2 local = (p - pressBounds.xy - halfSize) / halfSize;
-        return clamp(0.5 + (1.0 - length(local)) * min(halfSize.x, halfSize.y), 0.0, 1.0);
-    }
     return step(pressBounds.x, p.x) * step(pressBounds.y, p.y)
         * step(p.x, pressBounds.z) * step(p.y, pressBounds.w);
 }

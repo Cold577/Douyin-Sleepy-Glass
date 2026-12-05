@@ -7,8 +7,8 @@ import io.github.neoruaa.glasmio.icons.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,7 +31,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -212,11 +211,11 @@ private fun IosOpacitySlider(
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val currentOnValueChange by rememberUpdatedState(onValueChange)
     val density = LocalDensity.current
     BoxWithConstraints(
         modifier.swipeBackExcluded().height(34.dp),
     ) {
+        val widthPx = constraints.maxWidth
         Box(
             Modifier
             .fillMaxSize()
@@ -236,15 +235,16 @@ private fun IosOpacitySlider(
                 }
             }
             .background(Brush.horizontalGradient(listOf(color.copy(alpha = 0f), color)))
-            .pointerInput(Unit) {
-                fun update(x: Float) = currentOnValueChange((x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f))
-                awaitEachGesture {
-                    awaitHorizontalControlGesture(
-                        awaitFirstDown(),
-                        onTap = { update(it.position.x) },
-                        onDrag = { _, position, _ -> update(position.x) },
-                    )
-                }
+            .pointerInput(widthPx) {
+                fun update(x: Float) = onValueChange((x / size.width).coerceIn(0f, 1f))
+                detectTapGestures { update(it.x) }
+            }
+            .pointerInput(widthPx) {
+                fun update(x: Float) = onValueChange((x / size.width).coerceIn(0f, 1f))
+                detectHorizontalDragGestures(
+                    onDragStart = { update(it.x) },
+                    onHorizontalDrag = { change, _ -> update(change.position.x) },
+                )
             },
         )
         val knobPx = with(density) { 34.dp.roundToPx() }

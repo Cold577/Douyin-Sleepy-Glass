@@ -208,7 +208,6 @@ internal fun SleepyModuleApp(onAppearanceChanged: (Boolean) -> Unit) {
                                     },
                                     onSearch = { showSettingsSearch = true },
                                     searchProgress = searchTransition.progressState,
-                                    forceDarkMaterial = if (dark) true else null,
                                     onSearchBoundsChanged = { bounds ->
                                         if (!showSettingsSearch && searchTransition.progressState.value <= 0f) searchSourceBounds = bounds
                                     },

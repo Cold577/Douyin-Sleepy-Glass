@@ -4,7 +4,7 @@ plugins {
 }
 android {
     namespace = "com.lingion.liquidglass.sample"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig {
         applicationId = "com.lingion.liquidglass.sample"
         minSdk = 31

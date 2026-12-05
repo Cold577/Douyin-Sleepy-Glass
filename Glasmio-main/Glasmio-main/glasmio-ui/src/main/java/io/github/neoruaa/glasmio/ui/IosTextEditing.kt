@@ -160,30 +160,6 @@ fun GlasmioEditableText(
     cursorBrush: Brush = SolidColor(LocalGlassColors.current.accent),
     onTextLayout: (TextLayoutResult) -> Unit = {},
     decorationBox: @Composable (innerTextField: @Composable () -> Unit) -> Unit = { it() },
-) = GlasmioEditableText(
-    value, onValueChange, rememberScrollState(), modifier, enabled, readOnly, textStyle,
-    singleLine, maxLines, visualTransformation, keyboardOptions, keyboardActions, cursorBrush,
-    onTextLayout, decorationBox,
-)
-
-/** Shares the hosted editor's vertical scroll state with page chrome. */
-@Composable
-fun GlasmioEditableText(
-    value: TextFieldValue,
-    onValueChange: (TextFieldValue) -> Unit,
-    scrollState: ScrollState,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    readOnly: Boolean = false,
-    textStyle: TextStyle = IosTypography.body,
-    singleLine: Boolean = true,
-    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
-    cursorBrush: Brush = SolidColor(LocalGlassColors.current.accent),
-    onTextLayout: (TextLayoutResult) -> Unit = {},
-    decorationBox: @Composable (innerTextField: @Composable () -> Unit) -> Unit = { it() },
 ) {
     require(maxLines > 0) { "maxLines must be positive." }
     val inputModifier = modifier.swipeBackExcluded(enabled)
@@ -200,7 +176,7 @@ fun GlasmioEditableText(
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val scope = rememberCoroutineScope()
-    val scroll = scrollState
+    val scroll = rememberScrollState()
     val bringIntoView = remember { BringIntoViewRequester() }
     val toolbar = LocalTextToolbar.current
     val modern = LocalTextContextMenuToolbarProvider.current

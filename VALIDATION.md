@@ -1,3 +1,13 @@
+## SleepyLiquid 0.5.0.16 / code 177 — 设置底栏同步 Glasmio 0.1.4 — 2026-12-05
+
+- 设置页底栏不透明与滑块截断排查到复合构建替换：`settings.gradle.kts` 的 `includeBuild("Glasmio-main/Glasmio-main")` 使 `io.github.neoruaa.glasmio:*:0.1.4` 实际编译为仓库内旧源码，而 Maven AAR 与其存在版本差异。
+- 将 Glasmio 0.1.4 AAR sources 的 glasmio-core/glass/ui/scaffold main 源码同步覆盖到复合构建目录，`NavigationBarSurfaceHeight` 恢复正式版 62dp、紧凑控件 48dp、展开项 54dp，并移除正式版已删除的导航外层 `clip(Capsule())`，滑块不再被底栏外层裁剪。
+- 调用方适配正式 0.1.4 API：删除已不存在的 `forceDarkMaterial` 传参（`GlassNavigation.kt`、`ModuleScreens.kt`），深色材质回到 Glasmio 自身环境判定。
+- 宿主 `runtime` 与 `sample` 补齐 compileSdk 37.1（KMP 使用 `compileSdk { version = release(37) { minorApiLevel = 1 } }`），Glasmio 图标任务改用 bundled Python 打包精选 SF 资产。
+- 自动化验证通过：`./gradlew.bat :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --console=plain`（退出码 0）；依赖图确认 `io.github.neoruaa.glasmio:*:0.1.4 -> project ':Glasmio-main:*'`。
+- Release 构建通过，APK `outputs/0.5.0.16-release/SleepyLiquid-0.5.0.16.apk`，6,266,501 字节，SHA-256 `9077D178D30BDEA04F48D0E5127D1D0A43EF979B4C69DF4825731FC102AA6F99`。zipalign、V2 签名、包身份 code177/version0.5.0.16、arm64-only、LSPosed API 102 元数据、权限最小化检查均通过。R8 资源剔除清单为 `SleepyLiquid-0.5.0.16.resources-removed.txt`。
+- 未实机验证：用户明确本轮不出装，手机充电中。设置底栏透明、滑块上下溢出、按压渲染和搜索钮观感待实机确认。
+
 ## SleepyLiquid 0.5.0.15 / code 176 — 设置页 Apple 动效与 SF 资产瘦身 — 2026-12-05
 
 - 深色外观按钮修复：`ModuleScreens.kt` 的 `setDark` 现在同时写 `material_mode` 和 `settings_theme`，右上角太阳/月亮切换立即生效，颜色模式选择器与抖音侧玻璃材质同步。
