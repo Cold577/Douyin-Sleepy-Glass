@@ -622,3 +622,13 @@ No hosted workflow is configured for this initial source publication. Contributo
 - Release 构建和独立验收通过。APK `outputs/0.5.0.11/SleepyLiquid-0.5.0.11.apk`，4,558,233 字节，SHA-256 `8A721C33ED2EFB54415452AE5297F1A824A0B4BB6515E787971B8EDE31436E3C`。R8 未引用资源清单包含 344 项。
 - 包身份为 `io.github.cold577.sleepyliquid`、versionName `0.5.0.11`、versionCode `172`。zipalign 和 APK V2 签名通过，证书 SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`。APK 仅包含 `lib/arm64-v8a`，LSPosed API 为 102，`scope.list` 只有 `com.ss.android.ugc.aweme`，没有额外运行时权限。
 - ADB 设备列表为空，未安装或操作手机。单频道顶栏、搜索圆钮、设置滚动与搜索跳转、抖音 41.3 页面渲染、长时间温度和实际帧率仍需实机验收。
+# SleepyLiquid 0.5.0.18 / code 179 — 单频道顶栏与 Glasmio 抽屉选中态 — 2026-12-05
+
+- 单频道紧凑顶栏保留独立频道抽屉，频道 Dock 宽度收窄为 76dp，和 40dp 顶部材质高度对齐。多频道顶栏继续使用可伸缩 Dock。
+- 频道抽屉的单项行改为 44dp 全宽 Glasmio 行式选中材质，选中态使用低透明度强调色和 16dp 连续圆角，不再绘制窄的居中选中胶囊。多项频道仍使用双列 Glasmio Dock。
+- 评论 Sheet 的半屏与全屏形状统一由当前高度决定。半屏保留设备底部圆角，全屏移除底部圆角，评论输入栏继续使用低透明度圆角半透明背景。
+- 底部 Dock 的 Sleepy 材质底色和 haze 降低，窗口最高刷新率请求为 120Hz。为限制 Surface 读取成本，静止时背景采样上限为 60Hz，Dock 手势期间最高 90Hz，评论面板采样最高 60Hz。动画由系统显示刷新节奏驱动，显示刷新率不等于背景采样率或实测帧率。
+- 自动化验证：`./gradlew.bat :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug :douyin-module:testDebugUnitTest --offline --no-configuration-cache --console=plain` 通过。运行库主机测试通过，模块 Debug 编译和单元测试通过。Glasmio SFCompose 资产打包使用工作区 Python，保留 110 个名称、113 个 payload，总计 714,726 字节。
+- Release 验收：`./scripts/build-release.ps1 -OutputPath ./outputs/0.5.0.18-release/SleepyLiquid-0.5.0.18.apk` 通过。APK 身份为 `io.github.cold577.sleepyliquid`、versionName `0.5.0.18`、versionCode `179`，大小 6,266,501 字节，SHA-256 `60A093E4D1311FFF3895FDC78FEF474166139413D1EA6D5F294034D68B0C1606`。zipalign、APK Signature Scheme v2、证书 SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`、arm64-only、LSPosed API 102 元数据、抖音单作用域和权限检查通过。R8 未引用资源清单为 344 行。
+- Release 构建过程曾因损坏的 `.cxx` 配置状态出现 `EOFException`，仅重建了 Glasmio 模块的可生成 CMake 状态后重试通过。工作区保留了一个被忽略的 `.cxx` 状态备份目录，不属于源码交付范围。
+- ADB 当前未列出设备，单频道顶栏尺寸、抽屉选中态、实际显示/渲染帧率、透明观感、功耗和温度仍待实机验证。

@@ -44,7 +44,7 @@ internal class StaticComposerGlass {
             // (sheet ~#2B, bar ~#4A), which is white at 0x24 over that base. Below that the
             // field reads as bare video and stops looking like glass, so the bar keeps the
             // measured alpha and stays translucent rather than a solid plate.
-            val color = if (dark) 0x24FFFFFF else 0x1CFFFFFF
+            val color = if (dark) 0x18FFFFFF else 0x16FFFFFF
             val current = fills[field]?.takeIf { field.background === it.applied }?.applied as? GradientDrawable
             if (current != null) {
                 if (current.color?.defaultColor != color) current.setColor(color)
@@ -52,8 +52,8 @@ internal class StaticComposerGlass {
                 val density = field.resources.displayMetrics.density
                 val surface = GradientDrawable().apply {
                     setColor(color)
-                    cornerRadius = 24f * density
-                    setStroke((density * .5f).toInt().coerceAtLeast(1), 0x28FFFFFF)
+                    cornerRadius = 22f * density
+                    setStroke((density * .5f).toInt().coerceAtLeast(1), 0x24FFFFFF)
                 }
                 replaceFill(field, surface)
             }

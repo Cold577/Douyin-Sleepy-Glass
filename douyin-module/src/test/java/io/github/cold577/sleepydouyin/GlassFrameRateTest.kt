@@ -5,7 +5,7 @@ import org.junit.Test
 
 class GlassFrameRateTest {
     @Test
-    fun commentSamplingIsCappedAtSixtyHertz() {
+    fun commentSamplingIsCappedForSurfaceReadCost() {
         assertEquals(60f, GlassFrameRate.commentSamplingHz(120f), 0f)
         assertEquals(60f, GlassFrameRate.commentSamplingHz(90f), 0f)
         assertEquals(60f, GlassFrameRate.commentSamplingHz(60f), 0f)
@@ -19,10 +19,13 @@ class GlassFrameRateTest {
     }
 
     @Test
-    fun backdropCaptureIsCappedAtSixtyHertz() {
+    fun idleBackdropCaptureIsCappedWhileGestureCaptureCanRiseToNinety() {
         assertEquals(60f, GlassFrameRate.captureSamplingHz(120f), 0f)
         assertEquals(60f, GlassFrameRate.captureSamplingHz(90f), 0f)
         assertEquals(60f, GlassFrameRate.captureSamplingHz(60f), 0f)
+        assertEquals(90f, GlassFrameRate.captureSamplingHz(120f, gesture = true), 0f)
+        assertEquals(90f, GlassFrameRate.captureSamplingHz(90f, gesture = true), 0f)
+        assertEquals(60f, GlassFrameRate.captureSamplingHz(60f, gesture = true), 0f)
     }
 
     @Test

@@ -145,6 +145,11 @@ internal object GlasmioDockGeometry {
      * the top glass overflow its own region and read as an oversized capsule.
      */
     const val TOP_SURFACE_HEIGHT_DP = 40f
+    /** A single top channel keeps the compact tab surface content-sized. */
+    const val TOP_SINGLE_CHANNEL_WIDTH_DP = 76f
+    /** Drawer rows follow the Glasmio compact list rhythm. */
+    const val DRAWER_SINGLE_ROW_HEIGHT_DP = 44f
+    const val DRAWER_SINGLE_ROW_CORNER_DP = 16f
     const val SELECTED_HEIGHT_DP = 50f
     const val ICON_SIZE_DP = 28f
     const val VISIBLE_ICON_SIZE_DP = 22f
