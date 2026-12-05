@@ -1,3 +1,11 @@
+## SleepyLiquid 0.5.0.17 / code 178 — 设置底栏恢复 Glasmio 采样 — 2026-12-05
+
+- 修复设置页被抖音侧“始终半透明”选项误伤的问题：模块设置 App 的 `GlasmioTheme` 不再用 `render_translucent_only` 打开 `reduceTransparency`，避免 Glasmio 直接绘制完全不透明底色。该选项仍继续通过 `LocalLightweightGlass` 作用于抖音宿主控件。
+- 设置底栏对齐 Glasmio 示例的共享采样链路：`ModuleScreens.kt` 新增 `rememberSharedGlassBackdrop(sampledBase, base)`，底栏与 `LocalGlassBackdrop` 改用底部 240dp 半分辨率采样，页面内容仍录进全屏 `sampledBase`。
+- 自动化验证通过：`./gradlew.bat :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --console=plain`（退出码 0）。
+- Release 构建通过，APK `outputs/0.5.0.17-release/SleepyLiquid-0.5.0.17.apk`，6,266,501 字节，SHA-256 `43358B3FB77562C628952306F2119D9AE8C970A2E3C1CB24540E036769DDFE28`。zipalign、V2 签名、包身份 code178/version0.5.0.17、arm64-only、LSPosed API 102 元数据、权限最小化检查均通过。R8 资源剔除清单为 `SleepyLiquid-0.5.0.17.resources-removed.txt`。
+- 未实机验证：设备未连接，未测量实际透明观感、帧率、功耗或温度。
+
 ## SleepyLiquid 0.5.0.16 / code 177 — 设置底栏同步 Glasmio 0.1.4 — 2026-12-05
 
 - 设置页底栏不透明与滑块截断排查到复合构建替换：`settings.gradle.kts` 的 `includeBuild("Glasmio-main/Glasmio-main")` 使 `io.github.neoruaa.glasmio:*:0.1.4` 实际编译为仓库内旧源码，而 Maven AAR 与其存在版本差异。

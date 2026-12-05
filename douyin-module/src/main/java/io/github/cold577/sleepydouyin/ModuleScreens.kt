@@ -40,6 +40,7 @@ import io.github.neoruaa.glasmio.core.glasmioColorScheme
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
+import io.github.neoruaa.glasmio.glass.rememberSharedGlassBackdrop
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.scaffold.GlasmioFloatingSearch
 import io.github.neoruaa.glasmio.scaffold.glasmioHorizontalContentPadding
@@ -72,7 +73,7 @@ internal fun SleepyModuleApp(onAppearanceChanged: (Boolean) -> Unit) {
     GlasmioTheme(
         isDark = dark,
         colorScheme = colors,
-        appearance = GlassAppearance(reduceTransparency = lightweight, adaptiveColorScheme = true),
+        appearance = GlassAppearance(adaptiveColorScheme = true),
     ) {
         var pageId by rememberSaveable { mutableIntStateOf(state.preferences.getInt("ui_page", ModulePage.Home.id)) }
         val page = ModulePage.restore(pageId)
@@ -113,6 +114,7 @@ internal fun SleepyModuleApp(onAppearanceChanged: (Boolean) -> Unit) {
         val scene = rememberLayerBackdrop()
         val overlayScene = remember(scene) { SettingsOverlayBackdrop(scene) }
         val sampledBase = remember(base) { base.withContentSignal(baseSignal) }
+        val navigationBase = rememberSharedGlassBackdrop(sampledBase, base)
         val sampledScene = remember(scene) { scene.withContentSignal(sceneSignal) }
         CompositionLocalProvider(
             LocalSettingsBackdrop provides sampledBase,
@@ -192,12 +194,12 @@ internal fun SleepyModuleApp(onAppearanceChanged: (Boolean) -> Unit) {
                                 .height(NavigationBarSurfaceHeight),
                         ) {
                             CompositionLocalProvider(
-                                io.github.neoruaa.glasmio.glass.LocalGlassBackdrop provides sampledBase,
+                                io.github.neoruaa.glasmio.glass.LocalGlassBackdrop provides navigationBase,
                                 LocalGlassOptions provides settingsOptions,
                                 LocalLightweightGlass provides false,
                             ) {
                                 GlassNavigation(
-                                    backdrop = sampledBase,
+                                    backdrop = navigationBase,
                                     page = page,
                                     onPage = {
                                         if (!showSettingsSearch) {
