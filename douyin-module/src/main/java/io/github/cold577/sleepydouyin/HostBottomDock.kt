@@ -78,15 +78,7 @@ internal fun HostBottomDock(spec: PaneDockSpec, appearance: ModuleSettings.Appea
     val selected = indices.indexOf(spec.selected)
     val row: @Composable RowScope.() -> Unit = {
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                if (lightweight || appearance.option("material_finish") != "liquid") {
-                    ModuleSleepyDock(items, selected, onSelect, backdrop = backdrop,
-                        heightDp = height, shadowRoom = 0f, opticalSideRoom = 0f, hostShadowScale = 0f,
-                        maxItemExtentDp = 120f, fitLensToItem = items.size == 1,
-                        platterStyle = hostBottomGlassStyle(colors, dark), edgeMargin = 0f, foreground = spec.foreground,
-                        drawPlatter = lightweight, joinBottomContact = !lightweight, demoGeometry = true)
-                } else {
-                    HostGlasmioTabs(items, selected, onSelect, appearance.flag("dock_haptics"), height, backdrop)
-                }
+                HostGlasmioTabs(items, selected, onSelect, appearance.flag("dock_haptics"), height, backdrop)
         }
         if (accessories.isNotEmpty()) {
             Spacer(Modifier.width(DOCK_BOTTOM_GAP_DP.dp))
