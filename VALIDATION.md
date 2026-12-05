@@ -1,3 +1,12 @@
+## SleepyLiquid 0.5.0.19 / code 180 — 抖音评论面板与输入栏玻璃兜底 — 2026-12-05
+
+- 评论面板继续复用 Glasmio Sheet 材质和既有采样链路。无首帧时的回退底色降低为轻量半透明，避免全屏展开期间形成灰色不透明层。
+- 评论输入栏识别到字段时保留圆角半透明输入面板。遇到 41.3 变体没有独立字段背景时，改为给输入栏根容器应用圆角半透明底，并将输入控件自身保持透明，避免抖音原生白色整条背景盖住评论面板。
+- 输入栏的原始背景、内边距、轮廓和文字颜色仍由 `StaticComposerGlass` 保存并在评论面板关闭时恢复。评论面板、输入栏和宿主视图的生命周期仍由 `FeedCommentAppearance` 统一管理。
+- 自动化验证：`./gradlew.bat :douyin-module:testDebugUnitTest :douyin-module:assembleDebug --offline --no-configuration-cache --console=plain` 通过，退出码 0。
+- Release 构建通过：`./scripts/build-release.ps1 -OutputPath ./outputs/0.5.0.19-release/SleepyLiquid-0.5.0.19.apk` 退出码 0。APK 为 6,282,885 字节，SHA-256 `8685A070923F7D4EED119A4315BDC74447AD832D0CEE413F8C21975E1400D827`。脚本完成 zipalign、APK Signature Scheme v2、包身份、arm64-only、LSPosed API 102 元数据、抖音单作用域、权限和 R8 资源报告检查。资源剔除清单为 `outputs/0.5.0.19-release/SleepyLiquid-0.5.0.19.resources-removed.txt`，共 344 行。
+- 设备当前未连接，评论面板透明度、输入栏观感、顶栏单频道布局、抽屉选中态、实际帧率、功耗和温度仍待实机验证。
+
 ## SleepyLiquid 0.5.0.17 / code 178 — 设置底栏恢复 Glasmio 采样 — 2026-12-05
 
 - 修复设置页被抖音侧“始终半透明”选项误伤的问题：模块设置 App 的 `GlasmioTheme` 不再用 `render_translucent_only` 打开 `reduceTransparency`，避免 Glasmio 直接绘制完全不透明底色。该选项仍继续通过 `LocalLightweightGlass` 作用于抖音宿主控件。
