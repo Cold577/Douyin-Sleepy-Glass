@@ -58,6 +58,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.geometry.Offset
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.core.LocalGlassColors
@@ -892,10 +893,10 @@ private fun ColumnScope.OrderSettings(state: ModuleAppState, key: String) {
             }
         }
     }
-    Text("长按三条杠上下拖动，靠近屏幕边缘自动滚动；松手保存一次。也可用无障碍操作上移或下移。",
-        Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MaterialTheme.typography.bodySmall,
+    Text("长按列表行上下拖动，靠近屏幕边缘自动滚动；松手保存一次。也可用无障碍操作上移或下移。",
+        Modifier.padding(horizontal = 4.dp, vertical = 10.dp), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
-    SettingsCard {
+    GlasmioGroupedList {
         slots.forEachIndexed { baseIndex, label -> androidx.compose.runtime.key(label) {
             val at = items.indexOf(label).coerceAtLeast(0)
             val held = dragging == label
@@ -906,53 +907,56 @@ private fun ColumnScope.OrderSettings(state: ModuleAppState, key: String) {
                 absolute > upper -> upper + (absolute - upper) / (1f + (absolute - upper) / (rowHeight * .45f))
                 else -> absolute
             }
-            val target = if (held) resisted - baseIndex * rowHeight else (at - baseIndex) * rowHeight
+            val target = if (held) resisted - (baseIndex - at) * rowHeight else 0f
             val offset = remember { androidx.compose.animation.core.Animatable(target) }
             LaunchedEffect(target, held) {
                 if (held) offset.snapTo(target) else offset.animateTo(target, spring(dampingRatio = .78f, stiffness = 520f))
             }
             val lift by animateFloatAsState(if (held) 1f else 0f, spring(.78f, 520f), label = "排序抬起")
-            Row(Modifier.fillMaxWidth().height(52.dp).onSizeChanged { rowHeight = it.height.toFloat() }
-                .zIndex(if (held) 2f else 0f).graphicsLayer {
-                    translationY = if (held) target else offset.value
-                    scaleX = 1f + lift * .018f; scaleY = scaleX
-                }.background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = lift * .88f), RoundedCornerShape(20.dp))
-                .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, Modifier.weight(1f), style = IosTypography.body,
-                    color = LocalGlassColors.current.content)
-                val lineColor = MaterialTheme.colorScheme.onSurfaceVariant
+            GlasmioListRow(
+                title = label,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .onSizeChanged { rowHeight = it.height.toFloat() }
+                    .zIndex(if (held) 2f else 0f)
+                    .graphicsLayer {
+                        translationY = if (held) target else offset.value
+                        scaleX = 1f + lift * .018f
+                        scaleY = scaleX
+                    },
+                titleColor = LocalGlassColors.current.content,
+                showTopSeparator = true,
+                leading = {
+                    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                    SfIcon("line.3.horizontal", "拖动排序$label，第${at + 1}项",
+                        modifier = Modifier.fillMaxHeight().fillMaxWidth().pointerInput(label) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { point ->
+                                    origin = items.indexOf(label); distance = 0f
+                                    fingerY = coordinates?.localToScreen(point)?.y ?: 0f
+                                    dragging = label; tick()
+                                },
+                                onDrag = { change, amount ->
+                                    val nextY = coordinates?.localToScreen(change.position)?.y
+                                    distance += if (nextY != null) nextY - fingerY else amount.y
+                                    if (nextY != null) fingerY = nextY
+                                    change.consume(); move()
+                                },
+                                onDragEnd = { dragging = null; latestState.setOption(key, items.joinToString("|")) },
+                                onDragCancel = { dragging = null; items = initial })
+                        }.onGloballyPositioned { coordinates = it },
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        size = 23.dp,
+                    )
+                },
+                trailing = {
+                    Text("${at + 1}", style = IosTypography.body,
+                        color = LocalGlassColors.current.secondaryContent)
+                },
+            )
+            if (baseIndex < slots.lastIndex) SettingsDivider()
                 var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                Canvas(Modifier.width(38.dp).fillMaxHeight().onGloballyPositioned { coordinates = it }
-                    .semantics {
-                        contentDescription = "拖动排序$label，第${at + 1}项"
-                        customActions = listOf(
-                            CustomAccessibilityAction("上移") {
-                                if (at > 0) { val next = items.toMutableList().apply { removeAt(at); add(at - 1, label) }; items = next; latestState.setOption(key, next.joinToString("|")); true } else false
-                            }, CustomAccessibilityAction("下移") {
-                                if (at < items.lastIndex) { val next = items.toMutableList().apply { removeAt(at); add(at + 1, label) }; items = next; latestState.setOption(key, next.joinToString("|")); true } else false
-                            })
-                    }.pointerInput(label) {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = { point ->
-                                origin = items.indexOf(label); distance = 0f
-                                fingerY = coordinates?.localToScreen(point)?.y ?: 0f
-                                dragging = label; tick()
-                            },
-                            onDrag = { change, amount ->
-                                val nextY = coordinates?.localToScreen(change.position)?.y
-                                distance += if (nextY != null) nextY - fingerY else amount.y
-                                if (nextY != null) fingerY = nextY
-                                change.consume(); move()
-                            },
-                            onDragEnd = { dragging = null; latestState.setOption(key, items.joinToString("|")) },
-                            onDragCancel = { dragging = null; items = initial })
-                    }) {
-                    repeat(3) { row -> drawLine(lineColor,
-                        Offset(size.width * .28f, size.height * (.30f + row * .20f)),
-                        Offset(size.width * .72f, size.height * (.30f + row * .20f)),
-                        strokeWidth = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round) }
-                }
-            }
         } }
         ModuleGlassButton({ dragging = null; items = state.labels; state.setOption(key, "") },
             Modifier.fillMaxWidth().padding(16.dp)) { Text("恢复默认排序") }

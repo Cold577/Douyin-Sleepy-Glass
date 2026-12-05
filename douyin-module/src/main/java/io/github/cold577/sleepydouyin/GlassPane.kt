@@ -449,7 +449,7 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
         name == "comment-sheet" -> commentDark
         settings.value.option("material_mode") == "dark" -> true
         settings.value.option("material_mode") == "light" -> false
-        name == "bottom" || name == "channel-drawer" -> dark.value
+        name == "bottom" -> dark.value
         else -> true
     }
     // Preserve Glasmio's semantic accent and content roles. Glass surfaces adapt
@@ -471,7 +471,7 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
         appearance = GlassAppearance(
             reduceTransparency = lightweight,
             liquidGlassEnabled = !lightweight,
-            adaptiveColorScheme = name != "comment-sheet",
+            adaptiveColorScheme = name != "comment-sheet" && settings.value.option("material_mode") == "auto",
         ),
     ) {
         Box(Modifier.fillMaxSize()) {

@@ -55,6 +55,7 @@ internal data class ModuleAppState(
         SettingsHistory.checkpoint(context)
         val edit = preferences.edit()
         normalized.forEach { (key, value) -> edit.putString(key, value) }
+        normalized["material_mode"]?.takeIf { it == "light" || it == "dark" }?.let { edit.putString("settings_theme", it) }
         if (normalized["feed_layout_diagnostics"] == "false") edit.remove(ModuleSettings.FEED_LAYOUT_REPORT)
         normalized["top_mode"]?.let { edit.putBoolean(ModuleSettings.HIDE_CHANNELS, it == "hidden") }
         edit.apply()
