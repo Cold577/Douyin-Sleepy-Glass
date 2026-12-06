@@ -9,6 +9,9 @@ import androidx.compose.ui.unit.Dp
 import com.kyant.capsule.ContinuousRoundedRectangle
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -32,11 +35,6 @@ import kotlin.math.abs
 
 private const val DRAWER_ICON = 10
 private val WindowSwipeThreshold = 24.dp
-internal fun topSegmentShape(height: Dp): Shape =
-    if (height <= 32.dp) ContinuousRoundedRectangle(14.dp) else ContinuousRoundedRectangle(16.dp)
-
-internal fun topSegmentMaterial(height: Dp): NavigationGlassMaterial =
-    if (height <= 32.dp) NavigationGlassMaterial.RegularSmall else NavigationGlassMaterial.RegularMedium
 @Composable
 internal fun TopChannelSegments(
     items: List<ModuleDockItem>,
@@ -47,11 +45,13 @@ internal fun TopChannelSegments(
     modifier: Modifier = Modifier,
     onWindowSwipe: ((Int) -> Unit)? = null,
 ) {
+    val options = LocalGlassOptions.current
+    val translucentOnly = LayoutOptions.value(options, "render_translucent_only") == "true"
     val entries = remember(items) { items.mapIndexed { index, item -> index to item.label } }
     val hasDrawerItem = remember(items) { items.any { it.icon == DRAWER_ICON } }
+    val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val glassColors = LocalGlassColors.current
     val iconColor = MaterialTheme.colorScheme.onSurface
-    val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val cell: @Composable BoxScope.(Int, Boolean) -> Unit = { index, isSelected ->
         val item = items[index]
         if (item.icon == DRAWER_ICON) ModuleIcon(DRAWER_ICON, iconColor, Modifier.size(16.dp))
@@ -85,13 +85,18 @@ internal fun TopChannelSegments(
             drawRect(Color.White.copy(alpha = .10f), topLeft = Offset(0f, 0f), size = Size(size.width, 1.dp.toPx()))
         }
     }
+    val translucentModifier = if (translucentOnly) {
+        control.then(edgeDraw).fillMaxWidth().height(heightDp)
+            .background(Color.Black.copy(alpha = .12f), ContinuousRoundedRectangle(heightDp / 2))
+    } else control.then(edgeDraw)
     GlasmioSegmentedControl(
         items = entries,
         selected = selected.takeIf { it in items.indices },
         onSelected = onSelect,
-        modifier = control.then(edgeDraw),
+        modifier = translucentModifier,
         backdrop = backdrop,
         height = heightDp,
+        enabled = !translucentOnly,
         itemContent = if (hasDrawerItem) cell else null,
     )
 }

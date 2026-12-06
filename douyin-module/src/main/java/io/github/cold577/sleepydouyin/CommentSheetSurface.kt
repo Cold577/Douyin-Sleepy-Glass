@@ -15,6 +15,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import com.kyant.capsule.ContinuousRoundedRectangle
 import io.github.neoruaa.glasmio.core.LocalGlassAppearance
+import androidx.compose.runtime.CompositionLocalProvider
+import io.github.cold577.sleepydouyin.LocalLightweightGlass
+import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
 import io.github.neoruaa.glasmio.glass.navigationGlassBackground
 import io.github.neoruaa.glasmio.glass.rememberNavigationInnerShadows
@@ -49,6 +52,8 @@ internal fun CommentSheetSurface(backdrop: Backdrop, options: Map<String, String
     val leftRadius = insets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT)?.radius ?: 0
     val rightRadius = insets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT)?.radius ?: 0
     val appearance = LocalGlassAppearance.current
+    val lightweight = LocalLightweightGlass.current
+    val glassColors = LocalGlassColors.current
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val expansion = commentSheetExpansion(maxHeight.value, windowHeight.value)
@@ -68,38 +73,22 @@ internal fun CommentSheetSurface(backdrop: Backdrop, options: Map<String, String
         when {
             finish == CommentFinish.Opaque -> Box(surface.background(translucentTint(dark, 1f), shape))
             finish == CommentFinish.Translucent -> Box(surface.background(translucentTint(dark, opacity), shape))
-            !hasBackdrop -> {
+            finish == CommentFinish.Frosted && (!hasBackdrop || lightweight) -> {
                 // Keep the native page visible while a first backdrop frame is
                 // unavailable. A strong fallback reads as the gray opaque sheet
                 // seen during full-screen expansion and hides the source content.
                 val fallbackOpacity = if (finish == CommentFinish.Frosted) maxOf(opacity, .28f) else .24f
                 Box(surface.background(translucentTint(dark, fallbackOpacity), shape))
             }
-            finish == CommentFinish.Liquid -> GlasmioSheetSurface(
+            else -> GlasmioSheetSurface(
                 modifier = surface,
                 backdrop = backdrop,
                 shape = shape,
                 interactive = false,
                 applyDragScale = false,
-            ) {}
-            else -> {
-                val shadows = rememberNavigationInnerShadows(enabled = true, renderScale = .5f)
-                val blur = LayoutOptions.number(options, "comment_blur", 0, 30).dp
-                val tint = translucentTint(dark, opacity)
-                Box(surface.navigationGlassBackground(
-                    backdrop = backdrop,
-                    shape = { shape },
-                    containerColor = tint,
-                    navigationMaterial = true,
-                    innerShadows = shadows,
-                    isDark = dark,
-                    appearance = appearance.copy(liquidGlassEnabled = false),
-                    blurRadius = blur,
-                    material = NavigationGlassMaterial.RegularLarge,
-                    containerAlphaMultiplier = 1f,
-                    materialTint = tint,
-                    shadowAlpha = 0f,
-                ))
+                glassFraction = opacity.coerceIn(.25f, 1f),
+            ) {
+                CompositionLocalProvider(LocalGlassColors provides glassColors) {}
             }
         }
     }

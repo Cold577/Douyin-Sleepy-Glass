@@ -10,8 +10,11 @@ import android.widget.FrameLayout
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +31,9 @@ import com.kyant.capsule.ContinuousRoundedRectangle
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
 import io.github.neoruaa.glasmio.glass.render.Backdrop
+import io.github.neoruaa.glasmio.glass.render.drawPlainBackdrop
+import io.github.neoruaa.glasmio.glass.nativeControlLens
+import io.github.neoruaa.glasmio.glass.NativeControlLensStyle
 import io.github.neoruaa.glasmio.ui.GlasmioMenuItem
 import kotlin.math.roundToInt
 import com.lingion.sleepy.ui.component.liquidglass.SpringState
@@ -146,6 +152,7 @@ internal fun ChannelDrawerContent(items: List<ChannelAction>, backdrop: Backdrop
     val colors = LocalGlassColors.current
     val shape = ContinuousRoundedRectangle(26.dp)
     val accent = if (LayoutOptions.value(options, "selected_accent") == "true") LayoutOptions.accent(options) else colors.accent
+    val selectedInk = accent
     CompositionLocalProvider(LocalModuleDark provides dark, LocalLightweightGlass provides lightweight) {
         Box(Modifier.fillMaxSize()) {
             ModuleGlasmioSurface(Modifier.matchParentSize(), backdrop, { shape },
@@ -155,11 +162,35 @@ internal fun ChannelDrawerContent(items: List<ChannelAction>, backdrop: Backdrop
             } else {
                 Column(Modifier.fillMaxSize().clip(shape).padding(vertical = ChannelDrawer.PADDING_DP.dp)
                     .verticalScroll(rememberScrollState())) {
-                    for (item in items) {
-                        GlasmioMenuItem(title = item.label, onClick = item.click,
-                            modifier = Modifier.semantics { selected = item.selected },
-                            systemName = "checkmark".takeIf { item.selected }, iconTint = accent,
-                            rowHeight = ChannelDrawer.ITEM_HEIGHT_DP.dp, backdrop = backdrop)
+                    for ((index, item) in items.withIndex()) {
+                        Box(Modifier.fillMaxWidth()) {
+                            if (item.selected) Box(
+                                Modifier.matchParentSize().padding(horizontal = ChannelDrawer.PADDING_DP.dp)
+                                    .height(ChannelDrawer.ITEM_HEIGHT_DP.dp)
+                                    .then(
+                                        if (lightweight) Modifier.background(translucentTint(dark, .22f),
+                                            ContinuousRoundedRectangle(22.dp))
+                                        else Modifier.drawPlainBackdrop(
+                                            backdrop = backdrop,
+                                            shape = { ContinuousRoundedRectangle(22.dp) },
+                                            effects = {
+                                                nativeControlLens(
+                                                    style = NativeControlLensStyle.TabBarIndicator,
+                                                    liftProgress = 0f,
+                                                    isDark = dark,
+                                                    liftedContent = null,
+                                                )
+                                            },
+                                            onDrawSurface = {
+                                                drawRect(selectedInk.copy(alpha = .12f))
+                                            },
+                                        ),
+                                    ),
+                            )
+                            GlasmioMenuItem(title = item.label, onClick = item.click,
+                                modifier = Modifier.semantics { selected = item.selected },
+                                rowHeight = ChannelDrawer.ITEM_HEIGHT_DP.dp, backdrop = backdrop)
+                        }
                     }
                 }
             }
