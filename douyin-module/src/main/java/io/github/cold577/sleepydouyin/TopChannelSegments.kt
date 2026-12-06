@@ -1,5 +1,12 @@
 package io.github.cold577.sleepydouyin
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import com.kyant.capsule.ContinuousRoundedRectangle
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.BoxScope
@@ -18,20 +25,25 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.neoruaa.glasmio.core.LocalGlassColors
+import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
 import kotlin.math.abs
 
 private const val DRAWER_ICON = 10
 private val WindowSwipeThreshold = 24.dp
+internal fun topSegmentShape(height: Dp): Shape =
+    if (height <= 32.dp) ContinuousRoundedRectangle(14.dp) else ContinuousRoundedRectangle(16.dp)
 
+internal fun topSegmentMaterial(height: Dp): NavigationGlassMaterial =
+    if (height <= 32.dp) NavigationGlassMaterial.RegularSmall else NavigationGlassMaterial.RegularMedium
 @Composable
 internal fun TopChannelSegments(
     items: List<ModuleDockItem>,
     selected: Int,
     onSelect: (Int) -> Unit,
     backdrop: Backdrop,
-    heightDp: Float,
+    heightDp: Dp,
     modifier: Modifier = Modifier,
     onWindowSwipe: ((Int) -> Unit)? = null,
 ) {
@@ -64,13 +76,22 @@ internal fun TopChannelSegments(
             }
         }
     }
+    val isLight = !LocalModuleDark.current
+    val edgeDraw: Modifier = Modifier.drawWithContent {
+        if (isLight) {
+            drawRect(Color.White.copy(alpha = .10f), topLeft = Offset(0f, 0f), size = Size(size.width, 1.dp.toPx()))
+            drawRect(Color.Black.copy(alpha = .06f), topLeft = Offset(0f, size.height - 1.dp.toPx()), size = Size(size.width, 1.dp.toPx()))
+        } else {
+            drawRect(Color.White.copy(alpha = .10f), topLeft = Offset(0f, 0f), size = Size(size.width, 1.dp.toPx()))
+        }
+    }
     GlasmioSegmentedControl(
         items = entries,
         selected = selected.takeIf { it in items.indices },
         onSelected = onSelect,
-        modifier = control,
+        modifier = control.then(edgeDraw),
         backdrop = backdrop,
-        height = heightDp.dp,
+        height = heightDp,
         itemContent = if (hasDrawerItem) cell else null,
     )
 }

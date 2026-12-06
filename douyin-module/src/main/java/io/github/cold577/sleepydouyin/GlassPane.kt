@@ -571,7 +571,7 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                         }
                         val topSegmentModifier = if (single) Modifier.width(channelWidth.dp) else Modifier.weight(1f)
                         val topSegmentHeight = if (single) TopChannelGeometry.SINGLE_DRAWER_DP else GlasmioDockGeometry.TOP_SURFACE_HEIGHT_DP
-                        NavigationGlassPalette { TopChannelSegments(spec.items, spec.selected, spec.onSelect, sampled, topSegmentHeight, topSegmentModifier, spec.onWindowSwipe) }
+                        NavigationGlassPalette { TopChannelSegments(spec.items, spec.selected, spec.onSelect, sampled, topSegmentHeight.dp, topSegmentModifier, spec.onWindowSwipe) }
                     }
                 } else if (spec.compact) {
                     val inline = spec.withInlineChannelDrawer()
@@ -580,7 +580,7 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                         scaleX = scale; scaleY = scale
                     }, contentAlignment = Alignment.Center) {
                         NavigationGlassPalette { TopChannelSegments(inline.items, inline.selected, inline.onSelect, sampled,
-                                GlasmioDockGeometry.TOP_SURFACE_HEIGHT_DP, Modifier.fillMaxWidth(), spec.onWindowSwipe) }
+                                GlasmioDockGeometry.TOP_SURFACE_HEIGHT_DP.dp, Modifier.fillMaxWidth(), spec.onWindowSwipe) }
                     }
                 } else Box(Modifier.fillMaxSize().padding(DOCK_OPTICAL_OVERFLOW_DP.dp), contentAlignment = Alignment.Center) {
                     HostBottomDock(spec, settings.value, sampled, lightweight, isDark, Modifier.fillMaxWidth())

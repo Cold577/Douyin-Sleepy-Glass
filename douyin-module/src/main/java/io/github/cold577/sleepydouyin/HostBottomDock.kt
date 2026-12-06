@@ -41,6 +41,18 @@ internal const val DOCK_EDGE_MARGIN_DP = 20f
 internal const val DOCK_BOTTOM_GAP_DP = 8f
 internal const val DOCK_MAX_WIDTH_DP = 560f
 
+internal fun dockStyleItemAppearance(style: String, compact: Boolean): (ModuleDockItem) -> ModuleDockItem = { item ->
+    val iconOnly = style == "icons"
+    val textOnly = style == "text"
+    item.copy(
+        icon = if (textOnly) -1 else item.icon,
+        showLabel = compact || !iconOnly,
+        labelSize = if (compact) 12.5f else if (style == "both") 10f else 14f,
+        iconSize = if (style == "both") 19f else 20f,
+        demoIconSize = if (compact || style == "both") null else 18f,
+    )
+}
+
 internal fun hostBottomDockHeight(options: Map<String, String>): Float =
     LayoutOptions.number(options, "bottom_height", 45, 76).toFloat()
 
@@ -55,7 +67,9 @@ internal fun HostBottomDock(spec: PaneDockSpec, appearance: ModuleSettings.Appea
     val indices = remember(spec.items, grouped, spec.detachedIndex) {
         spec.items.indices.filter { !grouped || it != spec.detachedIndex }
     }
-    val items = remember(spec.items, indices) { indices.map { spec.items[it] } }
+    val items = remember(spec.items, indices, style) {
+        indices.map { dockStyleItemAppearance(style, false)(spec.items[it]) }
+    }
     val accessories = remember(spec, grouped, appearance.dockArtwork) {
         buildList {
             spec.shortcut?.let { action ->
