@@ -1272,7 +1272,7 @@ internal fun ModuleSleepyDock(
 /**
  * 针对每个导航项的几何变换 (1:1 FLClash _lensMagnify = 0.16 中心放大)。
  */
-private data class DestinationTransform(
+internal data class DestinationTransform(
     val scaleX: Float = 1f,
     val scaleY: Float = 1f,
 ) {
@@ -1282,7 +1282,7 @@ private data class DestinationTransform(
 }
 
 @Composable
-private fun DestinationsRow(
+internal fun DestinationsRow(
     items: List<ModuleDockItem>,
     layout: FlClashDockPhysics.DockLayout,
     tint: Color,
@@ -1451,7 +1451,8 @@ internal data class ModuleDockItem(val label: String, val icon: Int, val badge: 
     val badgeText: String? = null, val labelSize: Float? = null, val showLabel: Boolean = true, val iconSize: Float = 24f,
     val labelGap: Float = FlClashDockPhysics.LABEL_GAP,
     /** Explicit glyph size for the Glasmio demo geometry; null keeps the shared demo size. */
-    val demoIconSize: Float? = null)
+    val demoIconSize: Float? = null,
+    val destinationKey: String = label)
 
 internal data class DockForeground(val labelsRaised: Boolean = false, val iconsRaised: Boolean = false,
     val badgesRaised: Boolean = false) {
@@ -1460,7 +1461,7 @@ internal data class DockForeground(val labelsRaised: Boolean = false, val iconsR
 
 /** Preserve the chosen hue while avoiding dark accents on dark glass and vice versa.
  * The pane's CPU band classifier supplies the light/dark endpoint; no GPU readback. */
-private fun readableHostAccent(color: Color, darkBackground: Boolean): Color {
+internal fun readableHostAccent(color: Color, darkBackground: Boolean): Color {
     val backdropLuma = if (darkBackground) .035f else .92f
     val target = if (darkBackground) Color.White else Color.Black
     fun contrast(ink: Color): Float {

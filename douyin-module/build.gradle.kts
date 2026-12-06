@@ -3,6 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// HostAppleDock shares the navigation driver with the pinned Glasmio composite build.
+val glasmioUiBuild = file("../Glasmio-main/Glasmio-main/glasmio-ui/build").toPath().normalize()
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    if (name == "compileDebugKotlin" || name == "compileReleaseKotlin") {
+        friendPaths.from(libraries.filter { it.toPath().normalize().startsWith(glasmioUiBuild) })
+    }
+}
+
 android {
     namespace = "io.github.cold577.sleepydouyin"
     compileSdk = 37
@@ -16,8 +24,8 @@ android {
         applicationId = "io.github.cold577.sleepyliquid"
         minSdk = 33
         targetSdk = 35
-        versionCode = 180
-        versionName = "0.5.0.19"
+        versionCode = 188
+        versionName = "0.5.0.27"
         ndk {
             abiFilters += "arm64-v8a"
         }
@@ -51,6 +59,9 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+    testOptions.unitTests.all {
+        it.javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
     }
 }
 

@@ -19,8 +19,6 @@ import android.widget.ImageView
 import android.widget.TextView
 import java.util.WeakHashMap
 import kotlin.math.roundToInt
-import androidx.compose.ui.geometry.Offset
-import com.lingion.sleepy.ui.component.liquidglass.GlassPressMotion
 
 internal object TopChannelGeometry {
     const val SINGLE_DRAWER_DP = 32f
@@ -47,28 +45,31 @@ internal class TopBarLayout {
     private val iconTints = WeakHashMap<ImageView, IconTint>()
     private val glyphCenters = WeakHashMap<ImageView, GlyphCenter>()
     private val clips = WeakHashMap<ViewGroup, Pair<Boolean, Boolean>>()
-    private val presses = mapOf("top-menu" to GlassPressMotion(), "top-search" to GlassPressMotion())
+    private val presses = mapOf("top-menu" to HostDockPress(), "top-search" to HostDockPress())
     private val pressIcons = HashMap<String, View>()
     private val pressHosts = HashMap<String, View>()
     private var held: String? = null
-    private var pressX = 0f
-    private var pressY = 0f
+    private var circleDp = 40f
     private var framePending = false
     private var frameTime = 0L
     private val choreographer = Choreographer.getInstance()
     private val frame = object : Choreographer.FrameCallback {
         override fun doFrame(time: Long) {
             framePending = false
-            val dt = if (frameTime == 0L) 1.0 / 120 else ((time - frameTime) / 1_000_000_000.0).coerceIn(0.0, .032)
+            val dt = if (frameTime == 0L) 0f else (time - frameTime) / 1_000_000_000f
             frameTime = time
             val scale = android.animation.ValueAnimator.getDurationScale()
-            presses.values.forEach { if (scale <= 0f) it.finish() else it.tick(dt / scale) }
-            pressIcons.forEach { (name, icon) -> applyPressScale(name, icon) }
-            if (presses.values.any { it.isRunning }) requestFrame() else frameTime = 0L
+            presses.forEach { (name, press) ->
+                if (press.running) {
+                    press.advance(dt, scale)
+                    pressIcons[name]?.let { applyPressScale(name, it) }
+                }
+            }
+            if (presses.values.any { it.running }) requestFrame() else frameTime = 0L
         }
     }
 
-    fun motion(name: String): GlassPressMotion? = presses[name]
+    fun motion(name: String): HostDockPress? = presses[name]
 
     private fun requestFrame() {
         if (framePending) return
@@ -78,14 +79,7 @@ internal class TopBarLayout {
 
     private fun applyPressScale(name: String, icon: View) {
         val original = scales[icon] ?: return
-        // The side glyph follows the same Glasmio navigation platter rule as the Dock:
-        // a fixed optical lift normalised by the glyph's own long side, so the growth
-        // reads identically at every user icon scale.
-        val lift = presses[name]?.lift?.value ?: 0f
-        val bounds = Rect().also { icon.getGlobalVisibleRect(it) }
-        val density = icon.resources.displayMetrics.density
-        val diameterDp = maxOf(1, minOf(bounds.width(), bounds.height())).toFloat() / density
-        val growth = glasmioPlatterPressScale(diameterDp, diameterDp, lift)
+        val growth = glasmioPlatterPressScale(circleDp, circleDp, presses[name]?.progress ?: 0f)
         icon.scaleX = original.first * .72f * growth
         icon.scaleY = original.second * .72f * growth
     }
@@ -98,7 +92,7 @@ internal class TopBarLayout {
                 held = pressHosts.entries.lastOrNull { (_, host) ->
                     host.isShown && host.isEnabled && Rect().let { host.getGlobalVisibleRect(it) && it.contains(event.rawX.toInt(), event.rawY.toInt()) }
                 }?.key
-                held?.let { presses[it]?.press(); pressX = event.rawX; pressY = event.rawY; requestFrame() }
+                held?.let { presses[it]?.press(circleDp); requestFrame() }
             }
             MotionEvent.ACTION_MOVE -> held?.let { name ->
                 val host = pressHosts[name] ?: return@let
@@ -106,7 +100,6 @@ internal class TopBarLayout {
                 val slop = android.view.ViewConfiguration.get(host.context).scaledTouchSlop
                 if (!host.getGlobalVisibleRect(bounds) || !Rect(bounds).apply { inset(-slop, -slop) }
                         .contains(event.rawX.toInt(), event.rawY.toInt())) cancelPress()
-                else { presses[name]?.drag(Offset(event.rawX - pressX, event.rawY - pressY), minOf(bounds.width(), bounds.height()).toFloat()); requestFrame() }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> cancelPress()
         }
@@ -231,6 +224,7 @@ internal class TopBarLayout {
         val inset = (2 * density).roundToInt()
         val height = container.height
         val diameter = (height - inset * 2).coerceAtMost((40 * density).roundToInt()).coerceAtLeast(1)
+        circleDp = diameter / density
         fun circle(node: View): Rect {
             val safe = (8 * density).roundToInt()
             val half = (diameter + 1) / 2

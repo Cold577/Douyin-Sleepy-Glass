@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateMapOf
@@ -49,7 +48,7 @@ internal fun bottomDockClearance(options: Map<String, String>): Float =
 
 @Composable
 internal fun HostBottomDock(spec: PaneDockSpec, appearance: ModuleSettings.Appearance, backdrop: Backdrop,
-    lightweight: Boolean, dark: Boolean, modifier: Modifier = Modifier) {
+    lightweight: Boolean, modifier: Modifier = Modifier) {
     val style = appearance.option("bottom_style")
     val grouped = style == "grouped" && spec.detachedIndex in spec.items.indices && spec.items.size > 1
     val indices = remember(spec.items, grouped, spec.detachedIndex) {
@@ -75,7 +74,6 @@ internal fun HostBottomDock(spec: PaneDockSpec, appearance: ModuleSettings.Appea
     val height = hostBottomDockHeight(appearance.options)
     val useSharedTabs = style == "both" && !lightweight && appearance.option("material_finish") == "liquid" &&
         spec.foreground.run { labelsRaised && iconsRaised && badgesRaised }
-    val colors = MaterialTheme.colorScheme
     val onSelect: (Int) -> Unit = { index -> indices.getOrNull(index)?.let(spec.onSelect) }
     val selected = indices.indexOf(spec.selected)
     val row: @Composable RowScope.() -> Unit = {
@@ -83,11 +81,8 @@ internal fun HostBottomDock(spec: PaneDockSpec, appearance: ModuleSettings.Appea
             if (useSharedTabs) {
                 HostGlasmioTabs(items, selected, onSelect, appearance.flag("dock_haptics"), height, backdrop)
             } else {
-                ModuleSleepyDock(items, selected, onSelect, backdrop = backdrop,
-                    heightDp = height, shadowRoom = 0f, opticalSideRoom = 0f, hostShadowScale = 0f,
-                    maxItemExtentDp = 120f, fitLensToItem = items.size == 1,
-                    platterStyle = hostBottomGlassStyle(colors, dark), edgeMargin = 0f, foreground = spec.foreground,
-                    drawPlatter = lightweight, joinBottomContact = !lightweight, demoGeometry = true)
+                HostAppleDock(items, selected, onSelect, height, backdrop, spec.foreground, top = false,
+                    modifier = if (items.size == 1) Modifier.width(height.dp) else Modifier.fillMaxWidth())
             }
         }
         if (accessories.isNotEmpty()) {

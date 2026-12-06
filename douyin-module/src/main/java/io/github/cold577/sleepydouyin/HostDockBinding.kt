@@ -275,7 +275,8 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
                 showLabel = compact || style == "text" || style == "both",
                 iconSize = if (style == "both") 19f else 20f,
                 labelGap = if (compact) 2f else 1f,
-                demoIconSize = if (compact) null else if (style == "both") 19f else 20f)
+                demoIconSize = if (compact) null else if (style == "both") 19f else 20f,
+                destinationKey = label)
         }
         pane.appearance.followForeground(window.map { it.third })
         lastHealthyAt = now

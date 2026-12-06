@@ -33,6 +33,7 @@ import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
 import io.github.neoruaa.glasmio.glass.GlassPressHighlight
 import io.github.neoruaa.glasmio.glass.rememberBottomControlContactMember
+import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 
 internal data class HostDockAccessory(val item: ModuleDockItem, val click: () -> Unit,
     val selected: Boolean = false, val navigation: Boolean = false, val artwork: Bitmap? = null,
@@ -48,18 +49,16 @@ internal fun HostDockActionGroup(actions: List<HostDockAccessory>, height: Float
     val density = LocalDensity.current
     val bodyHeight = height
     val cellWidth = bodyHeight
-    val presses = actions.mapIndexed { index, action -> key(action.item.label, index) {
+    val presses = actions.mapIndexed { index, action -> key(action.item.destinationKey, index) {
         val interaction = remember { MutableInteractionSource() }
-        interaction to rememberGlassPressMotion(interaction, action.enabled)
+        interaction to rememberHostDockPress(interaction, action.enabled, cellWidth)
     } }
     val widthDp = cellWidth * actions.size
-    val groupPress: () -> Float = remember(presses) {
-        ({ presses.maxOfOrNull { it.second.lift.value } ?: 0f })
-    }
+    fun groupScale() = glasmioPlatterPressScale(widthDp, bodyHeight, presses.singleOrNull()?.second?.progress ?: 0f)
     val contactMember = if (joinContact) {
         rememberBottomControlContactMember(
             visualBounds = { size ->
-                val scale = glasmioPlatterPressScale(widthDp, bodyHeight, groupPress())
+                val scale = groupScale()
                 Rect(
                     left = size.width * (1f - scale) / 2f,
                     top = size.height * (1f - scale) / 2f,
@@ -67,11 +66,12 @@ internal fun HostDockActionGroup(actions: List<HostDockAccessory>, height: Float
                     bottom = size.height * (1f + scale) / 2f,
                 )
             },
-            materialPressProgress = groupPress,
-            highlight = { GlassPressHighlight(
-                progress = groupPress(),
-                position = Offset(.5f, .5f),
-            ) },
+            materialPressProgress = { presses.maxOf { it.second.progress }.coerceIn(0f, 1f) },
+            highlight = {
+                val active = presses.indices.maxBy { presses[it].second.progress }
+                GlassPressHighlight(presses[active].second.progress.coerceIn(0f, 1f),
+                    Offset((active + .5f) / presses.size, .5f))
+            },
             sourceSize = { Size(widthDp * density.density, bodyHeight * density.density) },
         )
     } else null
@@ -79,7 +79,7 @@ internal fun HostDockActionGroup(actions: List<HostDockAccessory>, height: Float
         .onGloballyPositioned { contactMember?.updateCoordinates(it) },
         contentAlignment = Alignment.Center) {
         Box(Modifier.fillMaxSize().graphicsLayer {
-            val scale = glasmioPlatterPressScale(widthDp, bodyHeight, groupPress())
+            val scale = groupScale()
             scaleX = scale
             scaleY = scale
         }) {
@@ -103,6 +103,12 @@ internal fun HostDockActionGroup(actions: List<HostDockAccessory>, height: Float
                                 role = if (action.navigation) Role.Tab else Role.Button, onClick = action.click),
                             contentAlignment = Alignment.Center) {
                             Box(Modifier.fillMaxWidth().height((bodyHeight - 8f).dp).padding(horizontal = 4.dp)
+                                .graphicsLayer {
+                                    val scale = if (actions.size == 1) 1f else glasmioPlatterPressScale(
+                                        cellWidth, bodyHeight, presses[index].second.progress)
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
                                 .background(colors.onSurface.copy(alpha = if (action.selected) .07f else 0f), CircleShape),
                                 contentAlignment = Alignment.Center) {
                                 if (action.artwork != null) Image(action.artwork.asImageBitmap(), null,
@@ -126,4 +132,20 @@ internal fun HostDockActionGroup(actions: List<HostDockAccessory>, height: Float
             }
         }
     }
+}
+
+@Composable
+internal fun HostDrawerButton(open: () -> Unit, size: Float, backdrop: Backdrop, tint: Color) {
+    val target = Modifier.size(size.dp).semantics { contentDescription = "全部频道" }
+    if (LocalLightweightGlass.current) {
+        val interaction = remember { MutableInteractionSource() }
+        val press = rememberHostDockPress(interaction, enabled = true, longSideDp = size)
+        Box(target.clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = open)
+            .graphicsLayer {
+                scaleX = glasmioPlatterPressScale(size, size, press.progress)
+                scaleY = scaleX
+            }.background(translucentTint(LocalModuleDark.current, .28f), CircleShape),
+            contentAlignment = Alignment.Center) { ModuleIcon(10, tint, Modifier.size(16.dp)) }
+    } else GlasmioIconButton(onClick = open, modifier = target, backdrop = backdrop,
+        nativeNavigationFlex = true, size = size.dp) { ModuleIcon(10, tint, Modifier.size(16.dp)) }
 }

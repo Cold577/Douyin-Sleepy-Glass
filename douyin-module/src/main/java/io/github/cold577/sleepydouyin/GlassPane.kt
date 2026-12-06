@@ -116,7 +116,7 @@ private class PaneContext(activity: Activity) : ContextWrapper(activity) {
 /** One Compose material behind native controls; never includes those controls in its source. */
 internal class GlassPane(val container: FrameLayout, activity: Activity, val name: String, insertIndex: Int = 0,
     private val separate: Boolean = false, val appearance: PaneAppearance = PaneAppearance(),
-    private val nativePress: GlassPressMotion? = null, private val sampleOwner: View? = null,
+    private val nativePress: HostDockPress? = null, private val sampleOwner: View? = null,
     initialLightweight: Boolean = false, private val fillCommentContainer: Boolean = name == "comment-sheet") {
     private val owner = PaneOwner()
     private val image = mutableStateOf<ImageBitmap?>(null)
@@ -432,7 +432,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
 private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separate: Boolean,
     dock: State<PaneDockSpec?>, settings: State<ModuleSettings.Appearance>,
     drawer: State<List<ChannelAction>?>, sidebarButtons: State<List<SidebarIconBounds>>, name: String,
-    nativePress: GlassPressMotion?, lightweight: Boolean, commentDark: Boolean) {
+    nativePress: HostDockPress?, lightweight: Boolean, commentDark: Boolean) {
     val signal = remember { BackdropContentSignal() }
     // Custom recording draws source pixels into the backdrop ONLY; the empty leaf is transparent.
     val record: ContentDrawScope.() -> Unit = remember(image) {
@@ -556,22 +556,13 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                     }, horizontalArrangement = Arrangement.spacedBy(TopChannelGeometry.CONTROL_GAP_DP.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically) {
                         spec.onDrawer?.let { open ->
-                            ModuleGlassButton(open,
-                                Modifier.size(drawerSize.dp)
-                                    .semantics { contentDescription = "全部频道" },
-                                compact = true, bodySize = drawerSize,
-                                glassStyle = hostTopGlassStyle(colors, isDark), pressGrowthDp = 3f) {
-                                ModuleIcon(10, colors.onSurface, Modifier.size(16.dp))
-                            }
+                            HostDrawerButton(open, drawerSize, sampled, colors.onSurface)
                         }
-                        ModuleSleepyDock(spec.items, spec.selected, spec.onSelect, backdrop = sampled,
+                        HostAppleDock(spec.items, spec.selected, spec.onSelect, backdrop = sampled,
                             modifier = if (single) Modifier.width(channelWidth.dp) else Modifier.weight(1f),
-                            heightDp = if (single) TopChannelGeometry.SINGLE_DRAWER_DP else GlasmioDockGeometry.TOP_SURFACE_HEIGHT_DP,
-                            edgeMargin = 0f, shadowRoom = 0f, opticalSideRoom = 0f, hostShadowScale = 0f,
-                            maxItemExtentDp = 120f,
-                            platterStyle = hostTopGlassStyle(colors, isDark),
+                            height = if (single) TopChannelGeometry.SINGLE_DRAWER_DP else GlasmioDockGeometry.TOP_SURFACE_HEIGHT_DP,
                             foreground = spec.foreground.copy(iconsRaised = true),
-                            demoGeometry = true, onWindowSwipe = spec.onWindowSwipe)
+                            top = true, onWindowSwipe = spec.onWindowSwipe)
                     }
                 } else if (spec.compact) {
                     val inline = spec.withInlineChannelDrawer()
@@ -579,18 +570,15 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                         val scale = settings.value.number("top_scale", 85, 110) / 100f
                         scaleX = scale; scaleY = scale
                     }, contentAlignment = Alignment.Center) {
-                        ModuleSleepyDock(inline.items, inline.selected, inline.onSelect,
-                            backdrop = sampled, modifier = Modifier.fillMaxSize(),
-                            heightDp = GlasmioDockGeometry.TOP_SURFACE_HEIGHT_DP, edgeMargin = 0f,
-                            shadowRoom = 0f, opticalSideRoom = 0f, hostShadowScale = 0f,
-                            maxItemExtentDp = 120f,
-                            platterStyle = hostTopGlassStyle(colors, isDark),
+                        HostAppleDock(inline.items, inline.selected, inline.onSelect,
+                            backdrop = sampled, modifier = Modifier.fillMaxWidth(),
+                            height = GlasmioDockGeometry.TOP_SURFACE_HEIGHT_DP,
                             foreground = spec.foreground.copy(iconsRaised = true),
-                            demoGeometry = true,
+                            top = true,
                             onWindowSwipe = spec.onWindowSwipe)
                     }
                 } else Box(Modifier.fillMaxSize().padding(DOCK_OPTICAL_OVERFLOW_DP.dp), contentAlignment = Alignment.Center) {
-                    HostBottomDock(spec, settings.value, sampled, lightweight, isDark, Modifier.fillMaxWidth())
+                    HostBottomDock(spec, settings.value, sampled, lightweight, Modifier.fillMaxWidth())
                 }
             }
         } else if (name == "comment-sheet") {
@@ -609,7 +597,7 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                 val outline = RoundedCornerShape(50)
                 Box(Modifier.fillMaxSize().then(pressModifier).graphicsLayer {
                     clip = false
-                    val press = nativePress?.lift?.value ?: 0f
+                    val press = nativePress?.progress ?: 0f
                     val diameterDp = size.minDimension / density
                     val scale = glasmioPlatterPressScale(diameterDp, diameterDp, press)
                     scaleX = scale; scaleY = scale
@@ -629,7 +617,7 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                     // The padded layer box is the painted circle, so the press growth uses the
                     // same Glasmio navigation platter rule as the bottom Dock: a fixed optical
                     // lift in dp normalised by the control's own long side.
-                    val press = nativePress?.lift?.value ?: 0f
+                    val press = nativePress?.progress ?: 0f
                     val diameterDp = size.minDimension / density
                     val scale = glasmioPlatterPressScale(diameterDp, diameterDp, press)
                     scaleX = scale

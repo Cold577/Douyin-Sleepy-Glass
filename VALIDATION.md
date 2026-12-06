@@ -1,3 +1,11 @@
+## SleepyLiquid 0.5.0.27 / code 188 — 抖音 Dock 动画 — 2026-12-06
+
+- 开发基线为 `0.5.0.19`（`9cb4f6b8`）。覆盖安装沿用 `io.github.cold577.sleepyliquid` 和 `.26` 的签名证书，版本码从 187 递增到 188。
+- 抖音顶栏和底栏复用仓库所附 Glasmio 0.1.4 的 `NavigationTabMotion`。针对单频道、紧凑频道窗口、仅文字、仅图标和分组布局，模块沿用 `.19` 的图标、文字、点击目标与显示尺寸。独立按钮按各自的触摸状态驱动弹簧。
+- Gradle 离线验证通过 `:douyin-module:testDebugUnitTest :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug`。模块 19 项、运行库 38 项全部通过。模块 JVM 测试使用 Java 21 加载 Glasmio 字节码，Android Release 使用 JDK 17 构建。Windows 图标打包任务从 `GLASMIO_PYTHON` 读取 Python 可执行文件。
+- Release 脚本产物为 `outputs/0.5.0.27-release/SleepyLiquid-0.5.0.27.apk`，6,282,885 字节，SHA-256 `E00E79E3D9CC1535764364B990448C0EFF640CCF64771089B560AAB7AC9FCB6C`。已核验 zipalign、V2 签名、包身份、arm64-v8a、API 102 和单一作用域 `com.ss.android.ugc.aweme`。同目录的 `SleepyLiquid-0.5.0.27.resources-removed.txt` 记录 344 条未引用资源。
+- 真机待验项目为抖音 41.3 按住底栏后反向拖动、紧凑顶栏横滑一次翻一格、单频道打开抽屉，以及分组底栏单侧按压。动效观感、实测帧率和功耗待设备验证。
+
 ## SleepyLiquid 0.5.0.19 / code 180 — 抖音评论面板与输入栏玻璃兜底 — 2026-12-05
 
 - 评论面板继续复用 Glasmio Sheet 材质和既有采样链路。无首帧时的回退底色降低为轻量半透明，避免全屏展开期间形成灰色不透明层。
