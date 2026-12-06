@@ -1,6 +1,7 @@
 # Third-party notices
 
-Sleepy Liquid Glass contains work extracted from the GNU GPL v3 Sleepy project:
+Sleepy Liquid Glass contains work extracted from the GNU GPL v3 Sleepy project by
+Lingion and contributors. The upstream notices apply to those files.
 https://github.com/lingion/sleepy
 
 The `runtime` implementation contains Kotlin/AGSL adaptations of FLClash by
@@ -50,6 +51,11 @@ required by their license texts. The path mapping does not imply that the notice
 are packaged automatically into the runtime AAR or the sample APK.
 
 ## Backdrop and dependencies
+
+The module uses Glasmio 0.1.4 by NEORUAA for its glass effects and navigation.
+https://github.com/NEORUAA/Glasmio
+Upstream notices: assets/third_party/GLASMIO-THIRD-PARTY-NOTICES.md
+Apache-2.0 license: assets/third_party/licenses/Apache-2.0.txt
 
 The `backdrop` module begins from Kyant0/AndroidLiquidGlass tag 2.0.0, commit
 bebb11a91bd97bf1dabde479f3b332ad9898731f, under Apache-2.0. Only four files are

@@ -649,3 +649,12 @@ No hosted workflow is configured for this initial source publication. Contributo
 - Release 验收：`./scripts/build-release.ps1 -OutputPath ./outputs/0.5.0.18-release/SleepyLiquid-0.5.0.18.apk` 通过。APK 身份为 `io.github.cold577.sleepyliquid`、versionName `0.5.0.18`、versionCode `179`，大小 6,266,501 字节，SHA-256 `60A093E4D1311FFF3895FDC78FEF474166139413D1EA6D5F294034D68B0C1606`。zipalign、APK Signature Scheme v2、证书 SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`、arm64-only、LSPosed API 102 元数据、抖音单作用域和权限检查通过。R8 未引用资源清单为 344 行。
 - Release 构建过程曾因损坏的 `.cxx` 配置状态出现 `EOFException`，仅重建了 Glasmio 模块的可生成 CMake 状态后重试通过。工作区保留了一个被忽略的 `.cxx` 状态备份目录，不属于源码交付范围。
 - ADB 当前未列出设备，单频道顶栏尺寸、抽屉选中态、实际显示/渲染帧率、透明观感、功耗和温度仍待实机验证。
+
+## SleepyLiquid 0.5.0.28 / code 189 — 右侧图标 70% 默认大小与 Glasmio 构建 — 2026-12-06
+
+- 点赞、评论、收藏、分享四个操作图标默认值改为 70%，玻璃底板按同一图标缩放并保持同心。旧配置中缺失或为 100% 的值执行一次迁移，其他自定义百分比保留。侧栏承载区域同时纳入缩小后的底板，避免边缘裁切。
+- “关于”页加入 Glasmio 0.1.4、Apache-2.0 许可和 Lingion 特别致谢。README、NOTICE、Release 构建说明和 SOP 的版本基线同步到 `0.5.0.28` / `189`。
+- 自动化验证通过 `:douyin-module:testDebugUnitTest :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --offline --no-configuration-cache --console=plain`，退出码 0。模块 24 项、运行库 38 项测试通过，失败、错误、跳过均为 0。模块测试使用 JDK 21，Android Release 使用 JDK 17。
+- Release 脚本产物 `outputs/0.5.0.28-release/SleepyLiquid-0.5.0.28.apk` 为 6,303,548 字节，SHA-256 `00BF26548729FE4B0886002C90DFB56FF4DF4F142E5E2BE20FD647BB8EAE3B4A`。包身份 `io.github.cold577.sleepyliquid`、versionName `0.5.0.28`、versionCode `189`。
+- 独立验收确认 zipalign 16KB、APK Signature Scheme v2、证书 SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`、arm64-v8a-only、LSPosed API 102、`scope.list` 仅含 `com.ss.android.ugc.aweme`，权限只剩包级动态接收器权限。APK 不含测试、AndroidTest、`.git` 或临时构建目录。R8 未引用资源清单为 344 行。
+- ADB 设备列表为空，本轮未安装或操作手机。70% 图标、玻璃底板、顶底栏动效、评论面板、直播/图文场景、实际帧率、功耗和温度仍待真机验收。

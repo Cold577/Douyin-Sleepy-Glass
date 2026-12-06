@@ -2,11 +2,11 @@
 
 抖音独立液态玻璃模块。作者：**Cold577 / Lingion**。Lingion 是 Sleepy 的开发者，Cold577 负责抖音模块适配。
 
-使用 Compose、Sleepy 宿主适配层与 Glasmio 0.1.4 渲染库；宿主适配独立编写，不包含 DYLT 的代码、接口或渲染模块。当前版本 **0.5.0.12 / code173**，包名 `io.github.cold577.sleepyliquid`。
+使用 Compose、Sleepy 宿主适配层与 Glasmio 0.1.4 渲染库；宿主适配独立编写，不包含 DYLT 的代码、接口或渲染模块。当前版本 **0.5.0.28 / code189**，包名 `io.github.cold577.sleepyliquid`。
 
-已发布 APK 的 **0.4.2 重建源码**位于 [reconstruction/0.4.2](reconstruction/0.4.2/README.md)。它由 APK 解码生成，包含可重建的 smali 与资源，不是原始 Kotlin 源码快照。根目录 Gradle 工程对应 0.5.0.12 / code173。
+已发布 APK 的 **0.4.2 重建源码**位于 [reconstruction/0.4.2](reconstruction/0.4.2/README.md)。它由 APK 解码生成，包含可重建的 smali 与资源，不是原始 Kotlin 源码快照。根目录 Gradle 工程对应 0.5.0.28 / code189。
 
-0.5.0.0 是 Glasmio 大版本迁移：渲染原语切换到 `io.github.neoruaa.glasmio:glasmio-glass`，设置开关和滑块切换到 Glasmio 组件，移除旧 AGSL 私有着色器路径。抖音资源发现、采样调度、隐藏控件、双击确认、角标与设置持久化保留原有宿主适配。
+0.5.0.0 起，Liquid Glass 材质渲染、导航动效与设置控件使用 Glasmio 0.1.4（NEORUAA，Apache-2.0）。抖音控件发现、背景采样、视图生命周期与操作转发由 SleepyLiquid 适配。特别感谢 Sleepy 项目作者 Lingion 与贡献者提供的开源代码和宿主适配基础。
 
 0.4.3.14 将头像液态环改为完整圆形，不再为关注加号挖出缺口；加号按原按钮外观复刻为侧栏顶层浮层，点击仍转发原生关注，隐藏或头像玻璃关闭时自动还原。
 

@@ -1,6 +1,7 @@
 # Third-party notices
 
-Sleepy Liquid Glass contains work extracted from the GNU GPL v3 Sleepy project:
+Sleepy Liquid Glass contains work extracted from the GNU GPL v3 Sleepy project by
+Lingion and contributors. The upstream notices apply to those files:
 https://github.com/lingion/sleepy
 
 The `runtime` implementation contains Kotlin/AGSL adaptations of FLClash by
@@ -52,7 +53,8 @@ are packaged automatically into the runtime AAR or the sample APK.
 ## Backdrop and dependencies
 
 Starting with SleepyLiquid 0.5.0.0, backdrop primitives, native optical effects and
-settings controls are supplied by Glasmio 0.1.4 from Maven Central under Apache-2.0.
+settings controls are supplied by Glasmio 0.1.4 under Apache-2.0. The current
+Gradle build resolves the library from the pinned Glasmio source tree.
 The Douyin sampler, view discovery and lifecycle adapter remain project code.
 https://github.com/NEORUAA/Glasmio
 Full text: third-party/notices/Glasmio-Apache-2.0.txt

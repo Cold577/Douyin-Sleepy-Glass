@@ -377,14 +377,32 @@ private fun ColumnScope.AboutScreen(onNotices: () -> Unit) {
             androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_sleepyliquid_rounded),
                 contentDescription = "SleepyLiquid 图标", modifier = Modifier.size(60.dp))
             Text("SleepyLiquid", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = colors.onSurface)
-            Text("作者  Cold577 / Lingion", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            Text("Lingion 是 Sleepy 的开发者，提供液态玻璃渲染。Cold577 负责抖音模块适配。",
+            Text("抖音适配作者  Cold577", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            Text("使用 Glasmio 0.1.4 液态玻璃库。抖音控件识别、背景采样与宿主生命周期适配由 SleepyLiquid 实现。",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             Text("${BuildConfig.VERSION_NAME}  (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ModuleGlassButton({ openSource(context, "https://github.com/Cold577") }, Modifier.weight(1f)) { Text("Cold577 · GitHub") }
                 ModuleGlassButton({ openSource(context, "https://github.com/lingion") }, Modifier.weight(1f)) { Text("Lingion · GitHub") }
             }
+        }
+    }
+    SectionHeading("渲染库与致谢")
+    SettingsCard {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Glasmio 0.1.4", style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+            Text("液态玻璃渲染、光学效果和导航组件使用 Glasmio。项目由 NEORUAA 发布，采用 Apache-2.0 许可。",
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            ModuleGlassButton({ openSource(context, "https://github.com/NEORUAA/Glasmio") },
+                modifier = Modifier.fillMaxWidth()) { Text("Glasmio · GitHub") }
+            SettingsDivider()
+            Text("特别致谢 Lingion", style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+            Text("感谢 Lingion 开源 Sleepy。本模块沿用了 Sleepy 的部分玻璃轮廓和交互代码。",
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            ModuleGlassButton({ openSource(context, "https://github.com/lingion/sleepy") },
+                modifier = Modifier.fillMaxWidth()) { Text("Sleepy · GitHub") }
         }
     }
     SectionHeading("抖音适配版本")
@@ -415,19 +433,22 @@ private fun ColumnScope.AboutScreen(onNotices: () -> Unit) {
         SettingsDivider()
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ModuleGlassButton(onClick = onNotices, modifier = Modifier.fillMaxWidth()) { Text("开源来源与许可") }
-            ModuleGlassButton(onClick = { openSource(context, "https://github.com/Kerry1020/sleepy-liquid-glass") },
-                modifier = Modifier.fillMaxWidth()) { Text("Sleepy 液态玻璃源码") }
+            ModuleGlassButton(onClick = { openSource(context, "https://github.com/Cold577/Douyin-Sleepy-Glass") },
+                modifier = Modifier.fillMaxWidth()) { Text("SleepyLiquid 项目源码") }
         }
     }
-    Text("界面排版参考 shadcn/ui 与 KomoUI；玻璃由 Sleepy 渲染。",
-        Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 }
 
 @Composable
 private fun ColumnScope.NoticesPage() {
     val context = LocalContext.current
     val notice = remember(context) {
-        listOf("third_party/NOTICE.txt", "third_party/LUCIDE-LICENSE.txt").joinToString("\n\n") { path ->
+        listOf(
+            "third_party/NOTICE.txt",
+            "third_party/GLASMIO-THIRD-PARTY-NOTICES.md",
+            "third_party/licenses/Apache-2.0.txt",
+            "third_party/LUCIDE-LICENSE.txt",
+        ).joinToString("\n\n") { path ->
             context.assets.open(path).bufferedReader().use { it.readText() }
         }
     }

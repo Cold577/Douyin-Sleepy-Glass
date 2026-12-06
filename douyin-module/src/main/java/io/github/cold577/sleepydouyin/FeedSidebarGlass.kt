@@ -285,7 +285,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
         }
         // Douyin sizes the collect glyph differently from the digg glyph. Share one side
         // across the four action icons so the row reads as one set, then apply the user scale.
-        val iconScale = (lastSettings?.number("sidebar_icon_scale", 70, 130) ?: 100) / 100f
+        val iconScale = LayoutOptions.number(lastSettings?.options.orEmpty(), LayoutOptions.SIDEBAR_ICON_SCALE, 70, 130) / 100f
         val plateEnabled = lastSettings?.flag("sidebar_plate") == true
         val actionSide = run {
             var smallest = Float.MAX_VALUE
@@ -317,7 +317,8 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
             val insetY = (glyph.height - side) / 2f
             targetBox.set(insetX, insetY, insetX + side, insetY + side)
             targetMatrix.mapRect(targetBox)
-            if (targetBox.width() < 12f * density || targetBox.height() < 12f * density) continue
+            val minSide = 12f * density * if (icon.isActionGlyph) iconScale else 1f
+            if (targetBox.width() < minSide || targetBox.height() < minSide) continue
             val bounds = IntRect(targetBox.left.roundToInt(), targetBox.top.roundToInt(),
                 targetBox.right.roundToInt(), targetBox.bottom.roundToInt())
             val plateBounds = if (plateEnabled && icon.isActionGlyph) {
@@ -341,6 +342,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
                 foregroundBounds = if (icon == SidebarIcon.Avatar) followBounds else null,
                 plateBounds = plateBounds))
             region.union(bounds.left, bounds.top, bounds.right, bounds.bottom)
+            if (plateBounds != null) region.union(plateBounds.left, plateBounds.top, plateBounds.right, plateBounds.bottom)
             if (icon.replacesGlyph && !native.showNative) activeGlyphs.add(glyph)
         }
         if (buttons.any { it.icon == SidebarIcon.Avatar } && followBounds != null) {
@@ -511,7 +513,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
 
     private data class ActionFrame(val accent: Int = 0, val showNative: Boolean = false)
 
-    /** Visible size of the native glyph, so a 100% scale matches Douyin's own icon. */
+    /** Visible size of the native glyph before applying the user's common scale. */
     private fun nativeGlyphSide(glyph: View, density: Float): Float {
         val bounds = (glyph as? ImageView)?.drawable?.copyBounds()
         if (bounds != null && !bounds.isEmpty) return minOf(bounds.width(), bounds.height()).toFloat()

@@ -497,7 +497,7 @@ internal fun ColumnScope.MaterialSettings(state: ModuleAppState) {
         Text(when (finish) {
             "frosted" -> "背景更柔和，保留细微折射和柔光边缘，关闭色散。默认模糊半径 9 dp。"
             "gaussian" -> "均匀模糊背景，关闭折射与色散。默认模糊半径 14 dp。"
-            else -> "保留 Sleepy 原有的透明度、折射和边缘高光。"
+            else -> "保留 Glasmio 液态材质的透明度、折射和边缘高光。"
         }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (state.option("render_translucent_only") == "true") {
@@ -523,7 +523,7 @@ internal fun ColumnScope.MaterialSettings(state: ModuleAppState) {
         ModuleGlassButton({ state.setOptions(mapOf("material_finish" to "liquid", "material_blur" to "-1",
             "material_refraction" to "100", "material_dispersion" to LayoutOptions.defaults.getValue("material_dispersion"),
             "material_mode" to "auto")) },
-            Modifier.fillMaxWidth().padding(16.dp)) { Text("恢复 Sleepy 默认材质") }
+            Modifier.fillMaxWidth().padding(16.dp)) { Text("恢复 Glasmio 默认材质") }
     }
     SectionHeading("评论区背景")
     SettingsCard {
@@ -640,10 +640,10 @@ private fun ColumnScope.BottomSettings(state: ModuleAppState) {
 private fun ColumnScope.SidebarSettings(state: ModuleAppState, openMaterial: () -> Unit) {
     SectionHeading("液态组件")
     SettingsCard {
-        OptionSwitch(state, "右侧组件玻璃", "四个操作图标沿用 Sleepy 玻璃轮廓，头像和音乐封面可单独设置。", "sidebar_glass")
+        OptionSwitch(state, "右侧组件玻璃", "四个操作图标使用 Glasmio 液态玻璃材质，头像和音乐封面可单独设置。", "sidebar_glass")
         SettingsDivider()
-        OptionNumber(state, "图标大小", "sidebar_icon_scale", 70, 130, 5, unit = "%",
-            description = "四个操作图标共用同一尺寸，100% 为原生图标大小。", slider = true)
+        OptionNumber(state, "图标大小", LayoutOptions.SIDEBAR_ICON_SCALE, 70, 130, 5, unit = "%",
+            description = "点赞、评论、收藏和分享图标共用一个尺寸，默认 ${LayoutOptions.DEFAULT_SIDEBAR_ICON_PERCENT}%。玻璃底板随图标缩放。", slider = true)
         SettingsDivider()
         OptionSwitch(state, "图标底板", "在四个操作图标下垫一层玻璃底板，关闭后只保留图标本身。", "sidebar_plate")
         SettingsDivider()

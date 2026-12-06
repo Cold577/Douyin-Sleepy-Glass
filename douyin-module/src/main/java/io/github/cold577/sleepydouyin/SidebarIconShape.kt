@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassCachedOutlineProfile
@@ -33,7 +34,13 @@ internal data class SidebarIconBounds(
     val accent: Int = 0,
     val foregroundBounds: IntRect? = null,
     val plateBounds: IntRect? = null,
-)
+) {
+    fun relativeTo(origin: IntOffset) = copy(
+        bounds = bounds.translate(-origin),
+        foregroundBounds = foregroundBounds?.translate(-origin),
+        plateBounds = plateBounds?.translate(-origin),
+    )
+}
 
 /** The CPU clip and Sleepy optics use the same closed silhouette. */
 internal class SidebarIconShape(private val icon: SidebarIcon) : Shape, LiquidGlassExactContourShape {

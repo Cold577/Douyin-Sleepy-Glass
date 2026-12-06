@@ -14,6 +14,8 @@ import android.graphics.Bitmap
 
 internal object ModuleSettings {
     private val launcherAlias: String = "${MainActivity::class.java.packageName}.LauncherActivity"
+    private const val SIDEBAR_ICON_SCALE_MIGRATED = "sidebar_icon_scale_default_migrated_070"
+    private val preferenceMigrationLock = Any()
     const val HIDE_CHANNELS = "hide_top_channels"
     const val HIDDEN_LABELS = "hidden_top_labels"
     const val KNOWN_LABELS = "known_top_labels"
@@ -56,7 +58,19 @@ internal object ModuleSettings {
             "requested"
         }.getOrElse { it.javaClass.simpleName }
     }
-    fun preferences(context: Context) = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+    fun preferences(context: Context) = context.getSharedPreferences("appearance", Context.MODE_PRIVATE).also { prefs ->
+        if (context.packageName != BuildConfig.APPLICATION_ID || prefs.getBoolean(SIDEBAR_ICON_SCALE_MIGRATED, false)) {
+            return@also
+        }
+        synchronized(preferenceMigrationLock) {
+            val scale = LayoutOptions.sidebarIconScaleToMigrate(
+                prefs.getString(LayoutOptions.SIDEBAR_ICON_SCALE, null),
+                prefs.getBoolean(SIDEBAR_ICON_SCALE_MIGRATED, false),
+            ) ?: return@also
+            prefs.edit().putString(LayoutOptions.SIDEBAR_ICON_SCALE, scale)
+                .putBoolean(SIDEBAR_ICON_SCALE_MIGRATED, true).apply()
+        }
+    }
     fun launcherIconVisible(context: Context): Boolean = runCatching {
         val state = context.packageManager.getComponentEnabledSetting(ComponentName(context.packageName, launcherAlias))
         state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT ||

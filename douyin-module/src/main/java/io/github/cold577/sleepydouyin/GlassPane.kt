@@ -43,7 +43,6 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
@@ -264,15 +263,8 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     }
 
     fun placeSidebar(bounds: Rect, buttons: List<SidebarIconBounds>) {
-        val next = buttons.map { button ->
-            val rect = button.bounds
-            button.copy(bounds = IntRect(rect.left - bounds.left, rect.top - bounds.top,
-                rect.right - bounds.left, rect.bottom - bounds.top),
-                foregroundBounds = button.foregroundBounds?.let { foreground ->
-                    IntRect(foreground.left - bounds.left, foreground.top - bounds.top,
-                        foreground.right - bounds.left, foreground.bottom - bounds.top)
-                })
-        }
+        val origin = IntOffset(bounds.left, bounds.top)
+        val next = buttons.map { it.relativeTo(origin) }
         // The host scan runs several times per second. Do not invalidate Compose
         // when the native controls and their global geometry have not moved.
         if (sidebarButtons.value == next && region == bounds) return
@@ -484,14 +476,20 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
             sidebarButtons.value.forEach { (icon, button, accent, foreground, plate) ->
                 key(icon) {
                     val shape = remember(icon) { SidebarIconShape(icon) }
-                    val foregroundPath = remember(foreground) {
-                        foreground?.let { bounds -> Path().apply {
+                    val foregroundPath = remember(foreground, button.topLeft) {
+                        foreground?.translate(-button.topLeft)?.let { bounds -> Path().apply {
                             addOval(androidx.compose.ui.geometry.Rect(bounds.left.toFloat(), bounds.top.toFloat(),
                                 bounds.right.toFloat(), bounds.bottom.toFloat()))
                         } }
                     }
-                    val flat = if (accent == 0) translucentTint(isDark, .30f) else Color(accent).copy(alpha = .75f)
-                    val iconMaterial = if (accent == 0) material else material.copy(tint = Color(accent).copy(alpha = .52f))
+                    if (plate != null) {
+                        ModuleGlasmioSurface(
+                            modifier = Modifier.absoluteOffset { plate.topLeft }
+                                .size(with(density) { plate.width.toDp() }, with(density) { plate.height.toDp() }),
+                            backdrop = sampled, shape = { RoundedCornerShape(percent = 34) },
+                            material = NavigationGlassMaterial.RegularSmall,
+                        )
+                    }
                     Box(Modifier.absoluteOffset { IntOffset(button.left, button.top) }
                         .size(with(density) { button.width.toDp() }, with(density) { button.height.toDp() })
                         .drawWithContent {
@@ -499,15 +497,6 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                             else clipPath(foregroundPath, ClipOp.Difference) { this@drawWithContent.drawContent() }
                         }
                     ) {
-                        if (plate != null) {
-                            Box(Modifier.absoluteOffset { IntOffset(plate.left - button.left, plate.top - button.top) }
-                                .size(with(density) { (plate.right - plate.left).toDp() },
-                                    with(density) { (plate.bottom - plate.top).toDp() })) {
-                                ModuleGlasmioSurface(backdrop = sampled,
-                                    shape = { RoundedCornerShape(percent = 34) },
-                                    material = NavigationGlassMaterial.RegularSmall)
-                            }
-                        }
                         // A thin ring reads from its refracted edge alone. A solid glyph needs
                         // the control-lens body and its shadow, otherwise the shape disappears
                         // into the feed behind it and the icon looks unrendered.
@@ -520,7 +509,7 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                                 NavigationGlassMaterial.RegularSmall
                             else -> NavigationGlassMaterial.RegularSmall
                         }
-                        ModuleGlasmioSurface(backdrop = sampled, shape = { shape },
+                        ModuleGlasmioSurface(modifier = Modifier.matchParentSize(), backdrop = sampled, shape = { shape },
                             material = glyphMaterial,
                             navigationSurfaceColor = if (accent == 0) null else Color(accent).copy(alpha = .52f))
                         // Refraction alone cannot carry a solid glyph: over a bright feed the
