@@ -85,7 +85,7 @@ internal object LayoutOptions {
         "sidebar_glass" to "true", "sidebar_avatar" to "true", "sidebar_like" to "true",
         "sidebar_comment" to "true", "sidebar_collect" to "true", "sidebar_share" to "true",
         "sidebar_music" to "true", "follow_translucent" to "true", "comment_background" to "true",
-        SIDEBAR_ICON_SCALE to DEFAULT_SIDEBAR_ICON_PERCENT.toString(), "sidebar_plate" to "true",
+        SIDEBAR_ICON_SCALE to DEFAULT_SIDEBAR_ICON_PERCENT.toString(),
         "caption_dim" to "0",
         "comment_finish" to "frosted", "comment_opacity" to "30", "comment_blur" to "9",
         "hide_sidebar_avatar" to "false", "hide_sidebar_follow" to "false",

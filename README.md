@@ -2,9 +2,9 @@
 
 抖音独立液态玻璃模块。作者：**Cold577 / Lingion**。Lingion 是 Sleepy 的开发者，Cold577 负责抖音模块适配。
 
-使用 Compose、Sleepy 宿主适配层与 Glasmio 0.1.4 渲染库；宿主适配独立编写，不包含 DYLT 的代码、接口或渲染模块。当前版本 **0.5.0.28 / code189**，包名 `io.github.cold577.sleepyliquid`。
+使用 Compose、Sleepy 宿主适配层与 Glasmio 0.1.4 渲染库；宿主适配独立编写，不包含 DYLT 的代码、接口或渲染模块。当前版本 **0.5.0.29 / code190**，包名 `io.github.cold577.sleepyliquid`。
 
-已发布 APK 的 **0.4.2 重建源码**位于 [reconstruction/0.4.2](reconstruction/0.4.2/README.md)。它由 APK 解码生成，包含可重建的 smali 与资源，不是原始 Kotlin 源码快照。根目录 Gradle 工程对应 0.5.0.28 / code189。
+已发布 APK 的 **0.4.2 重建源码**位于 [reconstruction/0.4.2](reconstruction/0.4.2/README.md)。它由 APK 解码生成，包含可重建的 smali 与资源，不是原始 Kotlin 源码快照。根目录 Gradle 工程对应 0.5.0.29 / code190。
 
 0.5.0.0 起，Liquid Glass 材质渲染、导航动效与设置控件使用 Glasmio 0.1.4（NEORUAA，Apache-2.0）。抖音控件发现、背景采样、视图生命周期与操作转发由 SleepyLiquid 适配。特别感谢 Sleepy 项目作者 Lingion 与贡献者提供的开源代码和宿主适配基础。
 

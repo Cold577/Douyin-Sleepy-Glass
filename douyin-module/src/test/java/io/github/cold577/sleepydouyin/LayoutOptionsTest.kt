@@ -31,12 +31,19 @@ class LayoutOptionsTest {
     }
 
     @Test
-    fun smallerGlyphAndPlateStayConcentricInAnOffsetPane() {
-        val glyph = SidebarIconBounds(SidebarIcon.Like, IntRect(130, 240, 158, 268),
-            plateBounds = IntRect(122, 232, 166, 276))
+    fun sidebarGlyphKeepsItsContourWhenThePaneIsOffset() {
+        val glyph = SidebarIconBounds(SidebarIcon.Like, IntRect(130, 240, 158, 268))
         val local = glyph.relativeTo(IntOffset(122, 232))
         assertEquals(IntRect(8, 8, 36, 36), local.bounds)
-        assertEquals(IntRect(0, 0, 44, 44), local.plateBounds)
-        assertEquals(local.bounds.center, local.plateBounds!!.center)
+    }
+
+    @Test
+    fun avatarOpeningMovesWithTheIconInsteadOfTheNativeBitmap() {
+        val glyph = SidebarIconBounds(SidebarIcon.Avatar, IntRect(40, 80, 104, 144),
+            foregroundBounds = IntRect(70, 122, 94, 146),
+            avatarOpeningBounds = IntRect(47, 87, 97, 137))
+        val local = glyph.relativeTo(IntOffset(40, 80))
+        assertEquals(IntRect(7, 7, 57, 57), local.avatarOpeningBounds)
+        assertEquals(IntRect(30, 42, 54, 66), local.foregroundBounds)
     }
 }

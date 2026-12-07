@@ -286,7 +286,6 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
         // Douyin sizes the collect glyph differently from the digg glyph. Share one side
         // across the four action icons so the row reads as one set, then apply the user scale.
         val iconScale = LayoutOptions.number(lastSettings?.options.orEmpty(), LayoutOptions.SIDEBAR_ICON_SCALE, 70, 130) / 100f
-        val plateEnabled = lastSettings?.flag("sidebar_plate") == true
         val actionSide = run {
             var smallest = Float.MAX_VALUE
             for ((control, glyph, icon) in targets) {
@@ -305,10 +304,16 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
             targetMatrix.reset()
             glyph.transformMatrixToGlobal(targetMatrix)
             targetMatrix.postConcat(inverse)
+            val avatarOpening = if (icon == SidebarIcon.Avatar) {
+                targetBox.set(0f, 0f, glyph.width.toFloat(), glyph.height.toFloat())
+                targetMatrix.mapRect(targetBox)
+                IntRect(targetBox.left.roundToInt(), targetBox.top.roundToInt(),
+                    targetBox.right.roundToInt(), targetBox.bottom.roundToInt())
+            } else null
             val side = when (icon) {
-                // Keep the avatar annulus square so it encloses the whole circular
-                // bitmap; the music disc ring extends 7dp past the cover.
-                SidebarIcon.Avatar -> maxOf(glyph.width, glyph.height) + 1f * density
+                // The avatar ring sits outside the bitmap. Its center is cut back to
+                // the exact native bounds, so the portrait remains independent.
+                SidebarIcon.Avatar -> maxOf(glyph.width, glyph.height) + 12f * density
                 SidebarIcon.Music -> minOf(glyph.width, glyph.height) + 1f * density
                 else -> if (icon.isActionGlyph && actionSide > 0f) actionSide
                     else minOf(glyph.width, glyph.height) + 1f * density
@@ -321,28 +326,13 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
             if (targetBox.width() < minSide || targetBox.height() < minSide) continue
             val bounds = IntRect(targetBox.left.roundToInt(), targetBox.top.roundToInt(),
                 targetBox.right.roundToInt(), targetBox.bottom.roundToInt())
-            val plateBounds = if (plateEnabled && icon.isActionGlyph) {
-                val plateSide = bounds.width * 1.55f
-                val centerX = (bounds.left + bounds.right) / 2f
-                val centerY = (bounds.top + bounds.bottom) / 2f
-                targetMatrix.reset()
-                control.transformMatrixToGlobal(targetMatrix)
-                targetMatrix.postConcat(inverse)
-                targetBox.set(0f, 0f, control.width.toFloat(), control.height.toFloat())
-                targetMatrix.mapRect(targetBox)
-                val halfWidth = minOf(plateSide / 2f, targetBox.width() / 2f)
-                val halfHeight = minOf(plateSide / 2f, targetBox.height() / 2f)
-                IntRect((centerX - halfWidth).roundToInt(), (centerY - halfHeight).roundToInt(),
-                    (centerX + halfWidth).roundToInt(), (centerY + halfHeight).roundToInt())
-            } else null
             val native = if (icon == SidebarIcon.Like || icon == SidebarIcon.Collect) {
                 nativeActionFrame(control, glyph, icon)
             } else ActionFrame()
             buttons.add(SidebarIconBounds(icon, bounds, native.accent,
                 foregroundBounds = if (icon == SidebarIcon.Avatar) followBounds else null,
-                plateBounds = plateBounds))
+                avatarOpeningBounds = avatarOpening))
             region.union(bounds.left, bounds.top, bounds.right, bounds.bottom)
-            if (plateBounds != null) region.union(plateBounds.left, plateBounds.top, plateBounds.right, plateBounds.bottom)
             if (icon.replacesGlyph && !native.showNative) activeGlyphs.add(glyph)
         }
         if (buttons.any { it.icon == SidebarIcon.Avatar } && followBounds != null) {
