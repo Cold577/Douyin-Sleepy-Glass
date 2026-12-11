@@ -473,56 +473,66 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
         }
         val spec = dock.value
         if (name == FEED_SIDEBAR_PANE) {
-            val density = LocalDensity.current
-            sidebarButtons.value.forEach { (icon, button, accent, foreground, avatarOpening) ->
-                key(icon) {
-                    val rawShape = remember(icon) { SidebarIconShape(icon) }
-                    val shape = remember(icon) { NavigationGlassOutlineShape(rawShape) }
-                    val cutoutPath = remember(foreground, avatarOpening, button.topLeft) {
-                        val cutouts = listOfNotNull(foreground, avatarOpening)
-                        if (cutouts.isEmpty()) null else Path().apply {
-                            fillType = androidx.compose.ui.graphics.PathFillType.NonZero
-                            for (bounds in cutouts) {
-                                val local = bounds.translate(-button.topLeft)
-                                addOval(androidx.compose.ui.geometry.Rect(local.left.toFloat(), local.top.toFloat(),
-                                    local.right.toFloat(), local.bottom.toFloat()))
+            // The sidebar pane owns its own material locals. Without them the compact
+            // icon surfaces fall back to Glasmio's opaque reduceTransparency fill.
+            CompositionLocalProvider(
+                LocalModuleDark provides isDark,
+                LocalLightweightGlass provides lightweight,
+            ) {
+                val density = LocalDensity.current
+                val lightweightTint = Color.White.copy(alpha = if (isDark) .24f else .30f)
+                sidebarButtons.value.forEach { (icon, button, accent, foreground, avatarOpening) ->
+                    key(icon) {
+                        val rawShape = remember(icon) { SidebarIconShape(icon) }
+                        val shape = remember(icon) { NavigationGlassOutlineShape(rawShape) }
+                        val cutoutPath = remember(foreground, avatarOpening, button.topLeft) {
+                            val cutouts = listOfNotNull(foreground, avatarOpening)
+                            if (cutouts.isEmpty()) null else Path().apply {
+                                fillType = androidx.compose.ui.graphics.PathFillType.NonZero
+                                for (bounds in cutouts) {
+                                    val local = bounds.translate(-button.topLeft)
+                                    addOval(androidx.compose.ui.geometry.Rect(local.left.toFloat(), local.top.toFloat(),
+                                        local.right.toFloat(), local.bottom.toFloat()))
+                                }
                             }
                         }
-                    }
-                    Box(Modifier.absoluteOffset { IntOffset(button.left, button.top) }
-                        .size(with(density) { button.width.toDp() }, with(density) { button.height.toDp() })
-                        .drawWithContent {
-                            if (cutoutPath == null) drawContent() else
-                                clipPath(cutoutPath, ClipOp.Difference) { this@drawWithContent.drawContent() }
-                        }
-                    ) {
-                        // A thin ring reads from its refracted edge alone. A solid glyph needs
-                        // the control-lens body and its shadow, otherwise the shape disappears
-                        // into the feed behind it and the icon looks unrendered.
-                        // Every glyph here is a compact surface, so all take RegularSmall: the
-                        // pane is measured to the union of the buttons with no optical room, and
-                        // Medium's 24dp/0.6 shadow cannot fit, which read as a dark band on the
-                        // edge of each icon.
-                        val glyphMaterial = when (icon) {
-                            SidebarIcon.Avatar, SidebarIcon.Music ->
-                                NavigationGlassMaterial.RegularSmall
-                            else -> NavigationGlassMaterial.RegularSmall
-                        }
-                        ModuleGlasmioSurface(modifier = Modifier.matchParentSize(), backdrop = sampled, shape = { shape },
-                            material = glyphMaterial,
-                            navigationSurfaceColor = if (accent == 0) null else Color(accent).copy(alpha = .52f))
-                        // Refraction alone cannot carry a solid glyph: over a bright feed the
-                        // displaced pixels match the page, over a dark one the material body is
-                        // darker than the scene. The spec asks for a stroked translucent glyph,
-                        // so the same contour supplies the frost body and the rim highlight.
-                        if (icon.isActionGlyph) {
-                            val glyphTint = if (accent == 0) Color.White else Color(accent)
-                            Canvas(Modifier.matchParentSize()) {
-                                val contour = rawShape.contourPath(size, density.density)
-                                drawPath(contour, glyphTint.copy(alpha = .14f))
-                                drawPath(contour, glyphTint.copy(alpha = .58f),
-                                    style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                        width = 1.1.dp.toPx()))
+                        Box(Modifier.absoluteOffset { IntOffset(button.left, button.top) }
+                            .size(with(density) { button.width.toDp() }, with(density) { button.height.toDp() })
+                            .drawWithContent {
+                                if (cutoutPath == null) drawContent() else
+                                    clipPath(cutoutPath, ClipOp.Difference) { this@drawWithContent.drawContent() }
+                            }
+                        ) {
+                            // A thin ring reads from its refracted edge alone. A solid glyph needs
+                            // the control-lens body and its shadow, otherwise the shape disappears
+                            // into the feed behind it and the icon looks unrendered.
+                            // Every glyph here is a compact surface, so all take RegularSmall: the
+                            // pane is measured to the union of the buttons with no optical room, and
+                            // Medium's 24dp/0.6 shadow cannot fit, which read as a dark band on the
+                            // edge of each icon.
+                            val glyphMaterial = when (icon) {
+                                SidebarIcon.Avatar, SidebarIcon.Music ->
+                                    NavigationGlassMaterial.RegularSmall
+                                else -> NavigationGlassMaterial.RegularSmall
+                            }
+                            ModuleGlasmioSurface(modifier = Modifier.matchParentSize(), backdrop = sampled, shape = { shape },
+                                material = glyphMaterial,
+                                lightweightTint = lightweightTint,
+                                lightweightRimAlpha = .52f,
+                                navigationSurfaceColor = if (accent == 0) null else Color(accent).copy(alpha = .52f))
+                            // Refraction alone cannot carry a solid glyph: over a bright feed the
+                            // displaced pixels match the page, over a dark one the material body is
+                            // darker than the scene. The spec asks for a stroked translucent glyph,
+                            // so the same contour supplies the frost body and the rim highlight.
+                            if (icon.isActionGlyph) {
+                                val glyphTint = if (accent == 0) Color.White else Color(accent)
+                                Canvas(Modifier.matchParentSize()) {
+                                    val contour = rawShape.contourPath(size, density.density)
+                                    drawPath(contour, glyphTint.copy(alpha = .16f))
+                                    drawPath(contour, glyphTint.copy(alpha = .58f),
+                                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                            width = 1.1.dp.toPx()))
+                                }
                             }
                         }
                     }

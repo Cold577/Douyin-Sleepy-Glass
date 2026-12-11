@@ -101,6 +101,8 @@ internal fun ModuleGlasmioSurface(
     navigationSurfaceColor: Color? = null,
     onClick: (() -> Unit)? = null,
     layerBlock: (GraphicsLayerScope.() -> Unit)? = null,
+    lightweightTint: Color? = null,
+    lightweightRimAlpha: Float = 0f,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     val lightweight = LocalLightweightGlass.current
@@ -108,7 +110,15 @@ internal fun ModuleGlasmioSurface(
     val flatTint = translucentTint(dark, .28f)
     val opticalModifier = modifier.then(if (layerBlock != null) Modifier.graphicsLayer(layerBlock) else Modifier)
     if (lightweight) {
-        Box(opticalModifier.background(flatTint, shape()), contentAlignment = Alignment.Center, content = content)
+        val fill = lightweightTint ?: flatTint
+        val outline = shape()
+        val rim = lightweightRimAlpha.coerceIn(0f, 1f)
+        Box(
+            (if (rim > 0f) opticalModifier.border(.5.dp, Color.White.copy(alpha = rim), outline)
+                else opticalModifier).background(fill, outline),
+            contentAlignment = Alignment.Center,
+            content = content,
+        )
     } else {
         GlassSurface(
             modifier = opticalModifier,
