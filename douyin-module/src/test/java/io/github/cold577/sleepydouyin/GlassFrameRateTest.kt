@@ -19,11 +19,11 @@ class GlassFrameRateTest {
     }
 
     @Test
-    fun idleBackdropCaptureIsCappedWhileGestureCaptureCanRiseToNinety() {
+    fun idleBackdropCaptureIsCappedWhileGestureCaptureCanReachTheDisplayRate() {
         assertEquals(60f, GlassFrameRate.captureSamplingHz(120f), 0f)
         assertEquals(60f, GlassFrameRate.captureSamplingHz(90f), 0f)
         assertEquals(60f, GlassFrameRate.captureSamplingHz(60f), 0f)
-        assertEquals(90f, GlassFrameRate.captureSamplingHz(120f, gesture = true), 0f)
+        assertEquals(120f, GlassFrameRate.captureSamplingHz(120f, gesture = true), 0f)
         assertEquals(90f, GlassFrameRate.captureSamplingHz(90f, gesture = true), 0f)
         assertEquals(60f, GlassFrameRate.captureSamplingHz(60f, gesture = true), 0f)
     }

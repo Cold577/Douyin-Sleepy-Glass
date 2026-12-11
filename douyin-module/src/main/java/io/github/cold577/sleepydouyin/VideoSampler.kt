@@ -623,11 +623,13 @@ internal class VideoSampler(private val root: View, private val report: (String)
             if (!firstFrameReported || now - metricStart >= 10_000) {
                 firstFrameReported = true
                 val elapsed = (now - metricStart).coerceAtLeast(1)
-                val requestedMaxHz = if (commentOnly) GlassFrameRate.COMMENT_MAX_HZ else GlassFrameRate.MAX_HZ
+                val requestedHz = if (commentOnly) GlassFrameRate.COMMENT_MAX_HZ else GlassFrameRate.MAX_HZ
                 lastMetrics = JSONObject().put("targetHz", if (commentOnly)
                     GlassFrameRate.commentSamplingHz(root) else GlassFrameRate.captureSamplingHz(root, dockGestureActive))
-                    .put("requestedMinHz", GlassFrameRate.MIN_HZ).put("requestedMaxHz", requestedMaxHz)
-                    .put("displayRefreshHz", root.display?.refreshRate ?: 0f).put("windowMs", elapsed)
+                    .put("requestedMinHz", requestedHz).put("requestedMaxHz", requestedHz)
+                    .put("displayRefreshHz", root.display?.refreshRate ?: 0f)
+                    .put("displayModeId", root.display?.mode?.modeId ?: -1)
+                    .put("windowMs", elapsed)
                     .put("captureTicks", metricCaptureTicks).put("captureHz", metricCaptureTicks * 1000.0 / elapsed)
                     .put("completedSamples", metricSamples).put("sampleHz", metricSamples * 1000.0 / elapsed)
                     .put("bottomChangedFrames", metricBottomUpdates).put("bottomUpdateHz", metricBottomUpdates * 1000.0 / elapsed)
