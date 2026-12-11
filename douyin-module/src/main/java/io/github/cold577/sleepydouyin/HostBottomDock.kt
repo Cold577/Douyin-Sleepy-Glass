@@ -34,6 +34,7 @@ import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.ui.CompactBottomControlSize
 import io.github.neoruaa.glasmio.ui.GlasmioNavigationBar
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
+import io.github.neoruaa.glasmio.ui.LocalLiquidTabScale
 import io.github.neoruaa.glasmio.ui.NavigationBarSurfaceHeight
 
 internal const val DOCK_EDGE_MARGIN_DP = 20f
@@ -55,10 +56,12 @@ internal fun HostBottomDock(spec: PaneDockSpec, appearance: ModuleSettings.Appea
         spec.items.indices.filter { !grouped || it != spec.detachedIndex }
     }
     val items = remember(spec.items, indices) { indices.map { spec.items[it] } }
-    val accessories = remember(spec, grouped, appearance.dockArtwork) {
+    val iconScale = LayoutOptions.number(appearance.options, LayoutOptions.BOTTOM_ICON_SCALE, 60, 100) / 100f
+    val accessories = remember(spec, grouped, appearance.dockArtwork, iconScale) {
         buildList {
             spec.shortcut?.let { action ->
-                add(HostDockAccessory(ModuleDockItem(action.label, action.icon, showLabel = false, iconSize = 20f),
+                add(HostDockAccessory(ModuleDockItem(action.label, action.icon, showLabel = false,
+                        iconSize = 20f * iconScale),
                     action.click, enabled = action.enabled))
             }
             if (grouped) add(HostDockAccessory(spec.items[spec.detachedIndex],
@@ -66,7 +69,7 @@ internal fun HostBottomDock(spec: PaneDockSpec, appearance: ModuleSettings.Appea
             spec.onPublish?.let { action ->
                 val isProfile = spec.publishLabel == "个人主页"
                 add(HostDockAccessory(ModuleDockItem(spec.publishLabel, if (isProfile) 6 else 7,
-                    showLabel = false, iconSize = 21f), action, selected = spec.publishSelected,
+                    showLabel = false, iconSize = 21f * iconScale), action, selected = spec.publishSelected,
                     navigation = isProfile, artwork = appearance.dockArtwork))
             }
         }
@@ -79,7 +82,8 @@ internal fun HostBottomDock(spec: PaneDockSpec, appearance: ModuleSettings.Appea
     val row: @Composable RowScope.() -> Unit = {
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             if (useSharedTabs) {
-                HostGlasmioTabs(items, selected, onSelect, appearance.flag("dock_haptics"), height, backdrop)
+                HostGlasmioTabs(items, selected, onSelect, appearance.flag("dock_haptics"), height,
+                    backdrop, iconScale)
             } else {
                 HostAppleDock(items, selected, onSelect, height, backdrop, spec.foreground, top = false,
                     modifier = if (items.size == 1) Modifier.width(height.dp) else Modifier.fillMaxWidth())
@@ -99,7 +103,7 @@ internal fun HostBottomDock(spec: PaneDockSpec, appearance: ModuleSettings.Appea
 
 @Composable
 private fun HostGlasmioTabs(items: List<ModuleDockItem>, selected: Int, onSelect: (Int) -> Unit,
-    haptics: Boolean, height: Float, backdrop: Backdrop) {
+    haptics: Boolean, height: Float, backdrop: Backdrop, iconScale: Float) {
     if (items.isEmpty()) return
     val tabs = remember(items) {
         items.mapIndexed { index, item ->
@@ -135,7 +139,8 @@ private fun HostGlasmioTabs(items: List<ModuleDockItem>, selected: Int, onSelect
     val badgeIndices = remember(items) { items.indices.filter { items[it].badge } }
     val badges = remember(badgeIndices) { mutableStateMapOf<Int, Rect>() }
     val badgeOrigin = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    CompositionLocalProvider(LocalGlasmioIconResolver provides resolver) {
+    CompositionLocalProvider(LocalGlasmioIconResolver provides resolver,
+        LocalLiquidTabScale provides { iconScale }) {
         Box(Modifier.fillMaxWidth()) {
             GlasmioNavigationBar(items = tabs, selectedKey = selected,
                 onSelected = { index ->

@@ -1294,6 +1294,9 @@ internal fun DestinationsRow(
     selectedTint: Color? = null,
     demoGeometry: Boolean = false,
 ) {
+    val options = LocalGlassOptions.current
+    val iconScale = LayoutOptions.number(options, LayoutOptions.BOTTOM_ICON_SCALE,
+        60, 100) / 100f
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -1354,12 +1357,12 @@ internal fun DestinationsRow(
                     // shared optical centre instead, otherwise glyph and text drift apart.
                     val stacksLabel = item.icon >= 0 && item.showLabel
                     val iconSlotSize = if (demoGeometry) {
-                        GlasmioDockGeometry.ICON_SIZE_DP
+                        GlasmioDockGeometry.ICON_SIZE_DP * iconScale
                     } else {
                         item.iconSize
                     }
                     val visibleIconSize = if (demoGeometry) {
-                        item.demoIconSize ?: GlasmioDockGeometry.VISIBLE_ICON_SIZE_DP
+                        (item.demoIconSize ?: GlasmioDockGeometry.VISIBLE_ICON_SIZE_DP) * iconScale
                     } else {
                         item.iconSize
                     }
