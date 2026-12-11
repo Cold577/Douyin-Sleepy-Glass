@@ -387,6 +387,9 @@ private fun ColumnScope.BottomSettings(state: ModuleAppState) {
         SettingsDivider()
         OptionChoices(state, "导航显示样式", "bottom_style", listOf("both" to "图标与字", "icons" to "仅图标", "text" to "仅文字", "grouped" to "分组图标"))
         SettingsDivider()
+        OptionNumber(state, "底栏图标缩放", "bottom_icon_scale", 60, 100, 5, "%",
+            description = "同步调整导航、发布和快捷按钮的图标大小")
+        SettingsDivider()
         OptionNumber(state, "底栏高度", "bottom_height", 45, 76, description = "向上加厚，保持视频视口尺寸", slider = true)
         SettingsDivider()
         OptionNumber(state, "底栏下边距", "bottom_offset", -15, 45, description = "正值向上抬高，负值向下", slider = true)

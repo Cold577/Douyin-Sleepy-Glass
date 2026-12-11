@@ -66,6 +66,7 @@ internal object LayoutOptions {
         "top_mode" to "collapsed", "top_count" to "2", "top_menu" to "true", "top_search" to "true",
         "top_width" to "0", "top_scale" to "100", "top_offset" to "0", "top_order" to "", "top_drawer" to "true",
         "drawer_order" to "", "bottom_style" to "both", "bottom_height" to "60", "bottom_offset" to "0",
+        "bottom_icon_scale" to "100",
         "hidden_bottom" to "", "label_overrides" to "{}", "material_mode" to "auto",
         "material_finish" to "liquid", "material_blur" to "-1", "material_refraction" to "100",
         "material_dispersion" to "50", "dock_haptics" to "true",
@@ -81,7 +82,8 @@ internal object LayoutOptions {
     )
     val numericRanges = mapOf("top_count" to 1..4, "top_width" to -20..20,
         "top_scale" to 85..110, "top_offset" to -15..15, "bottom_height" to 45..76,
-        "bottom_offset" to -15..45, "material_blur" to -1..30, "material_refraction" to 50..150,
+        "bottom_icon_scale" to 60..100, "bottom_offset" to -15..45, "material_blur" to -1..30,
+        "material_refraction" to 50..150,
         "material_dispersion" to 0..100)
     fun normalized(key: String, raw: String): String = numericRanges[key]?.let { range ->
         (raw.toLongOrNull() ?: defaults.getValue(key).toLong()).coerceIn(range.first.toLong(), range.last.toLong()).toString()

@@ -504,13 +504,15 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                     }
                     val accessories = buildList {
                         spec.shortcut?.let { shortcut -> add(HostDockAccessory(
-                            ModuleDockItem(shortcut.label, shortcut.icon, showLabel = false, iconSize = 20f), shortcut.click,
+                            ModuleDockItem(shortcut.label, shortcut.icon, showLabel = false,
+                                iconSize = 20f * settings.value.number("bottom_icon_scale", 60, 100) / 100f), shortcut.click,
                             enabled = shortcut.enabled)) }
                         if (grouped) add(HostDockAccessory(spec.items[spec.detachedIndex],
                             { spec.onSelect(spec.detachedIndex) }, selected = spec.selected == spec.detachedIndex, navigation = true))
                         spec.onPublish?.let { action -> add(HostDockAccessory(
                             ModuleDockItem(spec.publishLabel, if (spec.publishLabel == "个人主页") 6 else 7,
-                                showLabel = false, iconSize = 21f), action, selected = spec.publishSelected,
+                                showLabel = false,
+                                iconSize = 21f * settings.value.number("bottom_icon_scale", 60, 100) / 100f), action, selected = spec.publishSelected,
                             navigation = spec.publishLabel == "个人主页", artwork = settings.value.dockArtwork)) }
                     }
                     // Connected glass, with a full circular cell for the custom image.

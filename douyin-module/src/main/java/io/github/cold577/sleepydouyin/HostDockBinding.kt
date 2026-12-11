@@ -138,7 +138,8 @@ internal class HostDockBinding(val native: View, private val pane: GlassPane, pr
                 if (label == "消息") null else count,
                 labelSize = if (compact) 12.5f else if (style == "both") 10f else 14f,
                 showLabel = compact || style == "text" || style == "both",
-                iconSize = if (style == "both") 19f else 20f,
+                iconSize = (if (style == "both") 19f else 20f) *
+                    settings.number("bottom_icon_scale", 60, 100) / 100f,
                 labelGap = if (compact) 2f else 1f)
         }
         pane.appearance.followForeground(window.map { it.third })
