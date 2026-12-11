@@ -1337,6 +1337,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             .put("immersiveStatusBarEnabled", appearance.immersiveStatusBar)
             .put("hiddenTopLabels", org.json.JSONArray(appearance.hiddenLabels.toList()))
             .put("metrics", sampler.metrics())
+            .put("frameRate", GlassFrameRate.describe(activity.window))
             .put("windowFrameDurations", frameMetrics.describe())
             .put("topDockBinding", channelBinding?.describe())
             .put("bottomDockBinding", bottomBinding?.describe())

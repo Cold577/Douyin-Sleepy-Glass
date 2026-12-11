@@ -127,6 +127,13 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
+/**
+ * The Dock material is blur-dominated, so the effect texture can run below display
+ * resolution without visible loss. This cuts fragment work during the 120Hz lens
+ * gesture, where a full-resolution RenderEffect competed with the moving platter.
+ */
+private const val DOCK_EFFECT_SAMPLING_SCALE = 0.72f
+
 /** Actual painted capsule bounds; the lens carrier itself spans the complete Dock. */
 internal val DockLensBoundsInRootPx = SemanticsPropertyKey<Rect>("DockLensBoundsInRootPx")
 internal val DockMaterialDark = SemanticsPropertyKey<Boolean>("DockMaterialDark")
@@ -851,6 +858,7 @@ internal fun ModuleSleepyDock(
                             Modifier.drawPlainBackdrop(
                                 backdrop = backdrop,
                                 shape = { platterShape },
+                                samplingScale = { _, _ -> DOCK_EFFECT_SAMPLING_SCALE },
                                 effects = {
                                     val opticalProfile = (platterShape as DockPlatterShape)
                                         .opticalProfile(size, layoutDirection, this)
