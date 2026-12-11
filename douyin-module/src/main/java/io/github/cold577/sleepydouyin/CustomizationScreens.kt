@@ -486,7 +486,7 @@ internal fun ColumnScope.MaterialSettings(state: ModuleAppState) {
             state.setOption("render_swipe_saver", it.toString())
         }
         SettingsDivider()
-        OptionSwitch(state, "始终半透明", "抖音和模块设置都停用玻璃背景取帧、模糊和折射，保留控件动画。开启时优先生效。",
+        OptionSwitch(state, "始终半透明", "抖音和模块设置都停用玻璃背景取帧、模糊和折射，保留控件动画。右侧控件改用固定半透明白色轮廓，不再走 Glasmio 的不透明降级。开启时优先生效。",
             "render_translucent_only")
     }
     SectionHeading("玻璃材质")
@@ -640,7 +640,7 @@ private fun ColumnScope.BottomSettings(state: ModuleAppState) {
 private fun ColumnScope.SidebarSettings(state: ModuleAppState, openMaterial: () -> Unit) {
     SectionHeading("液态组件")
     SettingsCard {
-        OptionSwitch(state, "右侧组件玻璃", "四个操作图标使用 Glasmio 液态玻璃材质，头像和音乐封面可单独设置。", "sidebar_glass")
+        OptionSwitch(state, "右侧组件玻璃", "四个操作图标使用 Glasmio 液态玻璃材质，头像和音乐封面可单独设置；始终半透明开启时保留半透明轮廓。", "sidebar_glass")
         SettingsDivider()
         OptionNumber(state, "图标大小", LayoutOptions.SIDEBAR_ICON_SCALE, 70, 130, 5, unit = "%",
             description = "点赞、评论、收藏和分享图标共用一个尺寸，默认 ${LayoutOptions.DEFAULT_SIDEBAR_ICON_PERCENT}%。半透明轮廓跟随各控件图标。", slider = true)
