@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit-test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 15859902
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+
+      - name: Install Android SDK 37, NDK and CMake
+        run: sdkmanager 'platforms;android-37.0' 'platforms;android-37.1' 'build-tools;37.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Run module and runtime tests
+        run: >-
+          ./gradlew
+          :douyin-module:testDebugUnitTest
+          :runtime:testAndroidHostTest
+          --no-configuration-cache
+          --console=plain
+          --stacktrace
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: |
+            douyin-module/build/reports/tests/
+            douyin-module/build/test-results/
+            runtime/build/reports/tests/
+            runtime/build/test-results/
+          retention-days: 7
+
+  assemble:
+    name: Assemble debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 15859902
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+
+      - name: Install Android SDK 37, NDK and CMake
+        run: sdkmanager 'platforms;android-37.0' 'platforms;android-37.1' 'build-tools;37.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Assemble debug APK
+        run: >-
+          ./gradlew
+          :douyin-module:assembleDebug
+          --no-configuration-cache
+          --console=plain
+          --stacktrace
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: sleepyliquid-debug
+          path: douyin-module/build/outputs/apk/debug/*.apk
+          retention-days: 7
