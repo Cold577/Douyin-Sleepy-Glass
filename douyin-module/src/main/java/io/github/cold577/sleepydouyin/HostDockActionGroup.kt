@@ -116,7 +116,7 @@ internal fun HostDockActionGroup(actions: List<HostDockAccessory>, height: Float
                                     contentScale = ContentScale.Crop)
                                 else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     if (action.item.icon >= 0) ModuleIcon(action.item.icon, tint,
-                                        Modifier.size(action.item.iconSize.coerceAtMost(21f).dp))
+                                        Modifier.size(action.item.iconSize.dp))
                                     if (action.item.showLabel) Text(action.item.label, color = tint,
                                         fontSize = (action.item.labelSize ?: 13f).sp, maxLines = 1,
                                         overflow = TextOverflow.Ellipsis)

@@ -64,6 +64,8 @@ internal fun BackdropEffectScope.renderModuleGlass(
 internal object LayoutOptions {
     const val SIDEBAR_ICON_SCALE = "sidebar_icon_scale"
     const val DEFAULT_SIDEBAR_ICON_PERCENT = 70
+    const val BOTTOM_ICON_SCALE = "bottom_icon_scale"
+    const val DEFAULT_BOTTOM_ICON_PERCENT = 80
 
     fun sidebarIconScaleToMigrate(savedValue: String?, alreadyMigrated: Boolean): String? = when {
         alreadyMigrated -> null
@@ -75,6 +77,7 @@ internal object LayoutOptions {
         "top_mode" to "collapsed", "top_count" to "2", "top_menu" to "true", "top_search" to "true",
         "top_width" to "0", "top_scale" to "100", "top_offset" to "0", "top_order" to "", "top_drawer" to "true",
         "drawer_order" to "", "bottom_style" to "both", "bottom_height" to "62", "bottom_offset" to "0",
+        BOTTOM_ICON_SCALE to DEFAULT_BOTTOM_ICON_PERCENT.toString(),
         "hidden_bottom" to "", "label_overrides" to "{}", "material_mode" to "auto", "settings_theme" to "auto",
         "material_finish" to "liquid", "material_blur" to "-1", "material_refraction" to "100",
         "material_dispersion" to "50", "dock_haptics" to "true",
@@ -99,7 +102,8 @@ internal object LayoutOptions {
     )
     val numericRanges = mapOf("top_count" to 1..4, "top_width" to -20..20,
         "top_scale" to 85..110, "top_offset" to -15..15, "bottom_height" to 45..76,
-        "bottom_offset" to -15..45, "material_blur" to -1..30, "material_refraction" to 50..150,
+        "bottom_icon_scale" to 60..100, "bottom_offset" to -15..45, "material_blur" to -1..30,
+        "material_refraction" to 50..150,
         "material_dispersion" to 0..100, "comment_opacity" to 0..100, "comment_blur" to 0..30,
         SIDEBAR_ICON_SCALE to 70..130, "caption_dim" to 0..70)
     fun normalized(key: String, raw: String): String = numericRanges[key]?.let { range ->
