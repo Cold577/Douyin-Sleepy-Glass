@@ -1,100 +1,183 @@
-# SleepyLiquid
+<div align="center">
 
-抖音独立液态玻璃模块。作者：**Cold577 / Lingion**。Lingion 是 Sleepy 的开发者，Cold577 负责抖音模块适配。
+<h1>SleepyLiquid</h1>
 
-使用 Compose、Sleepy 宿主适配层与 Glasmio 0.1.4 渲染库；宿主适配独立编写，不包含 DYLT 的代码、接口或渲染模块。当前版本 **0.5.0.29 / code190**，包名 `io.github.cold577.sleepyliquid`。
+<p><strong>抖音 · 液态玻璃模块</strong></p>
 
-已发布 APK 的 **0.4.2 重建源码**位于 [reconstruction/0.4.2](reconstruction/0.4.2/README.md)。它由 APK 解码生成，包含可重建的 smali 与资源，不是原始 Kotlin 源码快照。根目录 Gradle 工程对应 0.5.0.29 / code190。
+<p>把 Glasmio 的液态玻璃材质带进抖音：顶栏、底栏、右侧操作、头像、评论面板与设置界面共用一套玻璃语言。</p>
 
-0.5.0.0 起，Liquid Glass 材质渲染、导航动效与设置控件使用 Glasmio 0.1.4（NEORUAA，Apache-2.0）。抖音控件发现、背景采样、视图生命周期与操作转发由 SleepyLiquid 适配。特别感谢 Sleepy 项目作者 Lingion 与贡献者提供的开源代码和宿主适配基础。
+<p>
+  <a href="docs/release-notes-v0.5.0.30.md"><img src="https://img.shields.io/badge/version-0.5.0.30-7C3AED?style=flat-square" alt="Version"></a>
+  <a href="#兼容性"><img src="https://img.shields.io/badge/Android-13%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android"></a>
+  <a href="#兼容性"><img src="https://img.shields.io/badge/LSPosed-API%20102-1E88E5?style=flat-square" alt="LSPosed"></a>
+  <a href="#构建"><img src="https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="License"></a>
+</p>
 
-0.4.3.14 将头像液态环改为完整圆形，不再为关注加号挖出缺口；加号按原按钮外观复刻为侧栏顶层浮层，点击仍转发原生关注，隐藏或头像玻璃关闭时自动还原。
+<p><code>0.5.0.30 / code 191</code> · <code>io.github.cold577.sleepyliquid</code></p>
 
-0.4.3.13 让底部沉浸在抖音页面发现和评论、输入覆盖期间持续生效；开启后隐藏系统导航手势条，可从底部上滑临时唤出。设置主页新增 Sleepy 玻璃搜索框，仅在主页显示，可搜索并跳转设置分组。
+</div>
 
-0.4.3.12 恢复评论磨砂背景的持续更新，采样调度最高 60Hz。频道切换转场期间持续隐藏原生顶栏，修复来回切换时闪出原生顶栏。0.4.3.10 的静态采样和评论页维护暂停已撤回。
+> 独立 LSPosed 模块，与抖音、字节跳动无隶属关系。使用前请阅读[免责声明](#免责声明)。
 
-0.4.3.11 在频道切换转场期间保持顶栏隐藏状态并逐帧重申原生栏隐藏，修复来回切换时原生顶栏闪现。0.4.3.10 将评论磨砂背景改为弹窗稳定后采样一次并固定，限制失败重试次数，并在磨砂评论面板显示期间停掉模块逐帧维护与重复树扫描。0.4.3.9 修正抖音 41.3 紧凑顶栏的频道绑定。玻璃 Dock 现在绘制在原生频道容器之外，商城等隐藏频道不会在横向滑动时从原生层露出。全部频道隐藏或关闭频道栏后，原生频道容器也会隐藏，并可随设置恢复。桌面图标开关修复及设置位置调整见 0.4.3.8。
+## 界面预览
 
-0.4.3.8 修正桌面图标开关使用错误组件名的问题，现在按 Manifest 中的 Activity Alias 完整名称控制显示状态。设置根页保留右侧开关并放在主页最下方，抖音现版本适配卡片位于诊断之前。桌面图标隐藏后仍可从 LSPosed 进入模块设置。评论区背景位于「玻璃与颜色」，右侧按钮二次确认位于「视频右侧按钮」，全屏双击可保留原生点赞或改为评论、收藏和分享。
+<p align="center">
+  <a href="docs/images/sleepyliquid-home.jpg"><img src="docs/images/sleepyliquid-home.jpg" width="24%" alt="SleepyLiquid 首页：模块已接入与抖音版本适配"></a>
+  <a href="docs/images/sleepyliquid-material.jpg"><img src="docs/images/sleepyliquid-material.jpg" width="24%" alt="材质页：玻璃外观与渲染功耗"></a>
+  <a href="docs/images/sleepyliquid-settings.jpg"><img src="docs/images/sleepyliquid-settings.jpg" width="24%" alt="设置页：外观材质与界面布局"></a>
+  <a href="docs/images/sleepyliquid-about.jpg"><img src="docs/images/sleepyliquid-about.jpg" width="24%" alt="关于页：版本、作者与 Glasmio 致谢"></a>
+</p>
 
-0.3.110 恢复横向频道玻璃 Dock 和四个操作图标的 Sleepy 玻璃轮廓，处理视频音乐面板整组隐藏与团购切出后的底部占位，并移除「横滑 Dock」设置开关。
+<p align="center"><sub>0.5.0.30 模块设置界面实机截图 · realme RMX6688 · Android 17 (API 37) · LSPosed 已确认接入</sub></p>
 
-0.3.109 在抖音 41.3.0 上把半透明底色应用到评论面板，并在打开评论时保留视频尺寸与位置。团购与消息页列表延伸至 Dock 后方，右侧四个半透明图标统一为 26 dp。
+> 四张图依次为首页、材质、设置和关于页，点击可查看原图。截图只展示模块设置与接入状态；抖音内的玻璃效果会随视频、图片、页面颜色和当前布局变化，请以实际设备为准。
 
-0.3.105 针对抖音 41.3.0 恢复首页紧凑频道胶囊和四点抽屉，调整侧栏玻璃图标，默认隐藏听抖音和音乐面板，按当前页面清理团购与朋友页 Dock 附近的底部纯黑背景。设备验证见 [构建记录](VALIDATION.md)。
+## 简介
 
-0.3.86–0.3.90 增加磨砂玻璃与高斯模糊材质、边缘色散调节，并修正始终半透明时二级页面过渡露出背景的问题。抖音右侧点赞、评论、收藏和分享图标可使用玻璃轮廓，支持单独开关；实际机型、页面和选中状态仍需实机验证。
+SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。它不修改抖音安装包，而是通过宿主适配层识别当前页面的顶栏、底栏、右侧操作和媒体区域，再用 Glasmio 0.1.4 在上面绘制液态玻璃材质。
 
-0.3.85 在「设置 → 玻璃与颜色 → 渲染与功耗」新增两个默认关闭的选项：上下滑动时省电，只在切换视频、图文或直播时暂用半透明外观，松手后恢复折射；始终半透明同时关闭抖音和模块设置中的背景取帧、模糊和折射，保留控件动画。横拖 Dock 不会触发滑动省电。实际帧率与耗电尚未测量。
+- **跟着内容变化**：背景来自当前视频、图片或页面区域，不是固定壁纸。
+- **原生交互保留**：菜单、频道、底栏、点赞、评论、收藏、分享等真实动作仍由抖音原生控件处理。
+- **独立实现**：宿主适配代码为本项目编写，不包含 DYLT 的代码、接口或渲染模块。
+- **边界清楚**：不包含 SleepDown 专用后端，也不声明与 iOS 原生液态玻璃逐帧或逐像素等效。
 
-0.3.71 在「设置 → 内容与入口 → 首页视频」新增「隐藏作者头像限时日常」和「隐藏首页听抖音」两个独立开关，默认关闭。复用现有设置保存、恢复默认和一步撤回；头像日常外圈与右下角听抖音入口使用编译布局核对后的版本资源映射。实际显示和恢复效果待用户验证。[本次记录](douyin-module/docs/2026-11-19-0371-feed-entry-switches.md)。
-
-0.3.70 修正抖音 **41.1.0（410101）** 的控件对应关系。0.3.69 按同名资源迁移，在用户手机上出现顶底栏均未挂载；新版依据编译布局结构建立 49 个控件角色的版本映射，先校验资源表再选择对应编号。其他设备的 41.0.0（410001）仍待确认。详见 [修正记录](douyin-module/docs/2026-11-18-0370-resource-roles.md)。
-
-0.3.68 增加聊天窗口输入框及聊天页面生命周期识别，用于隐藏遮挡聊天输入框的首页 Dock，需由用户验证进入和退出聊天页的表现。[构建记录](douyin-module/docs/2026-11-18-0368-chat-dock.md)。
-
-0.3.67 增加聊天输入面板识别，聊天时隐藏首页玻璃控件与触摸载体并暂停背景采样；抖音窗口、模块设置与设置弹窗统一请求 60–120 Hz，背景采样跟随实际显示刷新率。该策略不保证最低渲染帧数，实际效果待用户实测。详见 [本次修改与构建记录](douyin-module/docs/2026-11-18-0367-chat-and-refresh-range.md)。
-
-0.3.66 调整抖音连续滑动的背景更新：每个采样显示周期合成一次最新输入，跳过被后续不透明背景完整覆盖的播放器，并取消上一轮滑动遗留的延迟扫描。手机效果由用户验证，首页团购内容的顶底黑带尚未确认消除。详见 [本次修改与构建记录](douyin-module/docs/2026-11-17-0366-latest-frame-publication.md)。
-
-0.3.64 针对滑杆端点反向拖动和设置页切换优化：设置滑杆的连续光学位置直接跟随输入，业务数值继续按刻度取整，松手保留 Sleepy 回弹；限制端点外累积距离。设置页仅保留一个实时玻璃页面，源背景录制后直接复用，页面底色改为缓存画刷直绘，保留全高滚动与 Dock 后方透明内容。交付同签名非调试 Release 包，实机提速幅度尚未测量。详见 [本次修改与构建记录](douyin-module/docs/2026-11-17-0364-slider-and-page-performance.md)。
-
-0.3.63 修正设置软件浮动 Dock 背后的整屏截断：滚动视口恢复全高，将 Dock 避让空间放入滚动内容末尾，内容可经过玻璃后方，最后一项仍可滚到 Dock 上方。详见 [本次修正记录](douyin-module/docs/2026-11-17-0363-settings-dock-viewport.md)。
-
-0.3.62 将输入遮挡判断限定为获得焦点且弹出键盘的编辑框，避免首页常驻私信回复框触发顶底栏隐藏。设置内容避让完整 Dock 区域，关于页操作按钮增加间距；桌面改用自适应图标。二级页与折叠分组参考 Sleepy 的 content / expand 动画；数值滑杆补充原值标记、刻度、端点轨道，并接入 Sleepy PR #442 的滑杆材质。构建、签名及包内容检查通过，手机效果与性能改善仍待用户实测。详见 [本次实现与构建记录](douyin-module/docs/2026-11-17-0362-shared-feed-layout-and-slider.md)。
-
-0.3.53 的安装包标识已改变。LSPosed 需要重新启用 SleepyLiquid 并选择抖音作用域；设置与头像已在当前连接设备上从旧包迁移。玻璃采样目标为 90Hz，并请求同分辨率的 90Hz 显示模式；实际刷新率由系统决定，采样次数不等于显示帧数。
-
-0.3.54 新增设置折叠分组、数值直接输入与范围限制、一步撤回、主页诊断开关和同页许可；调整快捷动作目标与连续换页重新发现。构建与包检查通过，新版实机复核待手机重新连接。详见 [本次改动与验证记录](douyin-module/docs/2026-11-16-settings-and-source-refresh.md)。
+模块不申请网络权限，设置、图标和诊断文件只保存在本机。
 
 ## 功能
 
-- 抖音顶栏提供圆形菜单、搜索和四点抽屉，紧凑玻璃胶囊优先显示关注与推荐。频道资料不完整时保留抖音原生频道栏。
-- 抖音底部导航使用 Sleepy Dock，支持跟手交互、文字／图标／图文／分组、高度与边距调节；按实际部件下面的页面、视频或图片区域采样。
-- Dock 默认图文，使用 Lucide 简约线性矢量图标，未读消息显示小红点；已明确保存的导航样式继续保留。
-- 设置软件底栏使用 Glasmio 的主页、材质、设置、关于和独立搜索圆钮。顶部的明暗按钮可切换模块应用外观。
-- 顶栏、底栏、手势区沉浸可独立开关；开启底部沉浸会隐藏系统导航条，保留底部上滑临时唤出。
-- 设置包含玻璃颜色、模糊、折射、顶底栏布局、入口保留、标签修改；包含真实宿主接入报告、可选本地诊断与第三方许可查看。
-- 二级设置页使用独立标题和返回按钮，一级页底栏在二级页收起；玻璃选项有着色选中态。
-- 设置中的颜色模式、频道显示、图标显示样式和快捷动作统一使用 Sleepy Dock 选择组，共享托盘和滑动透镜，支持点击、水平拖动与键盘／无障碍选择；垂直手势交还页面滚动。
-- 底栏支持自定义按钮图片、将发布圆钮改为个人主页、当前作品快捷动作（点赞／评论／收藏／分享）与整页下移；高度和下边距支持滑块。图片存入模块私有目录，不上传。
-- 设置按外观材质、界面布局、内容显示、交互体验、全局重置归类；设置最底部可恢复默认或撤回上一次修改。
+| 区域 | 能力 |
+|---|---|
+| **顶栏** | 菜单、搜索、频道胶囊；紧凑与单频道布局；频道抽屉、逐项隐藏、排序和入口保留 |
+| **底栏 Dock** | 图标＋文字、仅图标、仅文字、分组四种样式；跟手拖动、弹簧回弹、高度与边距调节；未读红点；自定义按钮图片；发布圆钮替换为个人主页 |
+| **右侧操作** | 头像液态环与关注加号；点赞、评论、收藏、分享按原生图标轮廓绘制玻璃；70%–130% 缩放，默认 70% |
+| **评论面板** | 磨砂、液态、半透明、不透明四种背景；半屏与全屏圆角；输入栏圆角半透明 |
+| **沉浸显示** | 状态栏和底部手势区独立开关；底部上滑可临时唤出系统导航 |
+| **内容入口** | 推荐条、合集、听抖音、音乐面板、作者日常等入口可独立隐藏或保留 |
+| **设置** | Glasmio 风格列表与底栏；主页搜索；外观材质、界面布局、内容显示、交互体验、全局重置分组；撤销与恢复默认 |
+| **诊断** | 宿主接入状态、抖音版本识别、可选本地诊断导出、第三方许可查看 |
 
-顶栏保留菜单与搜索。频道抽屉开启时，紧凑 Dock 和单频道布局的首格打开抽屉，可切换到其他未隐藏频道。多频道分离样式提供独立的抽屉圆按钮。底部快捷动作与独立个人入口合用一个胶囊，保留各自点击目标。
+顶栏保留菜单与搜索。频道抽屉开启时，紧凑 Dock 或单频道布局的首格可以打开抽屉；多频道分离布局提供独立的抽屉圆钮。底部快捷动作与独立个人入口合用一个胶囊，同时保留各自点击目标。
 
-## 安装与构建
+## 0.5.0.30 更新
 
-已适配的正式版安装包：抖音 **41.0.0 / 410000**、**41.1.0 / 410101**、**41.2.0 / 410201**。41.2.0 已在一台设备上有普通视频及直播预览运行记录。41.3.0 / 410301 已核对 APK、资源表和设备控件映射，新增适配的设备行为仍待验证，详见 [41.3.0 适配记录](douyin-module/docs/2026-11-25-0413-douyin-4130.md)。同名渠道包需匹配已知资源表，极速版待适配。模块最低 Android 13（API33），需要支持 libxposed API102 的 LSPosed 环境；KSU 本身不提供应用内 hook。
+本版集中修正首页右侧控件的玻璃轮廓：
 
-需要 JDK17、Android SDK37 和本机外置 Release 签名材料。Release 默认执行 R8 混淆、资源瘦身、arm64 ABI 限定、zipalign、V2 签名、证书与模块元数据校验。Windows PowerShell 的完整配置见 [Release 构建规范](docs/release-build.md)。
+- 移除点赞、评论、收藏、分享图标下方的矩形玻璃底板。
+- “始终半透明”按每个原生图标的真实轮廓绘制，包括爱心、气泡、星星和分享箭头的非凸形状。
+- 头像玻璃改为外环，中间挖空，原生头像独立显示。
+- 关注加号保留在头像上方，点击仍转发原生关注。
 
-设置 `JAVA_HOME`、`ANDROID_HOME`、`ANDROID_BUILD_TOOLS`、`SLEEPYLIQUID_SIGNING_STORE` 与 `SLEEPYLIQUID_SIGNING_ALIAS`，并安全输入签名密码后，在仓库根目录运行：
+完整说明见 [v0.5.0.30 更新记录](docs/release-notes-v0.5.0.30.md)，更早的版本节点见 [0.4.3.16 → 0.5.0.28 更新日志](docs/changelog-0.4.3.16-to-0.5.0.28.md)。
+
+## 兼容性
+
+| 项目 | 要求 |
+|---|---|
+| Android | 13+（API 33） |
+| 框架 | LSPosed，libxposed API 102 |
+| 作用域 | 仅 `com.ss.android.ugc.aweme` |
+| ABI | arm64-v8a |
+| 抖音 | 41.0.0 / 410000、41.1.0 / 410101、41.2.0 / 410201、41.3.0 / 410301 |
+| 极速版 | 尚未适配 |
+
+抖音 41.3 系列依赖设备实际资源表。41.3.0 / 410301 已加入资源档案与控件映射，设备行为仍需按实际机型确认；同名渠道包、OEM 定制版或资源表不同的构建可能需要单独的兼容档案。KernelSU / APatch 本身不提供应用内 Hook，仍需 LSPosed 或兼容的 libxposed 环境。
+
+## 安装
+
+从维护者提供的安装包或项目 Releases 获取 APK。
+
+1. 安装 APK。
+2. 在 LSPosed 中启用 **SleepyLiquid**，作用域只勾选抖音。
+3. 完全退出抖音后重新打开；必要时先强制停止抖音。
+4. 从桌面图标或 LSPosed 的模块设置进入 SleepyLiquid。
+
+模块设置首页会显示接入状态、设备信息和抖音版本。若顶栏或底栏没有出现：
+
+- 确认抖音版本在支持列表内；
+- 确认 LSPosed 作用域只选了抖音；
+- 重新打开抖音，或在有 Root 授权时使用设置页的「重启抖音」；
+- 仍无法识别时，在设置页开启诊断并导出本地记录。
+
+## 设置说明
+
+| 页面 | 内容 |
+|---|---|
+| **首页** | 接入状态、设备与系统、抖音版本适配、打开抖音 / 重启抖音 |
+| **材质** | 玻璃外观（液态玻璃 / 磨砂玻璃 / 高斯模糊）、颜色模式、模糊半径、折射强度、边缘色散、滑动省电、始终半透明、评论区背景 |
+| **设置** | 顶栏与频道、底栏 Dock、视频右侧按钮、内容入口、桌面图标、诊断 |
+| **关于** | 版本、作者、Glasmio 来源、第三方许可 |
+
+修改后返回抖音即可生效；涉及布局或频道的选项可能需要重新进入抖音或切换页面。
+
+## 构建
+
+需要 JDK 17、Android SDK 37。
+
+调试包：
 
 ```powershell
+./gradlew.bat :douyin-module:assembleDebug --console=plain
+```
+
+产物位于 `douyin-module/build/outputs/apk/debug/douyin-module-debug.apk`。
+
+Release 包需要本机外置签名材料，并设置：
+
+```powershell
+$env:JAVA_HOME = 'C:\Android\jdk-17'
+$env:ANDROID_HOME = 'C:\Android\Sdk'
+$env:ANDROID_BUILD_TOOLS = 'C:\Android\Sdk\build-tools\37.0.0'
+$env:SLEEPYLIQUID_SIGNING_STORE = 'C:\keys\sleepyliquid-release.p12'
+$env:SLEEPYLIQUID_SIGNING_ALIAS = 'sleepyliquid'
+$env:SLEEPYLIQUID_SIGNING_PASSWORD = '<keystore password>'
+$env:SLEEPYLIQUID_SIGNING_KEY_PASSWORD = '<key password>'
 ./scripts/build-release.ps1 -OutputPath ./outputs/SleepyLiquid-release.apk
 ```
 
-脚本输出 APK 同目录下的 `.resources-removed.txt` 为 R8 未达资源清单。0.4.2 APK 重建不使用此 Gradle 流程，见 [0.4.2 重建说明](reconstruction/0.4.2/README.md)。
+签名密码只通过环境变量传入，不要写入脚本或提交到仓库。
 
-## 渲染来源与验证
+Release 默认执行 R8 混淆、资源瘦身、arm64 ABI 限定、zipalign、V2 签名、证书与模块元数据校验。完整步骤见 [Release 构建规范](docs/release-build.md)。
 
-2026-11-15 审阅 Sleepy PR #427 head `3a759662a87c087796d14459cb3182ac542e2c93`，独立库固定 `c7501ef0660aa1bbacb2cbee4f576aac4f8e4bc0`；Dock / Toggle 的生产源固定 `e6b69c2592824f9ebba016a15635449141d5b078`，有明确记录的模块宿主适配，非逐字节副本。
+[`reconstruction/0.4.2`](reconstruction/0.4.2/README.md) 是从已发布 0.4.2 APK 解码得到的重建源码，包含可重建的 smali 与资源，不是原始 Kotlin 快照；日常开发请使用根目录 Gradle 工程。
 
-0.3.24 修正分组单项的未选中状态被当作已选中而吞掉点击的问题；分组按真实的“我”入口对应。频道抽屉改为紧凑两列，定位使用胶囊边界。增加覆盖输入页时隐藏主页玻璃、评论动画期间冻结布局写入与未读红点去抖。编译、安装与真机交互验收分别记录在 VALIDATION.md，未据编译结果声称全部场景已通过。
+## 项目结构
 
-0.3.23 修正二级菜单共同的返回按钮缺少 `LocalSettingsControlBackdrop` 而闪退的问题；本版保留页面级背景和卡片内背景的分层。
+| 路径 | 说明 |
+|---|---|
+| `douyin-module/` | LSPosed 入口、抖音宿主适配、采样与设置界面 |
+| `runtime/` | 模块与示例使用的 Sleepy 运行库源码 |
+| `Glasmio-main/` | 固定版本的 Glasmio 0.1.4 复合构建 |
+| [`reconstruction/0.4.2/`](reconstruction/0.4.2/README.md) | 已发布 0.4.2 APK 的重建源码 |
+| `docs/` | 更新记录、构建规范、SOP 与兼容性记录 |
+| `scripts/` | Release 构建与验收脚本 |
+| `VALIDATION.md` | 构建、测试与真机验证记录 |
 
-0.3.22 于 2026-11-16 离线构建，随后已传到手机下载目录并保留数据覆盖安装，包管理器确认 code35；随后用户反馈二级菜单闪退，日志确认 `Card material backdrop is required`，已由 0.3.23 替代。源码修正设置子页导航，并避免评论或倍速临时失焦／底栏隐藏时恢复视频视口；此前 0.3.21 的倍速诊断确认了视口恢复触发的位移，但不能证明本版已修好全部图片／视频场景。菜单点击、抽屉、评论位移、长按倍速、光学端点和消息红点仍需实机确认。没有新增或运行测试套件；60Hz 是调度目标，稳定60FPS、多图连续切换和直播连麦未完成验收。
+## 验证状态
 
-后端来自独立库的 Kyant 适配，不包含 SleepDown 专用后端，不声明 iOS 原生光学等效。
+- 当前源码版本：`0.5.0.30` / code `191`，包名 `io.github.cold577.sleepyliquid`。
+- 0.5.0.28 曾通过 62 项测试（模块 24、运行库 38），Release 通过 zipalign、V2 签名、arm64-only、LSPosed API 102 和抖音单作用域检查。
+- 0.5.0.30 的右侧轮廓修复已完成源码与构建身份同步；设置界面已在 realme RMX6688 / Android 17 上完成实机截图，抖音内的视觉、交互、帧率、功耗和温度验收仍待补充。
+- 完整记录见 [VALIDATION.md](VALIDATION.md)，来源固定信息见 [provenance/runtime-import.json](provenance/runtime-import.json)。
 
-- [适配功能与边界](douyin-module/README.md)
-- [本轮渲染更新](douyin-module/docs/2026-11-15-renderer-update.md)
-- [运行库原说明](README-library.md)
-- [固定来源与文件哈希](provenance/runtime-import.json)
-- [验证记录](VALIDATION.md)
+这里的 60 Hz、90 Hz、120 Hz 指背景采样上限或窗口刷新请求，不代表实测稳定帧率。
+
+本仓库只保留源码、文档和公开截图；本地 APK、设备日志、私人截图和签名材料不进入版本库。
+
+## 来源与致谢
+
+- **Lingion / Sleepy**：宿主适配基础与液态玻璃运行代码。
+- **NEORUAA / Glasmio 0.1.4**：液态玻璃渲染、光学效果、导航与设置组件，Apache-2.0。
+- **Lucide**：底栏与设置线性图标。
+- **FLClash / Flutter**：运行库中相关着色器、几何与弹簧物理的参考来源。
+- **Cold577**：抖音宿主适配与模块维护。
+
+第三方许可与固定来源见 [NOTICE.md](NOTICE.md)、[README-library.md](README-library.md) 和 `third-party/notices`。
 
 ## 许可
 
-GPL-3.0；第三方部分保留各自许可及原作者说明。详见 [LICENSE](LICENSE)、[NOTICE.md](NOTICE.md)、`third-party/notices`。本仓库未配置 CI，未创建 Release；本地 APK、设备日志、私人截图和密钥不作为源码上传。
+本项目按 GPL-3.0 分发。第三方组件保留各自许可与署名；使用或分发修改版时请保留 [LICENSE](LICENSE) 与 [NOTICE.md](NOTICE.md)。
+
+## 免责声明
+
+SleepyLiquid 与抖音、字节跳动及其关联公司无隶属关系。使用 LSPosed 修改宿主应用可能违反服务条款，或带来账号、稳定性和数据风险；请自行评估，并在可恢复的环境中测试。
