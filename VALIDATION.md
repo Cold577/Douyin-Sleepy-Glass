@@ -1,3 +1,11 @@
+## SleepyLiquid 0.5.0.30 / code 191 — 首页右侧轮廓与头像外环 — 2026-12-11
+
+- 源码身份为 `0.5.0.30` / code `191`，签名证书 SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`。
+- 自动化验证通过：`./gradlew.bat :douyin-module:testDebugUnitTest :runtime:testAndroidHostTest --no-configuration-cache --console=plain`。模块 25 项、运行库 38 项，共 63 项通过，失败、错误、跳过均为 0。
+- Release 构建通过：`./scripts/build-release.ps1 -OutputPath ./outputs/0.5.0.30-release/SleepyLiquid-0.5.0.30.apk` 退出码 0。APK 为 6,303,548 字节，SHA-256 `4BE87E803937B172B87C7C37C63643777841FBA38CB521FCF687A0207CE6748F`。
+- APK 验收确认 16 KB zipalign、APK Signature Scheme v2、包身份 `0.5.0.30` / code `191`、arm64-only、LSPosed API 102 元数据、`scope.list` 仅含 `com.ss.android.ugc.aweme`，并确认无额外运行时权限。R8 未引用资源清单为 `SleepyLiquid-0.5.0.30.resources-removed.txt`。
+- 设置界面四张实机截图来自 realme RMX6688 / Android 17，已加入 README 的「界面预览」；抖音内的视觉、交互、帧率、功耗和温度验收仍需安装本版 APK 后完成。
+
 ## SleepyLiquid 0.5.0.27 / code 188 — 抖音 Dock 动画 — 2026-12-06
 
 - 开发基线为 `0.5.0.19`（`9cb4f6b8`）。覆盖安装沿用 `io.github.cold577.sleepyliquid` 和 `.26` 的签名证书，版本码从 187 递增到 188。

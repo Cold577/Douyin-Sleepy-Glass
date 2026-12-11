@@ -8,6 +8,8 @@
 
 <p>
   <a href="docs/release-notes-v0.5.0.30.md"><img src="https://img.shields.io/badge/version-0.5.0.30-7C3AED?style=flat-square" alt="Version"></a>
+  <a href="https://github.com/Cold577/Douyin-Sleepy-Glass/releases/latest"><img src="https://img.shields.io/badge/release-download-16A34A?style=flat-square&logo=github" alt="Release"></a>
+  <a href="https://github.com/Cold577/Douyin-Sleepy-Glass/actions/workflows/ci.yml"><img src="https://github.com/Cold577/Douyin-Sleepy-Glass/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="#兼容性"><img src="https://img.shields.io/badge/Android-13%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android"></a>
   <a href="#兼容性"><img src="https://img.shields.io/badge/LSPosed-API%20102-1E88E5?style=flat-square" alt="LSPosed"></a>
   <a href="#构建"><img src="https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin"></a>
@@ -85,7 +87,7 @@ SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。�
 
 ## 安装
 
-从维护者提供的安装包或项目 Releases 获取 APK。
+从 [GitHub Releases](https://github.com/Cold577/Douyin-Sleepy-Glass/releases/latest) 获取最新 APK；发布页同时提供 `sha256sums.txt`。
 
 1. 安装 APK。
 2. 在 LSPosed 中启用 **SleepyLiquid**，作用域只勾选抖音。
@@ -141,6 +143,12 @@ Release 默认执行 R8 混淆、资源瘦身、arm64 ABI 限定、zipalign、V2
 
 [`reconstruction/0.4.2`](reconstruction/0.4.2/README.md) 是从已发布 0.4.2 APK 解码得到的重建源码，包含可重建的 smali 与资源，不是原始 Kotlin 快照；日常开发请使用根目录 Gradle 工程。
 
+## 持续集成与发布
+
+- [`CI`](.github/workflows/ci.yml) 在 PR、`main` 推送和手动触发时运行模块与运行库测试，并上传 Debug APK。
+- [`Release`](.github/workflows/release.yml) 由 `vX.Y.Z` tag 触发：复用 CI 测试，校验 tag、版本号和更新记录，再构建签名 APK、生成 `sha256sums.txt` 并创建 GitHub Release。
+- Release 签名使用仓库 Actions secrets：`SLEEPYLIQUID_SIGNING_STORE_BASE64`、`SLEEPYLIQUID_SIGNING_PASSWORD`、`SLEEPYLIQUID_SIGNING_KEY_PASSWORD`。密钥和密码不进入版本库。
+
 ## 项目结构
 
 | 路径 | 说明 |
@@ -156,8 +164,8 @@ Release 默认执行 R8 混淆、资源瘦身、arm64 ABI 限定、zipalign、V2
 ## 验证状态
 
 - 当前源码版本：`0.5.0.30` / code `191`，包名 `io.github.cold577.sleepyliquid`。
-- 0.5.0.28 曾通过 62 项测试（模块 24、运行库 38），Release 通过 zipalign、V2 签名、arm64-only、LSPosed API 102 和抖音单作用域检查。
-- 0.5.0.30 的右侧轮廓修复已完成源码与构建身份同步；设置界面已在 realme RMX6688 / Android 17 上完成实机截图，抖音内的视觉、交互、帧率、功耗和温度验收仍待补充。
+- 0.5.0.30 通过 63 项测试（模块 25、运行库 38），Release APK 为 6,303,548 字节，SHA-256 `4BE87E803937B172B87C7C37C63643777841FBA38CB521FCF687A0207CE6748F`；zipalign、V2 签名、arm64-only、LSPosed API 102 和抖音单作用域检查通过。
+- 设置界面已在 realme RMX6688 / Android 17 上完成实机截图；抖音内的视觉、交互、帧率、功耗和温度验收仍待补充。
 - 完整记录见 [VALIDATION.md](VALIDATION.md)，来源固定信息见 [provenance/runtime-import.json](provenance/runtime-import.json)。
 
 这里的 60 Hz、90 Hz、120 Hz 指背景采样上限或窗口刷新请求，不代表实测稳定帧率。
