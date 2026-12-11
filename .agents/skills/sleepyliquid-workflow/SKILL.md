@@ -9,7 +9,7 @@ Use this skill for repository work that changes project code or documentation, v
 
 ## Confirm the project baseline
 
-Read `docs/sop/README.md` and `docs/sop/01-scope-and-version.md` first. The project baseline is `0.3.90` / code `104` using libxposed API 102. Confirm the requested version against `douyin-module/build.gradle.kts` and the Release identity assertion in `scripts/build-release.ps1`.
+Read `docs/sop/README.md` and `docs/sop/01-scope-and-version.md` first. The project baseline is `0.5.0.30` / code `191` using libxposed API 102. Confirm the requested version against `douyin-module/build.gradle.kts` and the Release identity assertion in `scripts/build-release.ps1`.
 
 For every new externally delivered update APK, increment the final version-name component and `versionCode` beyond the last delivered build. Never reuse a version identity for changed source. Keep the Gradle version and Release script assertion synchronized, then verify the built APK identity.
 
