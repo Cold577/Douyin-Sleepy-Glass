@@ -24,8 +24,8 @@ android {
         applicationId = "io.github.cold577.sleepyliquid"
         minSdk = 33
         targetSdk = 35
-        versionCode = 195
-        versionName = "0.5.0.34"
+        versionCode = 196
+        versionName = "0.5.0.35"
         ndk {
             abiFilters += "arm64-v8a"
         }
@@ -77,4 +77,3 @@ dependencies {
     implementation("io.github.libxposed:service:102.0.0")
     testImplementation("junit:junit:4.13.2")
 }
-
