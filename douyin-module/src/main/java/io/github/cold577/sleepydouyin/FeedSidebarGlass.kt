@@ -331,7 +331,8 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
             } else ActionFrame()
             buttons.add(SidebarIconBounds(icon, bounds, native.accent,
                 foregroundBounds = if (icon == SidebarIcon.Avatar) followBounds else null,
-                avatarOpeningBounds = avatarOpening))
+                avatarOpeningBounds = avatarOpening,
+                mask = if (icon.isActionGlyph) nativeGlyphMask(glyph, native.showNative) else null))
             region.union(bounds.left, bounds.top, bounds.right, bounds.bottom)
             if (icon.replacesGlyph && !native.showNative) activeGlyphs.add(glyph)
         }
@@ -396,6 +397,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
         followButton = null
         targets = emptyList()
         nativeIconFrames.clear()
+        nativeMasks.clear()
         activeGlyphs.clear()
     }
 
@@ -502,6 +504,63 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
     }
 
     private data class ActionFrame(val accent: Int = 0, val showNative: Boolean = false)
+
+    private class NativeMask(val drawable: Drawable, val state: Drawable?, val progress: Int,
+        val mask: SidebarGlyphMask?)
+
+    private val nativeMasks = java.util.WeakHashMap<View, NativeMask>()
+
+    private fun nativeGlyphMask(glyph: View, freeze: Boolean): SidebarGlyphMask? {
+        val image = glyph as? ImageView ?: return null
+        val drawable = image.drawable ?: return null
+        val before = nativeMasks[image]
+        if (freeze && before != null) return before.mask
+        val (_, getProgress) = animationMethods.getOrPut(image.javaClass) {
+            val methods = image.javaClass.methods
+            methods.firstOrNull { it.name == "isAnimating" && it.parameterCount == 0 } to
+                methods.firstOrNull { it.name == "getProgress" && it.parameterCount == 0 }
+        }
+        val progress = getProgress?.let { runCatching { (it.invoke(image) as? Number)?.toFloat() }.getOrNull() }
+        val step = progress?.let { (it * 40).toInt() } ?: -1
+        val state: Drawable? = drawable.current
+        if (before != null && before.drawable === drawable && before.state === state && before.progress == step) {
+            return before.mask
+        }
+        val mask = captureGlyphMask(drawable)
+        nativeMasks[image] = NativeMask(drawable, state, step, mask)
+        return mask
+    }
+
+    private fun captureGlyphMask(drawable: Drawable): SidebarGlyphMask? = runCatching {
+        val bounds = drawable.copyBounds()
+        if (bounds.isEmpty) return@runCatching null
+        val longest = maxOf(bounds.width(), bounds.height())
+        val side = longest.coerceIn(48, 192)
+        val scale = side.toFloat() / longest
+        val body = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(body)
+        canvas.translate((side - bounds.width() * scale) / 2f, (side - bounds.height() * scale) / 2f)
+        canvas.scale(scale, scale)
+        canvas.translate(-bounds.left.toFloat(), -bounds.top.toFloat())
+        drawable.draw(canvas)
+        val pixels = IntArray(side * side)
+        body.getPixels(pixels, 0, side, 0, 0, side, side)
+        val alpha = IntArray(pixels.size) { ((Color.alpha(pixels[it]) - 64) * 255 / 191).coerceIn(0, 255) }
+        val covered = alpha.count { it > 127 }
+        if (covered < pixels.size / 25 || covered > pixels.size * 9 / 10) return@runCatching null
+        val radius = (side / 32).coerceAtLeast(1)
+        val rim = IntArray(alpha.size) { index ->
+            var inner = alpha[index]
+            for (dy in -1..1) for (dx in -1..1) {
+                val x = index % side + dx * radius
+                val y = index / side + dy * radius
+                inner = minOf(inner, if (x in 0 until side && y in 0 until side) alpha[y * side + x] else 0)
+            }
+            Color.argb(alpha[index] - inner, 255, 255, 255)
+        }
+        body.setPixels(IntArray(alpha.size) { Color.argb(alpha[it], 255, 255, 255) }, 0, side, 0, 0, side, side)
+        SidebarGlyphMask(body, Bitmap.createBitmap(rim, side, side, Bitmap.Config.ARGB_8888))
+    }.getOrNull()
 
     /** Visible size of the native glyph before applying the user's common scale. */
     private fun nativeGlyphSide(glyph: View, density: Float): Float {

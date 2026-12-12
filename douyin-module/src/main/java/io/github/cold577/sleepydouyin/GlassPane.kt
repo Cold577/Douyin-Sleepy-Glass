@@ -422,6 +422,31 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
 }
 
 @Composable
+private fun androidx.compose.foundation.layout.BoxScope.SidebarNativeGlyph(mask: SidebarGlyphMask, accent: Int,
+    backdrop: io.github.neoruaa.glasmio.glass.render.Backdrop, lightweightTint: Color) {
+    val body = remember(mask) { mask.body.asImageBitmap() }
+    val rim = remember(mask) { mask.rim.asImageBitmap() }
+    Box(Modifier.matchParentSize()
+        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            drawImage(body, dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1),
+                size.height.roundToInt().coerceAtLeast(1)), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        }) {
+        ModuleGlasmioSurface(modifier = Modifier.matchParentSize(), backdrop = backdrop,
+            shape = { androidx.compose.foundation.shape.RoundedCornerShape(15) },
+            material = NavigationGlassMaterial.RegularSmall, lightweightTint = lightweightTint,
+            navigationSurfaceColor = if (accent == 0) null else Color(accent).copy(alpha = .52f))
+    }
+    Canvas(Modifier.matchParentSize()) {
+        val target = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1))
+        val filter = androidx.compose.ui.graphics.ColorFilter.tint(if (accent == 0) Color.White else Color(accent))
+        drawImage(body, dstSize = target, alpha = .22f, colorFilter = filter)
+        drawImage(rim, dstSize = target, alpha = .72f, colorFilter = filter)
+    }
+}
+
+@Composable
 private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separate: Boolean,
     dock: State<PaneDockSpec?>, settings: State<ModuleSettings.Appearance>,
     drawer: State<List<ChannelAction>?>, sidebarButtons: State<List<SidebarIconBounds>>, name: String,
@@ -481,7 +506,7 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
             ) {
                 val density = LocalDensity.current
                 val lightweightTint = Color.White.copy(alpha = if (isDark) .24f else .30f)
-                sidebarButtons.value.forEach { (icon, button, accent, foreground, avatarOpening) ->
+                sidebarButtons.value.forEach { (icon, button, accent, foreground, avatarOpening, mask) ->
                     key(icon) {
                         val rawShape = remember(icon) { SidebarIconShape(icon) }
                         val shape = remember(icon) { NavigationGlassOutlineShape(rawShape) }
@@ -515,6 +540,7 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                                     NavigationGlassMaterial.RegularSmall
                                 else -> NavigationGlassMaterial.RegularSmall
                             }
+                            if (mask != null) SidebarNativeGlyph(mask, accent, sampled, lightweightTint) else {
                             ModuleGlasmioSurface(modifier = Modifier.matchParentSize(), backdrop = sampled, shape = { shape },
                                 material = glyphMaterial,
                                 lightweightTint = lightweightTint,
@@ -533,6 +559,7 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                                         style = androidx.compose.ui.graphics.drawscope.Stroke(
                                             width = 1.1.dp.toPx()))
                                 }
+                            }
                             }
                         }
                     }

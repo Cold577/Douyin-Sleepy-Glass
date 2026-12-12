@@ -28,12 +28,15 @@ internal enum class SidebarIcon(val option: String, val nativeClass: String, val
     val isActionGlyph: Boolean get() = this == Like || this == Comment || this == Collect || this == Share
 }
 
+internal class SidebarGlyphMask(val body: android.graphics.Bitmap, val rim: android.graphics.Bitmap)
+
 internal data class SidebarIconBounds(
     val icon: SidebarIcon,
     val bounds: IntRect,
     val accent: Int = 0,
     val foregroundBounds: IntRect? = null,
     val avatarOpeningBounds: IntRect? = null,
+    val mask: SidebarGlyphMask? = null,
 ) {
     fun relativeTo(origin: IntOffset) = copy(
         bounds = bounds.translate(-origin),
