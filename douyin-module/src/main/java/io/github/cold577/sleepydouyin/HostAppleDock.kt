@@ -162,10 +162,7 @@ private fun HostAppleDockBody(track: HostDockTrack, items: List<ModuleDockItem>,
         highlight = { size -> GlassPressHighlight(highlight.pressProgress,
             Offset(track.mirror(motion.centerPx) / size.width.coerceAtLeast(1f), .5f)) })
     val padded = Modifier.fillMaxSize().padding(GlasmioDockGeometry.CONTENT_PADDING_DP.dp)
-    val hasUnderlay = remember(foreground, items) {
-        items.any { (!foreground.iconsRaised && it.icon >= 0) || (!foreground.labelsRaised && it.showLabel) ||
-            (!foreground.badgesRaised && (it.badge || it.badgeText != null)) }
-    }
+    val hasUnderlay = true
     val lensVisible = selected in items.indices || preview
     val cutout = remember { Path() }
     fun centerX() = track.mirror(motion.centerPx) + if (track.rtl) -motion.flexOffsetPx else motion.flexOffsetPx
