@@ -5,7 +5,7 @@ name: Release
 # - SLEEPYLIQUID_SIGNING_PASSWORD
 # - SLEEPYLIQUID_SIGNING_KEY_PASSWORD
 #
-# The tag must be vX.Y.Z and must match versionName in
+# The tag must be vX.Y.Z[.W] and must match versionName in
 # douyin-module/build.gradle.kts. The existing build-release.ps1 also asserts
 # versionCode and the release certificate before the APK is published.
 
@@ -57,8 +57,8 @@ jobs:
         shell: pwsh
         run: |
           $tag = $env:RELEASE_TAG
-          if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') {
-            throw "Release tag must be vX.Y.Z, got '$tag'."
+          if ($tag -notmatch '^v(\d+(?:\.\d+){1,3})$') {
+            throw "Release tag must be vX.Y.Z or vX.Y.Z.W, got '$tag'."
           }
           $version = $Matches[1]
           "RELEASE_VERSION=$version" >> $env:GITHUB_ENV
