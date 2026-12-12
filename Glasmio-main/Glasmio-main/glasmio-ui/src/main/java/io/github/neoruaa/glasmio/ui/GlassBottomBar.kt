@@ -600,12 +600,13 @@ fun <T> GlasmioNavigationBar(
         val lensSourceAccentModifier = remember(lensSourceAccentFilter) {
             Modifier.graphicsLayer(colorFilter = lensSourceAccentFilter)
         }
-        val visibleTabContentScale = remember {
-            { 1f }
+        val hostTabScale = LocalLiquidTabScale.current
+        val visibleTabContentScale = remember(hostTabScale) {
+            { hostTabScale() }
         }
-        val lensSourceTabContentScale = remember(selectionPressProgressState, compactState) {
+        val lensSourceTabContentScale = remember(selectionPressProgressState, compactState, hostTabScale) {
             {
-                lerp(1f, 1.16f, selectionPressProgressState.value)
+                hostTabScale() * lerp(1f, 1.16f, selectionPressProgressState.value)
             }
         }
         val selectedContentLateScaleProvider: () -> Float = remember {
