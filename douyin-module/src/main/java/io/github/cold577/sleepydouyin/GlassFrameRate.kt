@@ -117,12 +117,10 @@ internal class GlassFrameRate(private val window: Window) {
          */
         const val CAPTURE_MAX_HZ = 60f
         /**
-         * Ceiling while the finger is on the Dock. The lens follows the pointer at the display
-         * rate, so a 60Hz capture made the glass arrive one or two frames behind the moving
-         * platter on a 90/120Hz panel. Reads are the expensive part, so this only lifts while
-         * a gesture is held and drops back the moment it ends.
+         * Kept for callers that still ask about gesture throttling; Dock gestures now
+         * suppress sampling entirely and restore via explicit settle pulses.
          */
-        const val CAPTURE_GESTURE_MAX_HZ = MAX_HZ
+        const val CAPTURE_GESTURE_MAX_HZ = CAPTURE_MAX_HZ
         private const val REASSERT_MS = 1_000L
         private val minField = runCatching { WindowManager.LayoutParams::class.java.getField("preferredMinDisplayRefreshRate") }.getOrNull()
         private val maxField = runCatching { WindowManager.LayoutParams::class.java.getField("preferredMaxDisplayRefreshRate") }.getOrNull()

@@ -22,8 +22,8 @@
   API 35+ 同时继续对 DecorView 调用 `setRequestedFrameRate`。
 - `GlassFrameRate` 在窗口有焦点时每秒复核一次。宿主在播放器绑定 Surface 后重写
   `WindowManager.LayoutParams` 时，模块会重新写回固定档位。
-- Dock 手势期间背景采样上限提高到显示刷新率（120Hz 屏幕上为 120Hz），
-  松开后回落到 60Hz。
+- Dock 手势期间完全暂停背景采样；宿主点击确认切页后恢复采样，
+  并在 650ms 内按原稳定节奏补扫几何。镜片仍按显示帧绘制。
 - Dock 玻璃效果纹理按 0.72 倍采样；轮廓、边框和内容仍按原分辨率绘制。
 - 诊断 JSON 增加 `frameRate` 段：显示模式、支持的最高刷新率、窗口首选值、
   hidden min/max 和 API 35 的 View 请求值。

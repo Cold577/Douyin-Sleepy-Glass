@@ -11,6 +11,7 @@ internal interface HostGlassAdapter {
     fun setChatVisible(visible: Boolean) {}
     fun pulse(changed: Boolean = false) {}
     fun stopBurst() {}
+    fun settleDockSwitch() {}
     fun touch(event: MotionEvent): Boolean = false
     fun consumeActionClick(view: View): Boolean = false
 }
