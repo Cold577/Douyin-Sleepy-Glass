@@ -157,7 +157,11 @@ class DouyinModule : XposedModule() {
         }
         hook(View::class.java.getDeclaredMethod("performClick")).intercept { chain ->
             val view = chain.thisObject as? View
-            val suppressed = view != null && adapters.values.any { it.consumeActionClick(view) }
+                val adapter = view?.let { owner ->
+                    runCatching { adapters.entries.firstOrNull { entry -> entry.key === owner } }.getOrNull()
+                }?.value
+            val suppressed = adapter != null && adapter.consumeActionClick(view)
+            if (suppressed) adapter?.settleDockSwitch()
             if (suppressed) true else chain.proceed()
         }
         hook(Activity::class.java.getDeclaredMethod("onDestroy")).intercept { chain ->

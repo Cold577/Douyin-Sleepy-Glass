@@ -78,13 +78,11 @@ internal class VideoSampler(private val root: View, private val report: (String)
     private var feedDragging = false
     private var feedSettlesAt = 0L
     /**
-     * Set while a finger is on the Dock. The backdrop capture ceiling drops from
-     * [GlassFrameRate.CAPTURE_MAX_HZ] to [GlassFrameRate.CAPTURE_GESTURE_MAX_HZ] until the
-     * switch animation has settled after release.
+     * Set while a finger is on the Dock. Background reads stay suspended until the adapter
+     * confirms the settled destination; explicit pulses restore them immediately.
      */
     private var dockGestureActive = false
-    private var dockSettlesAt = 0L
-    private fun dockBusy(): Boolean = dockGestureActive || SystemClock.uptimeMillis() < dockSettlesAt
+    private var dockQuiet = false
     private val inFlight: Int get() = producerSlots.values.sumOf { slots -> slots.count { it.busy } }
     private var framePending = false
     private var dirty = false
@@ -140,7 +138,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
         if (active && root.hasWindowFocus()) {
             val commentOnly = panes.size == 1 && panes.first().name == "comment-sheet"
             val samplingHz = if (commentOnly) GlassFrameRate.commentSamplingHz(root)
-                else GlassFrameRate.captureSamplingHz(root, dockBusy())
+                else if (dockQuiet || dockGestureActive) 0f else GlassFrameRate.captureSamplingHz(root)
             val frameNs = (1_000_000_000.0 / samplingHz).toLong()
             if (time + 500_000L < nextFrameTime) {
                 if (commentOnly) {
@@ -314,13 +312,13 @@ internal class VideoSampler(private val root: View, private val report: (String)
     }
 
     /**
-     * Lower the backdrop capture ceiling while the finger is on the Dock and shortly after.
-     * Only the throttle changes; no extra work is scheduled here.
+     * Suspend background reads while the Dock owns a switch. The adapter later confirms
+     * the settled destination; pulses remain explicit so the pane is not left stale.
      */
     fun dockGesture(active: Boolean) {
         if (dockGestureActive == active) return
         dockGestureActive = active
-        if (active) request() else dockSettlesAt = SystemClock.uptimeMillis() + 450
+        if (active) dockQuiet = true
     }
 
     private fun cancelScheduled() {
@@ -342,7 +340,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
         publishedInputs.clear()
         feedDragging = false; feedSettlesAt = 0L; swipeInFeed = false; swipeResumeAt = 0L
         dockGestureActive = false
-        dockSettlesAt = 0L
+        dockQuiet = false
         pulseUntil = 0
         carouselDragging = false
         carouselSettlesAt = 0
@@ -357,6 +355,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
         if (Looper.myLooper() != Looper.getMainLooper()) { handler.post { pulse() }; return }
         if (!active || !root.hasWindowFocus()) return
         pulseUntil = SystemClock.uptimeMillis() + 420
+        dockQuiet = false
         request()
     }
     fun stopBurst() {
@@ -506,7 +505,8 @@ internal class VideoSampler(private val root: View, private val report: (String)
     }
 
     private fun capture() {
-        if (!active || !root.hasWindowFocus() || isCarouselMoving() || playbackBackdropHeld || renderingSuppressed()) return
+        if (!active || !root.hasWindowFocus() || isCarouselMoving() || playbackBackdropHeld ||
+            renderingSuppressed() || dockQuiet) return
         refreshSources()
         val jobs = jobs()
         if (jobs.isEmpty()) return
@@ -628,7 +628,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
                 val elapsed = (now - metricStart).coerceAtLeast(1)
                 val requestedHz = if (commentOnly) GlassFrameRate.COMMENT_MAX_HZ else GlassFrameRate.MAX_HZ
                 lastMetrics = JSONObject().put("targetHz", if (commentOnly)
-                    GlassFrameRate.commentSamplingHz(root) else GlassFrameRate.captureSamplingHz(root, dockBusy()))
+                    GlassFrameRate.commentSamplingHz(root) else GlassFrameRate.captureSamplingHz(root))
                     .put("requestedMinHz", requestedHz).put("requestedMaxHz", requestedHz)
                     .put("displayRefreshHz", root.display?.refreshRate ?: 0f)
                     .put("displayModeId", root.display?.mode?.modeId ?: -1)

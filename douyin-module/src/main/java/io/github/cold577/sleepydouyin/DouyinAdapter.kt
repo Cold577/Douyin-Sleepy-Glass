@@ -236,6 +236,14 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             now - lastScanAt >= 750) scheduleScan(0)
     }
 
+    private fun settleDockSwitchNow() {
+        sampler.pulse()
+        settleUntil = SystemClock.uptimeMillis() + 650
+        scheduleScan(0)
+        handler.removeCallbacks(settleScan)
+        for (delay in longArrayOf(80, 180, 360, 650)) handler.postDelayed(settleScan, delay)
+    }
+
     private fun topIsDark(): Boolean = topAppearance.dark.value
 
     private fun updateCommentStatus() {
@@ -388,6 +396,12 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             if (changed || sampler.needsSourceDiscovery()) scheduleScan(0)
             sampler.pulse()
         }
+    }
+
+    override fun settleDockSwitch() {
+        if (!active) return
+        if (Looper.myLooper() != Looper.getMainLooper()) { handler.post { settleDockSwitch() }; return }
+        settleDockSwitchNow()
     }
     override fun stopBurst() { sampler.stopBurst() }
 
