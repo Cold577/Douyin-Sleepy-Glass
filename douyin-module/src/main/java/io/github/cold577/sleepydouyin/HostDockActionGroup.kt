@@ -42,7 +42,7 @@ internal data class HostDockAccessory(val item: ModuleDockItem, val click: () ->
 /** One Sleepy optical surface, with separate tap targets for actions and destinations. */
 @Composable
 internal fun HostDockActionGroup(actions: List<HostDockAccessory>, height: Float, backdrop: Backdrop,
-    joinContact: Boolean = false) {
+    joinContact: Boolean = false, elementScale: Float = 1f) {
     if (actions.isEmpty()) return
     val colors = MaterialTheme.colorScheme
     val options = LocalGlassOptions.current
@@ -112,9 +112,11 @@ internal fun HostDockActionGroup(actions: List<HostDockAccessory>, height: Float
                                 .background(colors.onSurface.copy(alpha = if (action.selected) .07f else 0f), CircleShape),
                                 contentAlignment = Alignment.Center) {
                                 if (action.artwork != null) Image(action.artwork.asImageBitmap(), null,
-                                    Modifier.size((bodyHeight - 16f).coerceAtMost(40f).dp).clip(CircleShape),
+                                    Modifier.graphicsLayer { scaleX = elementScale; scaleY = elementScale }
+                                        .size((bodyHeight - 16f).coerceAtMost(40f).dp).clip(CircleShape),
                                     contentScale = ContentScale.Crop)
-                                else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                else Column(Modifier.graphicsLayer { scaleX = elementScale; scaleY = elementScale },
+                                    horizontalAlignment = Alignment.CenterHorizontally) {
                                     if (action.item.icon >= 0) ModuleIcon(action.item.icon, tint,
                                         Modifier.size(action.item.iconSize.dp))
                                     if (action.item.showLabel) Text(action.item.label, color = tint,

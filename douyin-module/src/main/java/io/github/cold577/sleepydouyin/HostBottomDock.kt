@@ -57,11 +57,11 @@ internal fun HostBottomDock(spec: PaneDockSpec, appearance: ModuleSettings.Appea
     }
     val items = remember(spec.items, indices) { indices.map { spec.items[it] } }
     val iconScale = LayoutOptions.number(appearance.options, LayoutOptions.BOTTOM_ICON_SCALE, 60, 100) / 100f
-    val accessories = remember(spec, grouped, appearance.dockArtwork, iconScale) {
+    val accessories = remember(spec, grouped, appearance.dockArtwork) {
         buildList {
             spec.shortcut?.let { action ->
                 add(HostDockAccessory(ModuleDockItem(action.label, action.icon, showLabel = false,
-                        iconSize = 20f * iconScale),
+                        iconSize = 20f),
                     action.click, enabled = action.enabled))
             }
             if (grouped) add(HostDockAccessory(spec.items[spec.detachedIndex],
@@ -69,7 +69,7 @@ internal fun HostBottomDock(spec: PaneDockSpec, appearance: ModuleSettings.Appea
             spec.onPublish?.let { action ->
                 val isProfile = spec.publishLabel == "个人主页"
                 add(HostDockAccessory(ModuleDockItem(spec.publishLabel, if (isProfile) 6 else 7,
-                    showLabel = false, iconSize = 21f * iconScale), action, selected = spec.publishSelected,
+                    showLabel = false, iconSize = 21f), action, selected = spec.publishSelected,
                     navigation = isProfile, artwork = appearance.dockArtwork))
             }
         }
@@ -86,12 +86,13 @@ internal fun HostBottomDock(spec: PaneDockSpec, appearance: ModuleSettings.Appea
                     backdrop, iconScale)
             } else {
                 HostAppleDock(items, selected, onSelect, height, backdrop, spec.foreground, top = false,
+                    contentScale = iconScale,
                     modifier = if (items.size == 1) Modifier.width(height.dp) else Modifier.fillMaxWidth())
             }
         }
         if (accessories.isNotEmpty()) {
             Spacer(Modifier.width(DOCK_BOTTOM_GAP_DP.dp))
-            HostDockActionGroup(accessories, height, backdrop, joinContact = !lightweight)
+            HostDockActionGroup(accessories, height, backdrop, joinContact = !lightweight, elementScale = iconScale)
         }
     }
     val accent = if (appearance.flag("selected_accent")) LayoutOptions.accent(appearance.options) else null
