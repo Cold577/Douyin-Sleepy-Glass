@@ -283,19 +283,19 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
             IntRect(targetBox.left.roundToInt(), targetBox.top.roundToInt(),
                 targetBox.right.roundToInt(), targetBox.bottom.roundToInt())
         }
-        // Douyin sizes the collect glyph differently from the digg glyph. Share one side
-        // across the four action icons so the row reads as one set, then apply the user scale.
+        // Douyin sizes the collect glyph differently from the digg glyph. Share the
+        // largest native glyph side across all four action icons, then apply one user scale.
         val iconScale = LayoutOptions.number(lastSettings?.options.orEmpty(), LayoutOptions.SIDEBAR_ICON_SCALE, 70, 130) / 100f
         val actionSide = run {
-            var smallest = Float.MAX_VALUE
+            var sharedSide = Float.MAX_VALUE
             for ((control, glyph, icon) in targets) {
                 if (!icon.isActionGlyph) continue
                 if (!glyph.isShown || glyph.width <= 0 || glyph.height <= 0 || !glyph.isInside(control) ||
                     !control.isInside(container) || !glyph.getGlobalVisibleRect(visible)) continue
                 if (icon.replacesGlyph && !glyph.canReplaceIn(control)) continue
-                smallest = minOf(smallest, nativeGlyphSide(glyph, density))
+                sharedSide = maxOf(sharedSide, nativeGlyphSide(glyph, density))
             }
-            if (smallest == Float.MAX_VALUE) 0f else smallest * iconScale
+            if (sharedSide == Float.MAX_VALUE) 0f else sharedSide * iconScale
         }
         for ((control, glyph, icon) in targets) {
             if (!glyph.isShown || glyph.width <= 0 || glyph.height <= 0 || !glyph.isInside(control) ||

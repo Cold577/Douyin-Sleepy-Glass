@@ -239,9 +239,9 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     private fun settleDockSwitchNow() {
         sampler.pulse()
         settleUntil = SystemClock.uptimeMillis() + 650
-        scheduleScan(0)
+        scheduleScan(80)
         handler.removeCallbacks(settleScan)
-        for (delay in longArrayOf(80, 180, 360, 650)) handler.postDelayed(settleScan, delay)
+        for (delay in longArrayOf(180, 650)) handler.postDelayed(settleScan, delay)
     }
 
     private fun topIsDark(): Boolean = topAppearance.dark.value
