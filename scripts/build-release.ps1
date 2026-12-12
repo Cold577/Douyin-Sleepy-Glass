@@ -42,7 +42,13 @@ if ($LASTEXITCODE -ne 0 -or $signatureText -notmatch 'Verified using v2 scheme \
 
 $aapt = Join-Path $buildTools 'aapt.exe'
 $badgingText = (& $aapt dump badging $outputFullPath 2>&1) -join "`n"
-if ($LASTEXITCODE -ne 0 -or $badgingText -notmatch "package: name='io\.github\.cold577\.sleepyliquid' versionCode='192' versionName='0.5.0.31'") { throw 'Release APK package identity verification failed.' }
+$expectedIdentity = Get-Content -LiteralPath (Join-Path $repoRoot 'douyin-module\build.gradle.kts') -Raw |
+    Select-String -Pattern "versionCode\s*=\s*(\d+).*?versionName\s*=\s*`"([^`"]+)`"" -CaseSensitive |
+    Select-Object -First 1
+if (-not $expectedIdentity -or -not $expectedIdentity.Matches.Success) { throw 'Release identity is missing from build.gradle.kts.' }
+$expectedVersionCode = $expectedIdentity.Matches.Groups[1].Value
+$expectedVersionName = $expectedIdentity.Matches.Groups[2].Value
+if ($LASTEXITCODE -ne 0 -or $badgingText -notmatch "package: name='io\.github\.cold577\.sleepyliquid' versionCode='$expectedVersionCode' versionName='$([regex]::Escape($expectedVersionName))'") { throw 'Release APK package identity verification failed.' }
 
 $jar = Join-Path $env:JAVA_HOME 'bin\jar.exe'
 if (-not (Test-Path -LiteralPath $jar -PathType Leaf)) { throw 'JAVA_HOME does not contain bin\jar.exe.' }
