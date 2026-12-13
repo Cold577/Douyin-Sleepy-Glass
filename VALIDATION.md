@@ -690,3 +690,11 @@ No hosted workflow is configured for this initial source publication. Contributo
 - 自动化验证通过：\./gradlew.bat :douyin-module:testDebugUnitTest :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --console=plain\ 退出码 0，35s，277 个任务；PR CI 仍需通过。
 - ADB 当前未接入设备；圆角星观感、始终半透明、按压反馈、120Hz 显示频率、底栏切换流畅度、帧率、功耗和温度仍需真机验收。
 - Release 构建必须报告 \ .5.0.38\ / code \199\，并通过固定签名证书 SHA-256 校验。
+
+## SleepyLiquid 0.5.0.39 / code 200 — 右侧玻璃渲染热修 — 2026-12-13
+
+- 设备确认 0.5.0.38 的右侧玻璃层存在但未显示；日志缺少崩溃，定位为 DrawScope.drawImage 重载在设备执行路径未解析，导致 NoSuchMethodError 并使 Compose 绘制失败。
+- 热修改为显式 dstOffset / dstSize 调用，保留圆角收藏星、遮罩、120Hz 投票拦截和 0.5.0.38 行为。
+- 自动化验证通过：\./gradlew.bat :douyin-module:testDebugUnitTest :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --console=plain\ 退出码 0，277 个任务；PR CI 仍需通过。
+- ADB 当前已连接真机；热修后需安装验证右侧玻璃显示、轮廓观感、120Hz 显示频率和底栏切换流畅度。
+- Release 构建必须报告 \ .5.0.39\ / code \200\，并通过固定签名证书 SHA-256 校验。

@@ -431,8 +431,10 @@ private fun androidx.compose.foundation.layout.BoxScope.SidebarNativeGlyph(mask:
         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
-            drawImage(body, dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1),
-                size.height.roundToInt().coerceAtLeast(1)), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+            drawImage(body, dstOffset = IntOffset.Zero,
+                dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1),
+                    size.height.roundToInt().coerceAtLeast(1)),
+                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
         }) {
         ModuleGlasmioSurface(modifier = Modifier.matchParentSize(), backdrop = backdrop,
             shape = { glyphShape },
