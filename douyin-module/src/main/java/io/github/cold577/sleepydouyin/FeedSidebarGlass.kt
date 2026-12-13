@@ -332,7 +332,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
             buttons.add(SidebarIconBounds(icon, bounds, native.accent,
                 foregroundBounds = if (icon == SidebarIcon.Avatar) followBounds else null,
                 avatarOpeningBounds = avatarOpening,
-                mask = if (icon.isActionGlyph) nativeGlyphMask(glyph, native.showNative) else null))
+                mask = if (icon.isActionGlyph) nativeGlyphMask(icon, glyph, native.showNative) else null))
             region.union(bounds.left, bounds.top, bounds.right, bounds.bottom)
             if (icon.replacesGlyph && !native.showNative) activeGlyphs.add(glyph)
         }
@@ -510,7 +510,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
 
     private val nativeMasks = java.util.WeakHashMap<View, NativeMask>()
 
-    private fun nativeGlyphMask(glyph: View, freeze: Boolean): SidebarGlyphMask? {
+    private fun nativeGlyphMask(icon: SidebarIcon, glyph: View, freeze: Boolean): SidebarGlyphMask? {
         val image = glyph as? ImageView ?: return null
         val drawable = image.drawable ?: return null
         val before = nativeMasks[image]
@@ -526,12 +526,12 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
         if (before != null && before.drawable === drawable && before.state === state && before.progress == step) {
             return before.mask
         }
-        val mask = captureGlyphMask(drawable)
+        val mask = captureGlyphMask(icon, drawable)
         nativeMasks[image] = NativeMask(drawable, state, step, mask)
         return mask
     }
 
-    private fun captureGlyphMask(drawable: Drawable): SidebarGlyphMask? = runCatching {
+    private fun captureGlyphMask(icon: SidebarIcon, drawable: Drawable): SidebarGlyphMask? = runCatching {
         val bounds = drawable.copyBounds()
         if (bounds.isEmpty) return@runCatching null
         val longest = maxOf(bounds.width(), bounds.height())
@@ -559,7 +559,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
             Color.argb(alpha[index] - inner, 255, 255, 255)
         }
         body.setPixels(IntArray(alpha.size) { Color.argb(alpha[it], 255, 255, 255) }, 0, side, 0, 0, side, side)
-        SidebarGlyphMask(body, Bitmap.createBitmap(rim, side, side, Bitmap.Config.ARGB_8888))
+        SidebarGlyphMask(icon, body, Bitmap.createBitmap(rim, side, side, Bitmap.Config.ARGB_8888))
     }.getOrNull()
 
     /** Visible size of the native glyph before applying the user's common scale. */

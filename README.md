@@ -7,7 +7,7 @@
 <p>把 Glasmio 的液态玻璃材质带进抖音：顶栏、底栏、右侧操作、头像、评论面板与设置界面共用一套玻璃语言。</p>
 
 <p>
-  <a href="docs/release-notes-v0.5.0.36.md"><img src="https://img.shields.io/badge/version-0.5.0.36-7C3AED?style=flat-square" alt="Version"></a>
+  <a href="docs/release-notes-v0.5.0.37.md"><img src="https://img.shields.io/badge/version-0.5.0.37-7C3AED?style=flat-square" alt="Version"></a>
   <a href="https://github.com/Cold577/Douyin-Sleepy-Glass/releases/latest"><img src="https://img.shields.io/badge/release-download-16A34A?style=flat-square&logo=github" alt="Release"></a>
   <a href="https://github.com/Cold577/Douyin-Sleepy-Glass/actions/workflows/ci.yml"><img src="https://github.com/Cold577/Douyin-Sleepy-Glass/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="#兼容性"><img src="https://img.shields.io/badge/Android-13%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android"></a>
@@ -16,7 +16,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="License"></a>
 </p>
 
-<p><code>0.5.0.36 / code 197</code> · <code>io.github.cold577.sleepyliquid</code></p>
+<p><code>0.5.0.37 / code 198</code> · <code>io.github.cold577.sleepyliquid</code></p>
 
 </div>
 
@@ -61,16 +61,17 @@ SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。�
 
 顶栏保留菜单与搜索。频道抽屉开启时，紧凑 Dock 或单频道布局的首格可以打开抽屉；多频道分离布局提供独立的抽屉圆钮。底部快捷动作与独立个人入口合用一个胶囊，同时保留各自点击目标。
 
-## 0.5.0.36 更新
+## 0.5.0.37 更新
 
 本版把右侧操作控件迁移到 Glasmio 0.1.6 的 iOS 控件规则：
 
 - 移除每个原生图标轮廓上的玻璃主体和双层描边，恢复 1:1 原生图标形状。
-- 行动图标玻璃改用圆形控件表面，具备完整玻璃渲染、阴影和 Glasmio 按压反馈。
+- 行动图标玻璃改用图标自身轮廓的独立控件表面，具备完整玻璃渲染、阴影和 Glasmio 按压反馈。
+- 收藏改为有棱角的五角星轮廓；宿主按视图投票帧率后立即重申 120Hz 请求。
 - 底栏手势适配 Glasmio 0.1.6 的点击判定与高亮手势接口。
 - 头像液态环、头像挖空、关注加号和 70%–130% 整体缩放保持不变。
 
-完整说明见 [v0.5.0.36 更新记录](docs/release-notes-v0.5.0.36.md)，更早的版本节点见 [0.4.3.16 → 0.5.0.28 更新日志](docs/changelog-0.4.3.16-to-0.5.0.28.md)。
+完整说明见 [v0.5.0.37 更新记录](docs/release-notes-v0.5.0.37.md)，更早的版本节点见 [0.4.3.16 → 0.5.0.28 更新日志](docs/changelog-0.4.3.16-to-0.5.0.28.md)。
 
 ## 兼容性
 
@@ -163,8 +164,8 @@ Release 默认执行 R8 混淆、资源瘦身、arm64 ABI 限定、zipalign、V2
 
 ## 验证状态
 
-- 当前源码版本：`0.5.0.36` / code `197`，包名 `io.github.cold577.sleepyliquid`。
-- 0.5.0.36 已通过 Glasmio 0.1.6 下的运行库与模块测试、Debug APK 构建；Release 签名与包身份验收在合并后由 Release workflow 执行。
+- 当前源码版本：`0.5.0.37` / code `198`，包名 `io.github.cold577.sleepyliquid`。
+- 0.5.0.37 已通过 Glasmio 0.1.6 下的运行库与模块测试、Debug APK 构建；Release 签名与包身份验收在合并后由 Release workflow 执行。
 - 设置界面已在 realme RMX6688 / Android 17 上完成实机截图；抖音内的视觉、交互、帧率、功耗和温度验收仍待补充。
 - 完整记录见 [VALIDATION.md](VALIDATION.md)，来源固定信息见 [provenance/runtime-import.json](provenance/runtime-import.json)。
 

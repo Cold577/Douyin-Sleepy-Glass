@@ -629,6 +629,15 @@ No hosted workflow is configured for this initial source publication. Contributo
 - 最终验证命令 `./gradlew.bat :douyin-module:testDebugUnitTest :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --console=plain` 退出码 0，构建耗时 5m 23s，277 个任务；模块 25 项测试全部通过，0 失败、0 错误、0 跳过。PR CI 的 Unit tests 与 Assemble debug APK 均通过。
 - ADB 当前未接入设备；右侧控件视觉、始终半透明、按压反馈、底栏切换流畅度、玻璃渲染、帧率、功耗和温度仍需真机验收。
 
+## SleepyLiquid 0.5.0.37 / code 198 — 图标轮廓玻璃控件 — 2026-12-13
+
+- 右侧点赞、评论、收藏、分享直接使用原生抖音轮廓作为精确玻璃轮廓；旧的圆角玻璃容器与圆形回退表面移除。原生图标遮罩继续保留 1:1 形状并驱动玻璃主体与边缘高光，数量文字仍由宿主渲染。
+- 收藏改为有棱角的五角星轮廓；宿主按视图帧率投票后立即重申固定 120Hz 窗口请求，用于避免新播放 Surface 把信息流拉回 60Hz。
+- 固定 Glasmio 0.1.6 材质与 `RegularSmall` 控件规则保持不变；头像、音乐、关注加号与右侧共用缩放逻辑不变。
+- 最终验证命令 `./gradlew.bat :douyin-module:testDebugUnitTest :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --console=plain` 退出码 0，构建耗时 16s，277 个任务；PR CI 仍需通过。
+- ADB 当前未接入设备；五角星棱角、图标轮廓玻璃观感、始终半透明、按压反馈、120Hz 显示频率、底栏切换流畅度、帧率、功耗和温度仍需真机验收。
+- Release 构建必须报告 `0.5.0.37` / code `198`，并通过固定签名证书 SHA-256 校验。
+
 ## 0.4.3.5 / code 149 — 41.2 评论结构兜底与首页控件修复
 
 - 评论区 Header、Sheet 和输入容器在资源 ID 不可用时改用 `CommentNestedLayout` 父子结构定位。诊断摘要记录 `resolver` 与实际控件 ID，便于后续判断资源映射或结构兜底是否生效。
