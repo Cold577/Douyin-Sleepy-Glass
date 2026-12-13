@@ -53,7 +53,7 @@ are packaged automatically into the runtime AAR or the sample APK.
 ## Backdrop and dependencies
 
 Starting with SleepyLiquid 0.5.0.0, backdrop primitives, native optical effects and
-settings controls are supplied by Glasmio 0.1.4 under Apache-2.0. The current
+settings controls are supplied by Glasmio 0.1.6 under Apache-2.0. The current
 Gradle build resolves the library from the pinned Glasmio source tree.
 The Douyin sampler, view discovery and lifecycle adapter remain project code.
 https://github.com/NEORUAA/Glasmio

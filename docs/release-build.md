@@ -1,6 +1,6 @@
 # LSPosed Release Build
 
-This repository contains two build lines. The root Kotlin project currently builds `0.5.0.30` / code `191` with modern libxposed API 102 and Glasmio 0.1.4. The `reconstruction/0.4.2` tree is a separate APKTool reconstruction of `0.4.2` / code `116` and uses its own build instructions.
+This repository contains two build lines. The root Kotlin project currently builds `0.5.0.36` / code `197` with modern libxposed API 102 and Glasmio 0.1.6. The `reconstruction/0.4.2` tree is a separate APKTool reconstruction of `0.4.2` / code `116` and uses its own build instructions.
 
 ## Gradle configuration
 
