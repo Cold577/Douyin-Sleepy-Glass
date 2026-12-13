@@ -1,6 +1,8 @@
 package io.github.cold577.sleepydouyin
 
 import android.os.Build
+import android.view.SurfaceView
+import android.view.TextureView
 import android.os.Handler
 import android.os.Looper
 import android.view.Display
@@ -8,6 +10,7 @@ import android.view.View
 import android.view.Window
 import android.view.WindowManager
 import org.json.JSONObject
+import java.lang.reflect.Method
 
 /** A request on this window only. The display policy retains the final decision. */
 internal class GlassFrameRate(private val window: Window) {
@@ -127,6 +130,28 @@ internal class GlassFrameRate(private val window: Window) {
 
         fun requestView(view: View, rate: Float = MAX_HZ) {
             if (Build.VERSION.SDK_INT >= 35 && view.requestedFrameRate != rate) view.setRequestedFrameRate(rate)
+        }
+
+        /** Intercept host per-view rate votes so a new player surface cannot reset to 60Hz. */
+        fun hookViewRateVotes(hook: (Method) -> Unit) {
+            for (method in View::class.java.declaredMethods.filter {
+                it.parameterCount == 1 && it.parameterTypes[0] == Float::class.javaPrimitiveType &&
+                    it.name == "setRequestedFrameRate"
+            }) runCatching {
+                hook(method)
+            }
+            for (method in SurfaceView::class.java.declaredMethods.filter {
+                it.parameterCount == 2 && it.parameterTypes[0] == Float::class.javaPrimitiveType &&
+                    it.parameterTypes[1] == Int::class.javaPrimitiveType && it.name == "setFrameRate"
+            }) runCatching {
+                hook(method)
+            }
+            for (method in TextureView::class.java.declaredMethods.filter {
+                it.parameterCount == 2 && it.parameterTypes[0] == Float::class.javaPrimitiveType &&
+                    it.parameterTypes[1] == Int::class.javaPrimitiveType && it.name == "setFrameRate"
+            }) runCatching {
+                hook(method)
+            }
         }
 
         internal fun captureSamplingHz(refreshRate: Float?, gesture: Boolean = false): Float = (refreshRate

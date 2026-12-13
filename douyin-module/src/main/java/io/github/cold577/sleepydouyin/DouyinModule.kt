@@ -66,6 +66,21 @@ class DouyinModule : XposedModule() {
             log(Log.WARN, TAG, "player event registration unavailable; initial samples only", it)
         }
         runCatching {
+            GlassFrameRate.hookViewRateVotes { method ->
+                hook(method).intercept { chain ->
+                    val view = chain.thisObject as? View
+                    val activity = view?.context as? Activity
+                    if (view == null || activity == null || !frameRates.contains(activity)) {
+                        return@intercept chain.proceed()
+                    }
+                    runCatching {
+                        frameRates[activity]?.apply()
+                    }.onFailure { log(Log.WARN, TAG, "host frame-rate vote reassert failed", it) }
+                    chain.proceed()
+                }
+            }
+        }.onFailure { log(Log.WARN, TAG, "host per-view frame-rate interception unavailable", it) }
+        runCatching {
             val presenter = Class.forName("com.ss.android.ugc.aweme.feed.search_article.nativecard.LongArticleMiniAppCardPresenter", false, param.classLoader)
             val getView = presenter.getMethod("getView")
             // Both attachment paths and the bind lifecycle are present in the

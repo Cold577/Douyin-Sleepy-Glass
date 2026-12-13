@@ -426,6 +426,7 @@ private fun androidx.compose.foundation.layout.BoxScope.SidebarNativeGlyph(mask:
     backdrop: io.github.neoruaa.glasmio.glass.render.Backdrop, lightweightTint: Color) {
     val body = remember(mask) { mask.body.asImageBitmap() }
     val rim = remember(mask) { mask.rim.asImageBitmap() }
+    val glyphShape = remember(mask) { SidebarIconShape(mask.icon) }
     Box(Modifier.matchParentSize()
         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
         .drawWithContent {
@@ -434,7 +435,7 @@ private fun androidx.compose.foundation.layout.BoxScope.SidebarNativeGlyph(mask:
                 size.height.roundToInt().coerceAtLeast(1)), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
         }) {
         ModuleGlasmioSurface(modifier = Modifier.matchParentSize(), backdrop = backdrop,
-            shape = { androidx.compose.foundation.shape.RoundedCornerShape(15) },
+            shape = { glyphShape },
             material = NavigationGlassMaterial.RegularSmall, lightweightTint = lightweightTint,
             navigationSurfaceColor = if (accent == 0) null else Color(accent).copy(alpha = .52f))
     }
@@ -508,7 +509,6 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                 val lightweightTint = Color.White.copy(alpha = if (isDark) .24f else .30f)
                 sidebarButtons.value.forEach { (icon, button, accent, foreground, avatarOpening, mask) ->
                     key(icon) {
-                        val actionSurface = remember(icon) { androidx.compose.foundation.shape.CircleShape }
                         val cutoutPath = remember(foreground, avatarOpening, button.topLeft) {
                             val cutouts = listOfNotNull(foreground, avatarOpening)
                             if (cutouts.isEmpty()) null else Path().apply {
@@ -535,10 +535,6 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                             // Medium's 24dp/0.6 shadow cannot fit, which read as a dark band on the
                             // edge of each icon.
                             if (mask != null) SidebarNativeGlyph(mask, accent, sampled, lightweightTint)
-                            else ModuleGlasmioSurface(modifier = Modifier.matchParentSize(), backdrop = sampled,
-                                shape = { actionSurface }, material = NavigationGlassMaterial.RegularSmall,
-                                lightweightTint = lightweightTint, lightweightRimAlpha = .52f,
-                                navigationSurfaceColor = if (accent == 0) null else Color(accent).copy(alpha = .52f))
                         }
                     }
                 }
