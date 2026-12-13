@@ -682,3 +682,11 @@ No hosted workflow is configured for this initial source publication. Contributo
 - Release 脚本产物 `outputs/0.5.0.28-release/SleepyLiquid-0.5.0.28.apk` 为 6,303,548 字节，SHA-256 `00BF26548729FE4B0886002C90DFB56FF4DF4F142E5E2BE20FD647BB8EAE3B4A`。包身份 `io.github.cold577.sleepyliquid`、versionName `0.5.0.28`、versionCode `189`。
 - 独立验收确认 zipalign 16KB、APK Signature Scheme v2、证书 SHA-256 `44502dd8dd59ff9b940775ee72806af578430b9d3a520d2e2c3dfb0d9e21ee96`、arm64-v8a-only、LSPosed API 102、`scope.list` 仅含 `com.ss.android.ugc.aweme`，权限只剩包级动态接收器权限。APK 不含测试、AndroidTest、`.git` 或临时构建目录。R8 未引用资源清单为 344 行。
 - ADB 设备列表为空，本轮未安装或操作手机。70% 图标、玻璃底板、顶底栏动效、评论面板、直播/图文场景、实际帧率、功耗和温度仍待真机验收。
+
+## SleepyLiquid 0.5.0.38 / code 199 — 恢复圆角收藏星形 — 2026-12-13
+
+- 收藏控件恢复上一版圆角厚玻璃五角星轮廓，不再使用直边几何五角星；CPU 裁剪与 Glasmio 精确轮廓继续使用同一图标专属路径。
+- 原生遮罩捕获、独立玻璃主体、120Hz 投票拦截、右侧缩放和 Glasmio 0.1.6 材质规则保持不变。
+- 自动化验证通过：\./gradlew.bat :douyin-module:testDebugUnitTest :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --console=plain\ 退出码 0，35s，277 个任务；PR CI 仍需通过。
+- ADB 当前未接入设备；圆角星观感、始终半透明、按压反馈、120Hz 显示频率、底栏切换流畅度、帧率、功耗和温度仍需真机验收。
+- Release 构建必须报告 \ .5.0.38\ / code \199\，并通过固定签名证书 SHA-256 校验。
