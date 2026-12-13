@@ -7,7 +7,7 @@
 <p>把 Glasmio 的液态玻璃材质带进抖音：顶栏、底栏、右侧操作、头像、评论面板与设置界面共用一套玻璃语言。</p>
 
 <p>
-  <a href="docs/release-notes-v0.5.0.30.md"><img src="https://img.shields.io/badge/version-0.5.0.30-7C3AED?style=flat-square" alt="Version"></a>
+  <a href="docs/release-notes-v0.5.0.36.md"><img src="https://img.shields.io/badge/version-0.5.0.36-7C3AED?style=flat-square" alt="Version"></a>
   <a href="https://github.com/Cold577/Douyin-Sleepy-Glass/releases/latest"><img src="https://img.shields.io/badge/release-download-16A34A?style=flat-square&logo=github" alt="Release"></a>
   <a href="https://github.com/Cold577/Douyin-Sleepy-Glass/actions/workflows/ci.yml"><img src="https://github.com/Cold577/Douyin-Sleepy-Glass/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="#兼容性"><img src="https://img.shields.io/badge/Android-13%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android"></a>
@@ -16,7 +16,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="License"></a>
 </p>
 
-<p><code>0.5.0.30 / code 191</code> · <code>io.github.cold577.sleepyliquid</code></p>
+<p><code>0.5.0.36 / code 197</code> · <code>io.github.cold577.sleepyliquid</code></p>
 
 </div>
 
@@ -37,7 +37,7 @@
 
 ## 简介
 
-SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。它不修改抖音安装包，而是通过宿主适配层识别当前页面的顶栏、底栏、右侧操作和媒体区域，再用 Glasmio 0.1.4 在上面绘制液态玻璃材质。
+SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。它不修改抖音安装包，而是通过宿主适配层识别当前页面的顶栏、底栏、右侧操作和媒体区域，再用 Glasmio 0.1.6 在上面绘制液态玻璃材质。
 
 - **跟着内容变化**：背景来自当前视频、图片或页面区域，不是固定壁纸。
 - **原生交互保留**：菜单、频道、底栏、点赞、评论、收藏、分享等真实动作仍由抖音原生控件处理。
@@ -52,7 +52,7 @@ SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。�
 |---|---|
 | **顶栏** | 菜单、搜索、频道胶囊；紧凑与单频道布局；频道抽屉、逐项隐藏、排序和入口保留 |
 | **底栏 Dock** | 图标＋文字、仅图标、仅文字、分组四种样式；跟手拖动、弹簧回弹、高度与边距调节；未读红点；自定义按钮图片；发布圆钮替换为个人主页 |
-| **右侧操作** | 头像液态环与关注加号；点赞、评论、收藏、分享按原生图标轮廓绘制玻璃；70%–130% 缩放，默认 70% |
+| **右侧操作** | 头像液态环与关注加号；点赞、评论、收藏、分享用圆形玻璃控件承载原生图标；70%–130% 缩放，默认 70% |
 | **评论面板** | 磨砂、液态、半透明、不透明四种背景；半屏与全屏圆角；输入栏圆角半透明 |
 | **沉浸显示** | 状态栏和底部手势区独立开关；底部上滑可临时唤出系统导航 |
 | **内容入口** | 推荐条、合集、听抖音、音乐面板、作者日常等入口可独立隐藏或保留 |
@@ -61,16 +61,16 @@ SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。�
 
 顶栏保留菜单与搜索。频道抽屉开启时，紧凑 Dock 或单频道布局的首格可以打开抽屉；多频道分离布局提供独立的抽屉圆钮。底部快捷动作与独立个人入口合用一个胶囊，同时保留各自点击目标。
 
-## 0.5.0.30 更新
+## 0.5.0.36 更新
 
-本版集中修正首页右侧控件的玻璃轮廓：
+本版把右侧操作控件迁移到 Glasmio 0.1.6 的 iOS 控件规则：
 
-- 移除点赞、评论、收藏、分享图标下方的矩形玻璃底板。
-- “始终半透明”按每个原生图标的真实轮廓绘制，包括爱心、气泡、星星和分享箭头的非凸形状。
-- 头像玻璃改为外环，中间挖空，原生头像独立显示。
-- 关注加号保留在头像上方，点击仍转发原生关注。
+- 移除每个原生图标轮廓上的玻璃主体和双层描边，恢复 1:1 原生图标形状。
+- 行动图标玻璃改用圆形控件表面，具备完整玻璃渲染、阴影和 Glasmio 按压反馈。
+- 底栏手势适配 Glasmio 0.1.6 的点击判定与高亮手势接口。
+- 头像液态环、头像挖空、关注加号和 70%–130% 整体缩放保持不变。
 
-完整说明见 [v0.5.0.30 更新记录](docs/release-notes-v0.5.0.30.md)，更早的版本节点见 [0.4.3.16 → 0.5.0.28 更新日志](docs/changelog-0.4.3.16-to-0.5.0.28.md)。
+完整说明见 [v0.5.0.36 更新记录](docs/release-notes-v0.5.0.36.md)，更早的版本节点见 [0.4.3.16 → 0.5.0.28 更新日志](docs/changelog-0.4.3.16-to-0.5.0.28.md)。
 
 ## 兼容性
 
@@ -155,7 +155,7 @@ Release 默认执行 R8 混淆、资源瘦身、arm64 ABI 限定、zipalign、V2
 |---|---|
 | `douyin-module/` | LSPosed 入口、抖音宿主适配、采样与设置界面 |
 | `runtime/` | 模块与示例使用的 Sleepy 运行库源码 |
-| `Glasmio-main/` | 固定版本的 Glasmio 0.1.4 复合构建 |
+| `Glasmio-main/` | 固定版本的 Glasmio 0.1.6 复合构建 |
 | [`reconstruction/0.4.2/`](reconstruction/0.4.2/README.md) | 已发布 0.4.2 APK 的重建源码 |
 | `docs/` | 更新记录、构建规范、SOP 与兼容性记录 |
 | `scripts/` | Release 构建与验收脚本 |
@@ -163,8 +163,8 @@ Release 默认执行 R8 混淆、资源瘦身、arm64 ABI 限定、zipalign、V2
 
 ## 验证状态
 
-- 当前源码版本：`0.5.0.30` / code `191`，包名 `io.github.cold577.sleepyliquid`。
-- 0.5.0.30 通过 63 项测试（模块 25、运行库 38），Release APK 为 6,303,548 字节，SHA-256 `4BE87E803937B172B87C7C37C63643777841FBA38CB521FCF687A0207CE6748F`；zipalign、V2 签名、arm64-only、LSPosed API 102 和抖音单作用域检查通过。
+- 当前源码版本：`0.5.0.36` / code `197`，包名 `io.github.cold577.sleepyliquid`。
+- 0.5.0.36 已通过 Glasmio 0.1.6 下的运行库与模块测试、Debug APK 构建；Release 签名与包身份验收在合并后由 Release workflow 执行。
 - 设置界面已在 realme RMX6688 / Android 17 上完成实机截图；抖音内的视觉、交互、帧率、功耗和温度验收仍待补充。
 - 完整记录见 [VALIDATION.md](VALIDATION.md)，来源固定信息见 [provenance/runtime-import.json](provenance/runtime-import.json)。
 
@@ -175,7 +175,7 @@ Release 默认执行 R8 混淆、资源瘦身、arm64 ABI 限定、zipalign、V2
 ## 来源与致谢
 
 - **Lingion / Sleepy**：宿主适配基础与液态玻璃运行代码。
-- **NEORUAA / Glasmio 0.1.4**：液态玻璃渲染、光学效果、导航与设置组件，Apache-2.0。
+- **NEORUAA / Glasmio 0.1.6**：液态玻璃渲染、光学效果、导航与设置组件，Apache-2.0。
 - **Lucide**：底栏与设置线性图标。
 - **FLClash / Flutter**：运行库中相关着色器、几何与弹簧物理的参考来源。
 - **Cold577**：抖音宿主适配与模块维护。

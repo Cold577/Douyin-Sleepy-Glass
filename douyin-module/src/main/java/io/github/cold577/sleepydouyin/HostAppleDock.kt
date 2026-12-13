@@ -116,7 +116,7 @@ private fun HostAppleDockBody(track: HostDockTrack, items: List<ModuleDockItem>,
                 puff.press(maxOf(bodyWidthDp, height))
                 moveTo(track.center(track.index(track.mirror(position.x))), track.lensWidth, tracking = top)
             },
-            onDragStopped = { position ->
+            onDragStopped = { position, _ ->
                 val delta = position - down
                 val action = if (touchedKeys != currentKeys) DockRelease.Cancel else track.release(
                     position.x, position.y, delta.x, delta.y, height * track.density, swipe != null)
@@ -168,7 +168,7 @@ private fun HostAppleDockBody(track: HostDockTrack, items: List<ModuleDockItem>,
     fun centerX() = track.mirror(motion.centerPx) + if (track.rtl) -motion.flexOffsetPx else motion.flexOffsetPx
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { coordinates = it; member?.updateCoordinates(it) }
-        .glassGestureOwnership().then(highlight.gestureModifier).then(motion.modifier)) {
+        .glassGestureOwnership().then(motion.gestureModifier(highlight))) {
         Box(Modifier.fillMaxSize().graphicsLayer {
             translationX = panelOffset()
             scaleX = panelScale()

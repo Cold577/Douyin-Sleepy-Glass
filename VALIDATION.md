@@ -622,6 +622,13 @@ No hosted workflow is configured for this initial source publication. Contributo
 - APK `outputs/0.4.3.4-release/SleepyLiquid-0.4.3.4.apk` 为 2,786,359 字节，SHA-256 `C989803470F044194C07F96007E63276C07F5603DC6977068F81D6A9AAEAF549`。
 - ADB 未检测到设备。Android 17 的 410300 接入与各控件行为、快捷按钮和第三台手机实际渲染仍需验证。
 
+## SleepyLiquid 0.5.0.36 / code 197 — Apple/Glasmio 右侧控件 — 2026-12-13
+
+- 右侧点赞、评论、收藏、分享的原生图标形状保留为 1:1 前景，玻璃主体改为 Glasmio 圆形控件表面，移除旧轮廓玻璃和双层描边。头像、音乐、关注加号与整体缩放逻辑不变。
+- 固定复合构建同步到 Glasmio 0.1.6，依赖坐标从 0.1.4 更新为 0.1.6；底栏适配新的 NavigationTabMotion 停止回调和 gestureModifier(highlight) 接口。Windows 构建的 SFCompose 资产任务通过构建参数指定 Python 3.12。
+- 验证命令：`./gradlew.bat :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --console=plain`（Glasmio 0.1.6 API 适配通过；最终源码完成后将复跑并补充退出码与测试统计）。
+- ADB 当前未接入设备；右侧控件视觉、始终半透明、按压反馈、底栏切换流畅度、玻璃渲染、帧率、功耗和温度仍需真机验收。
+
 ## 0.4.3.5 / code 149 — 41.2 评论结构兜底与首页控件修复
 
 - 评论区 Header、Sheet 和输入容器在资源 ID 不可用时改用 `CommentNestedLayout` 父子结构定位。诊断摘要记录 `resolver` 与实际控件 ID，便于后续判断资源映射或结构兜底是否生效。

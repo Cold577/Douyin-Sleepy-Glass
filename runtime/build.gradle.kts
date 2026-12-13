@@ -17,7 +17,7 @@ kotlin {
         androidMain.dependencies {
             api("androidx.compose.runtime:runtime:1.12.1")
             api("androidx.compose.ui:ui:1.12.1")
-            api("io.github.neoruaa.glasmio:glasmio-glass:0.1.4")
+            api("io.github.neoruaa.glasmio:glasmio-glass:0.1.6")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
             implementation("io.github.kyant0:shapes:1.2.1")
             api("androidx.compose.material3:material3:1.5.0-rc01")
