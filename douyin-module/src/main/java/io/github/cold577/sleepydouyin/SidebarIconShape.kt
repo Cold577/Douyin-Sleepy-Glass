@@ -92,17 +92,17 @@ internal class SidebarIconShape(internal val icon: SidebarIcon) : Shape, LiquidG
                 cubicTo(21.91f, 5.77f, 17.47f, 1.75f, 11.98f, 1.75f)
             }
             SidebarIcon.Collect -> {
-                moveTo(12f, .6f)
-                lineTo(14.56f, 8.48f)
-                lineTo(22.84f, 8.48f)
-                lineTo(16.14f, 13.35f)
-                lineTo(18.7f, 21.22f)
-                lineTo(12f, 16.35f)
-                lineTo(5.3f, 21.22f)
-                lineTo(7.86f, 13.35f)
-                lineTo(1.16f, 8.48f)
-                lineTo(9.44f, 8.48f)
-                close()
+                moveTo(11.82f, 1.45f)
+                cubicTo(11.94f, 1.19f, 12.06f, 1.19f, 12.18f, 1.45f)
+                cubicTo(14.5f, 6.53f, 17.12f, 8.62f, 22.7f, 9.4f)
+                cubicTo(23.68f, 9.54f, 24.02f, 10.4f, 23.14f, 11.25f)
+                cubicTo(19.12f, 15.13f, 18.03f, 17.62f, 18.88f, 21.4f)
+                cubicTo(19.13f, 22.5f, 18.42f, 23.13f, 17.44f, 22.6f)
+                cubicTo(12.02f, 19.71f, 11.98f, 19.71f, 6.56f, 22.6f)
+                cubicTo(5.58f, 23.13f, 4.87f, 22.5f, 5.12f, 21.4f)
+                cubicTo(5.97f, 17.62f, 4.88f, 15.13f, .86f, 11.25f)
+                cubicTo(-.02f, 10.4f, .32f, 9.54f, 1.3f, 9.4f)
+                cubicTo(6.88f, 8.62f, 9.5f, 6.53f, 11.82f, 1.45f)
             }
             SidebarIcon.Share -> {
                 moveTo(13.2f, 3.2f)

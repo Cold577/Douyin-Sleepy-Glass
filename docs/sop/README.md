@@ -13,8 +13,8 @@
 
 ## 当前项目基线
 
-- 根目录 Kotlin/Gradle 工程当前为 `0.5.0.37`、`versionCode 198`，包名为 `io.github.cold577.sleepyliquid`，使用现代 libxposed API 102。
-- Release 脚本当前从 Gradle 配置读取 `0.5.0.37` 和 `198` 作为包身份断言。版本更新时必须同步 Gradle 配置并验证输出包身份。
+- 根目录 Kotlin/Gradle 工程当前为 `0.5.0.38`、`versionCode 199`，包名为 `io.github.cold577.sleepyliquid`，使用现代 libxposed API 102。
+- Release 脚本当前从 Gradle 配置读取 `0.5.0.38` 和 `199` 作为包身份断言。版本更新时必须同步 Gradle 配置并验证输出包身份。
 
 ## 变更记录
 
