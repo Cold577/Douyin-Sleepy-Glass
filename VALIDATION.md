@@ -626,7 +626,7 @@ No hosted workflow is configured for this initial source publication. Contributo
 
 - 右侧点赞、评论、收藏、分享的原生图标形状保留为 1:1 前景，玻璃主体改为 Glasmio 圆形控件表面，移除旧轮廓玻璃和双层描边。头像、音乐、关注加号与整体缩放逻辑不变。
 - 固定复合构建同步到 Glasmio 0.1.6，依赖坐标从 0.1.4 更新为 0.1.6；底栏适配新的 NavigationTabMotion 停止回调和 gestureModifier(highlight) 接口。Windows 构建的 SFCompose 资产任务通过构建参数指定 Python 3.12。
-- 验证命令：`./gradlew.bat :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --console=plain`（Glasmio 0.1.6 API 适配通过；最终源码完成后将复跑并补充退出码与测试统计）。
+- 最终验证命令 `./gradlew.bat :douyin-module:testDebugUnitTest :runtime:assemble :runtime:testAndroidHostTest :sample:assembleDebug :douyin-module:assembleDebug --console=plain` 退出码 0，构建耗时 5m 23s，277 个任务；模块 25 项测试全部通过，0 失败、0 错误、0 跳过。PR CI 的 Unit tests 与 Assemble debug APK 均通过。
 - ADB 当前未接入设备；右侧控件视觉、始终半透明、按压反馈、底栏切换流畅度、玻璃渲染、帧率、功耗和温度仍需真机验收。
 
 ## 0.4.3.5 / code 149 — 41.2 评论结构兜底与首页控件修复
