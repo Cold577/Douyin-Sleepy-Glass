@@ -456,9 +456,12 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
     nativePress: HostDockPress?, lightweight: Boolean, commentDark: Boolean) {
     val signal = remember { BackdropContentSignal() }
     // Custom recording draws source pixels into the backdrop ONLY; the empty leaf is transparent.
-    val record: ContentDrawScope.() -> Unit = remember(image) {
+    // Read the current frame before keying the draw closure. Same-sized copied bitmaps can
+    // reuse wrappers, so keying the State object alone can leave stale pixels in the backdrop.
+    val currentFrame = image.value
+    val record: ContentDrawScope.() -> Unit = remember(currentFrame) {
         {
-            image.value?.let { frame ->
+            currentFrame?.let { frame ->
                 drawImage(frame, dstSize = IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1)))
             }
         }
