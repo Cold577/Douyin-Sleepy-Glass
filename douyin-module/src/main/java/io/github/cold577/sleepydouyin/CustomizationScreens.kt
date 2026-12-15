@@ -643,17 +643,17 @@ private fun ColumnScope.BottomSettings(state: ModuleAppState) {
 private fun ColumnScope.SidebarSettings(state: ModuleAppState, openMaterial: () -> Unit) {
     SectionHeading("液态组件")
     SettingsCard {
-        OptionSwitch(state, "右侧组件玻璃", "四个操作图标使用 Glasmio 液态玻璃材质，头像和音乐封面可单独设置；始终半透明开启时保留半透明轮廓。", "sidebar_glass")
+        OptionSwitch(state, "右侧组件玻璃", "点赞、评论、收藏和分享使用半透明图标；头像和音乐封面的玻璃边框可单独设置。", "sidebar_glass")
         SettingsDivider()
         OptionNumber(state, "图标大小", LayoutOptions.SIDEBAR_ICON_SCALE, 70, 130, 5, unit = "%",
-            description = "点赞、评论、收藏和分享图标共用一个尺寸，默认 ${LayoutOptions.DEFAULT_SIDEBAR_ICON_PERCENT}%。半透明轮廓跟随各控件图标。", slider = true)
+            description = "四个操作图标共用一个尺寸，默认 ${LayoutOptions.DEFAULT_SIDEBAR_ICON_PERCENT}%。靠近计数时会限制大小。", slider = true)
         SettingsDivider()
         val material = if (state.option("render_translucent_only") == "true") "始终半透明" else when (state.option("material_finish")) {
             "frosted" -> "磨砂玻璃"
             "gaussian" -> "高斯模糊"
             else -> "液态玻璃"
         }
-        SettingsLink("玻璃材质", "当前：$material · 与顶栏、底栏共用", openMaterial)
+        SettingsLink("玻璃材质", "当前：$material · 用于头像和音乐边框", openMaterial)
     }
     SectionHeading("操作确认")
     SettingsCard {

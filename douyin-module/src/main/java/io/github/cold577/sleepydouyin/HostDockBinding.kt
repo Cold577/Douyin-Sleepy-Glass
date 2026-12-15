@@ -68,11 +68,10 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         val target = targets.getOrNull(index)
         val accepted = target?.takeIf { it.isAttachedToWindow && it.isEnabled }?.performClick() == true
         lastClick = "tabIndex=$index attached=${target?.isAttachedToWindow == true} accepted=$accepted"
-        afterAction()
+        if (compact || accepted && catalog.none { it.first === target && it.second == selectedLabel }) afterAction()
     }
     private val publish: () -> Unit = {
-        publisher?.takeIf { it.isAttachedToWindow && it.isEnabled }?.performClick()
-        afterAction()
+        if (publisher?.takeIf { it.isAttachedToWindow && it.isEnabled }?.performClick() == true) afterAction()
     }
     fun update(appearance: ModuleSettings.Appearance, force: Boolean = false) {
         settings = appearance; pane?.setAppearance(appearance); refresh(force)
@@ -102,7 +101,7 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
     fun refresh(force: Boolean = false) {
         if (closed) return
         val now = SystemClock.uptimeMillis()
-        if (!force && now - lastRead < 120) return
+        if (!force && now - lastRead < 120 && (compact || !bottomSelectionChanged())) return
         lastRead = now
         val nodes = descendants(native)
         val knownLabels = if (compact) DouyinModule.NAV_LABELS else NAVIGATION_LABELS
@@ -111,10 +110,11 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
                 .takeWhile { parent -> parent !== native }.all { parent -> parent.visibility == View.VISIBLE && parent.alpha > 0f }
             else it.javaClass.simpleName == "BottomTab" && it.isShown }
             .mapNotNull { target ->
-                val label = descendants(target).filterIsInstance<TextView>()
+                val labels = descendants(target).filterIsInstance<TextView>()
+                val label = labels
                     .firstOrNull { it.id == (if (compact) hostIds.topLabel else hostIds.bottomLabel) &&
                         it.text.toString().trim() in knownLabels }
-                    ?: descendants(target).filterIsInstance<TextView>().firstOrNull { it.text.toString().trim() in knownLabels }
+                    ?: labels.firstOrNull { it.text.toString().trim() in knownLabels }
                     ?: return@mapNotNull null
                 val text = label.text.toString().trim()
                 if (text.isEmpty()) null else Triple(target, text, label)
@@ -262,8 +262,9 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         publisher = if (compact || !settings.flag("publish_button")) null else if (profileButton) profile else nodes.firstOrNull {
             it.javaClass.name == "com.ss.android.ugc.aweme.tools.external.hometab.bottom.PublishButton" }
         val style = settings.option("bottom_style")
+        val badgeCandidates = if (compact) emptyList() else nodes.filter { it.id == hostIds.unreadBadge || isBadgeNode(it) }
         val items = window.map { (target, label, _) ->
-            val badge = if (compact) null else readBadge(target, now)
+            val badge = if (compact) null else readBadge(target, badgeCandidates, now)
             val icon = if (compact || style == "text") -1 else when (label) {
                 "首页" -> 0; "商城", "团购" -> 4; "朋友" -> 8; "消息" -> 5; "我" -> 6; else -> 0
             }
@@ -299,40 +300,51 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         .put("panePresented", pane?.view?.visibility == View.VISIBLE)
         .put("nativeAlpha", native.alpha)
         .put("lastClick", lastClick)
-    private fun readBadge(target: View, now: Long): BadgeState? {
+    private fun bottomSelectionChanged(): Boolean {
+        var candidate: String? = null
+        for ((target, label, text) in catalog) {
+            if ((!target.isSelected && !text.isSelected) || target.alpha <= 0f || !target.isShown) continue
+            if (candidate != null) return false
+            candidate = label
+        }
+        return candidate != null && candidate != selectedLabel
+    }
+
+    private fun isBadgeNode(node: View): Boolean {
+        val name = node.javaClass.simpleName
+        return node is TextView && node.text?.toString()?.trim()?.matches(BADGE_COUNT) == true ||
+            name.contains("Badge", ignoreCase = true) || name.contains("RedDot", ignoreCase = true) ||
+            name.contains("RedPoint", ignoreCase = true)
+    }
+
+    private fun readBadge(target: View, candidates: List<View>, now: Long): BadgeState? {
         val visibleToNative: (View) -> Boolean = { node ->
             generateSequence<View>(node) { it.parent as? View }
                 .takeWhile { it !== native }.all { it.visibility == View.VISIBLE && it.alpha > 0f }
         }
-        fun isBadgeNode(node: View) = node !== target &&
-            (node is TextView && node.text?.toString()?.trim()?.matches(Regex("[1-9][0-9]{0,2}\\+?")) == true ||
-                node.javaClass.simpleName == "DuxBadgeView" ||
-                node.javaClass.simpleName.contains("Badge", true) ||
-                node.javaClass.simpleName.contains("RedDot", true) ||
-                node.javaClass.simpleName.contains("RedPoint", true))
         // The mapped resource can move between Douyin builds. Fall back to a small visible
         // dot/counter inside the tab so the red dot survives resource drift. Some layouts
         // keep DuxBadgeView beside the tab instead of under it, so also map a visible badge
         // by its on-screen overlap with the friend/navigation target.
-        val badge = descendants(target).firstOrNull { node ->
+        val children = descendants(target)
+        val badge = children.firstOrNull { node ->
             node.id == hostIds.unreadBadge && visibleToNative(node)
-        } ?: descendants(target).firstOrNull { node ->
-            node !== target && visibleToNative(node) && Rect().let { node.getGlobalVisibleRect(it) } &&
-                isBadgeNode(node)
-        } ?: descendants(native).firstOrNull { node ->
+        } ?: children.firstOrNull { node ->
+            node !== target && isBadgeNode(node) && visibleToNative(node) && Rect().let { node.getGlobalVisibleRect(it) }
+        } ?: candidates.firstOrNull { node ->
             node.id == hostIds.unreadBadge && visibleToNative(node) &&
                 overlapsNavigationTarget(node, target)
-        } ?: descendants(native).firstOrNull { node ->
+        } ?: candidates.firstOrNull { node ->
             node.id == hostIds.unreadBadge && visibleToNative(node) &&
                 containsNavigationTarget(node, target)
-        } ?: descendants(native).firstOrNull { node ->
-            visibleToNative(node) && isBadgeNode(node) &&
+        } ?: candidates.firstOrNull { node ->
+            node !== target && isBadgeNode(node) && visibleToNative(node) &&
                 Rect().let { node.getGlobalVisibleRect(it); it.width() > 0 && it.height() > 0 } &&
                 overlapsNavigationTarget(node, target)
         }
         if (badge == null) return null
         val text = (badge as? TextView)?.text?.toString()?.trim()
-        val positive = text?.matches(Regex("[1-9][0-9]{0,2}\\+?")) == true
+        val positive = text?.matches(BADGE_COUNT) == true
         val active = text.isNullOrEmpty() || positive
         val previous = unread[target]
         if (active) return (previous ?: BadgeState(now, 0, null).also { unread[target] = it }).apply {
@@ -401,6 +413,7 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
 
     private companion object {
         val NAVIGATION_LABELS = setOf("首页", "商城", "朋友", "消息", "我", "团购")
+        val BADGE_COUNT = Regex("[1-9][0-9]{0,2}\\+?")
         // A page switch can leave every channel item invisible for a few frames.
         const val TRANSITION_GRACE_MS = 600L
     }

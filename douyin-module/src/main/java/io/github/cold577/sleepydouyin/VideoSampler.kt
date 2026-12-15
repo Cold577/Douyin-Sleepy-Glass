@@ -77,12 +77,8 @@ internal class VideoSampler(private val root: View, private val report: (String)
     private var swipeResumeAt = 0L
     private var feedDragging = false
     private var feedSettlesAt = 0L
-    /**
-     * Set while a finger is on the Dock. Background reads stay suspended until the adapter
-     * confirms the settled destination; explicit pulses restore them immediately.
-     */
     private var dockGestureActive = false
-    private var dockQuiet = false
+    private var dockQuietUntil = 0L
     private val inFlight: Int get() = producerSlots.values.sumOf { slots -> slots.count { it.busy } }
     private var framePending = false
     private var dirty = false
@@ -131,14 +127,16 @@ internal class VideoSampler(private val root: View, private val report: (String)
      */
     private val liveRecheck: Runnable = Runnable {
         capture()
-        if (liveTranslucent && !handler.hasCallbacks(liveRecheck)) handler.postDelayed(liveRecheck, 250L)
+        if (liveTranslucent && !dockSamplingPaused() && !handler.hasCallbacks(liveRecheck)) {
+            handler.postDelayed(liveRecheck, 250L)
+        }
     }
     private val frame = Choreographer.FrameCallback { time ->
         framePending = false
-        if (active && root.hasWindowFocus()) {
+        if (active && root.hasWindowFocus() && !dockSamplingPaused()) {
             val commentOnly = panes.size == 1 && panes.first().name == "comment-sheet"
             val samplingHz = if (commentOnly) GlassFrameRate.commentSamplingHz(root)
-                else if (dockQuiet || dockGestureActive) 0f else GlassFrameRate.captureSamplingHz(root)
+                else GlassFrameRate.captureSamplingHz(root)
             val frameNs = (1_000_000_000.0 / samplingHz).toLong()
             if (time + 500_000L < nextFrameTime) {
                 if (commentOnly) {
@@ -305,21 +303,24 @@ internal class VideoSampler(private val root: View, private val report: (String)
         request()
     }
     fun onHostDraw() {
-        // Every pane, the Dock band included, keeps receiving backdrop ticks while a
-        // finger stays on the bar. The glass has to follow the page underneath it.
         dirty = true
         request()
     }
 
-    /**
-     * Suspend background reads while the Dock owns a switch. The adapter later confirms
-     * the settled destination; pulses remain explicit so the pane is not left stale.
-     */
-    fun dockGesture(active: Boolean) {
-        if (dockGestureActive == active) return
-        dockGestureActive = active
-        if (active) dockQuiet = true
+    fun dockGesture(held: Boolean) {
+        if (dockGestureActive == held) return
+        dockGestureActive = held
+        if (held) cancelScheduled() else deferDockSampling()
     }
+
+    fun deferDockSampling() {
+        dockQuietUntil = SystemClock.uptimeMillis() + DOCK_SWITCH_SETTLE_MS
+        nextFrameTime = 0L
+        cancelScheduled()
+        request()
+    }
+
+    private fun dockSamplingPaused(): Boolean = dockGestureActive || SystemClock.uptimeMillis() < dockQuietUntil
 
     private fun cancelScheduled() {
         handler.removeCallbacks(next)
@@ -340,7 +341,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
         publishedInputs.clear()
         feedDragging = false; feedSettlesAt = 0L; swipeInFeed = false; swipeResumeAt = 0L
         dockGestureActive = false
-        dockQuiet = false
+        dockQuietUntil = 0L
         pulseUntil = 0
         carouselDragging = false
         carouselSettlesAt = 0
@@ -355,7 +356,6 @@ internal class VideoSampler(private val root: View, private val report: (String)
         if (Looper.myLooper() != Looper.getMainLooper()) { handler.post { pulse() }; return }
         if (!active || !root.hasWindowFocus()) return
         pulseUntil = SystemClock.uptimeMillis() + 420
-        dockQuiet = false
         request()
     }
     fun stopBurst() {
@@ -374,7 +374,13 @@ internal class VideoSampler(private val root: View, private val report: (String)
         request()
     }
     fun request() {
-        if (!active || framePending || panes.isEmpty() || !root.hasWindowFocus() || isCarouselMoving() || playbackBackdropHeld) return
+        if (!active || framePending || panes.isEmpty() || !root.hasWindowFocus() || isCarouselMoving() ||
+            playbackBackdropHeld || dockGestureActive) return
+        val dockDelay = dockQuietUntil - SystemClock.uptimeMillis()
+        if (dockDelay > 0L) {
+            if (!handler.hasCallbacks(next)) handler.postDelayed(next, dockDelay)
+            return
+        }
         if (liveTranslucent) {
             if (!handler.hasCallbacks(liveRecheck)) handler.postDelayed(liveRecheck, 250L)
             return
@@ -506,7 +512,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
 
     private fun capture() {
         if (!active || !root.hasWindowFocus() || isCarouselMoving() || playbackBackdropHeld ||
-            renderingSuppressed() || dockQuiet) return
+            renderingSuppressed() || dockSamplingPaused()) return
         refreshSources()
         val jobs = jobs()
         if (jobs.isEmpty()) return
@@ -686,7 +692,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
                         // PixelCopy completes between sampling ticks. Publish the new
                         // comment frame immediately when its scene still matches,
                         // instead of displaying the previous frame for another tick.
-                        if (commentOnly && sources.size == 1 && sceneCurrent) {
+                        if (commentOnly && sources.size == 1 && sceneCurrent && !dockSamplingPaused()) {
                             publish(jobs, sceneMedia, scene, liveScene)
                         }
                         request()
@@ -730,4 +736,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
         } else if (dirty || SystemClock.uptimeMillis() < pulseUntil) request()
     }
 
+    companion object {
+        const val DOCK_SWITCH_SETTLE_MS = 80L
+    }
 }

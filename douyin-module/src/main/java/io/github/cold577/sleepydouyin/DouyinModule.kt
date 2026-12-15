@@ -1,7 +1,9 @@
 package io.github.cold577.sleepydouyin
 
 import android.app.Activity
+import android.app.Dialog
 import android.graphics.Rect
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -10,6 +12,8 @@ import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.view.MotionEvent
+import android.view.Window
+import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.TextView
 import io.github.libxposed.api.XposedModule
@@ -27,7 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class DouyinModule : XposedModule() {
     private val adapters = WeakHashMap<Activity, HostGlassAdapter>()
     private var reportedAttach = false
-    private val frameRates = WeakHashMap<Activity, GlassFrameRate>()
+    private val frameRates = WeakHashMap<View, GlassFrameRate>()
     private val activeChats = WeakHashMap<Any, WeakReference<Activity>>()
     private val hookedCallbacks = ConcurrentHashMap.newKeySet<Method>()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -66,20 +70,43 @@ class DouyinModule : XposedModule() {
             log(Log.WARN, TAG, "player event registration unavailable; initial samples only", it)
         }
         runCatching {
-            GlassFrameRate.hookViewRateVotes { method ->
+            if (Build.VERSION.SDK_INT >= 35) {
+                val method = View::class.java.getMethod("setRequestedFrameRate", Float::class.javaPrimitiveType)
                 hook(method).intercept { chain ->
                     val view = chain.thisObject as? View
-                    val activity = view?.context as? Activity
-                    if (view == null || activity == null || !frameRates.contains(activity)) {
+                    if (view == null || !view.isAttachedToWindow || Looper.myLooper() != Looper.getMainLooper()) {
                         return@intercept chain.proceed()
                     }
-                    runCatching {
-                        frameRates[activity]?.apply()
-                    }.onFailure { log(Log.WARN, TAG, "host frame-rate vote reassert failed", it) }
-                    chain.proceed()
+                    val requested = chain.args[0] as Float
+                    val replacement = frameRates[view.rootView]?.overrideViewVote(view, requested)
+                    if (replacement == null) chain.proceed() else chain.proceed(arrayOf<Any>(replacement))
                 }
             }
         }.onFailure { log(Log.WARN, TAG, "host per-view frame-rate interception unavailable", it) }
+        runCatching {
+            hook(Window::class.java.getMethod("setAttributes", WindowManager.LayoutParams::class.java)).intercept { chain ->
+                val result = chain.proceed()
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    val decor = (chain.thisObject as? Window)?.peekDecorView()
+                    frameRates[decor]?.reassert()
+                }
+                result
+            }
+        }.onFailure { log(Log.WARN, TAG, "window frame-rate change observation unavailable", it) }
+        runCatching {
+            hook(Dialog::class.java.getMethod("show")).intercept { chain ->
+                val result = chain.proceed()
+                val dialog = chain.thisObject as? Dialog
+                if (dialog != null && dialog.isShowing && dialog.context.packageName == TARGET) {
+                    requestWindowRate(dialog.window, restoreOnDetach = true)
+                }
+                result
+            }
+            hook(Dialog::class.java.getDeclaredMethod("onStop")).intercept { chain ->
+                restoreWindowRate((chain.thisObject as? Dialog)?.window)
+                chain.proceed()
+            }
+        }.onFailure { log(Log.WARN, TAG, "dialog frame-rate observation unavailable", it) }
         runCatching {
             val presenter = Class.forName("com.ss.android.ugc.aweme.feed.search_article.nativecard.LongArticleMiniAppCardPresenter", false, param.classLoader)
             val getView = presenter.getMethod("getView")
@@ -107,9 +134,7 @@ class DouyinModule : XposedModule() {
         hook(Activity::class.java.getDeclaredMethod("onResume")).intercept { chain ->
             val result = chain.proceed()
             val activity = chain.thisObject as? Activity
-            if (activity?.packageName == TARGET) runCatching {
-                frameRates.getOrPut(activity) { GlassFrameRate(activity.window) }.apply()
-            }.onFailure { log(Log.WARN, TAG, "window frame-rate request unavailable", it) }
+            if (activity?.packageName == TARGET) requestWindowRate(activity.window)
             if (activity != null && activity.javaClass.name in HOME_ACTIVITIES) {
                 runCatching {
                     val host = activity.packageManager.getPackageInfo(TARGET, 0)
@@ -158,7 +183,7 @@ class DouyinModule : XposedModule() {
         }
         hook(Activity::class.java.getDeclaredMethod("onPause")).intercept { chain ->
             val activity = chain.thisObject as? Activity
-            runCatching { frameRates[activity]?.restore() }
+            restoreWindowRate(activity?.window)
             runCatching { adapters[activity]?.pause() }.onFailure { log(Log.ERROR, TAG, "adapter pause failed", it) }
             chain.proceed()
         }
@@ -172,31 +197,40 @@ class DouyinModule : XposedModule() {
         }
         hook(View::class.java.getDeclaredMethod("performClick")).intercept { chain ->
             val view = chain.thisObject as? View
-                val adapter = view?.let { owner ->
-                    runCatching { adapters.entries.firstOrNull { entry -> entry.key === owner } }.getOrNull()
-                }?.value
-            val suppressed = adapter != null && adapter.consumeActionClick(view)
-            if (suppressed) adapter?.settleDockSwitch()
-            if (suppressed) true else chain.proceed()
+            if (view == null || Looper.myLooper() != Looper.getMainLooper()) return@intercept chain.proceed()
+            val root = view.rootView
+            val adapter = adapters.entries.firstOrNull { it.key.window.peekDecorView() === root }?.value
+            if (adapter?.consumeActionClick(view) == true) true else chain.proceed()
         }
         hook(Activity::class.java.getDeclaredMethod("onDestroy")).intercept { chain ->
             val activity = chain.thisObject as? Activity
-            runCatching { frameRates.remove(activity)?.restore() }
+            restoreWindowRate(activity?.window)
             runCatching { adapters.remove(activity)?.close() }.onFailure { log(Log.ERROR, TAG, "adapter cleanup failed", it) }
             chain.proceed()
         }
         hook(Activity::class.java.getDeclaredMethod("onWindowFocusChanged", Boolean::class.javaPrimitiveType)).intercept { chain ->
             val result = chain.proceed()
             val activity = chain.thisObject as? Activity
-            if (activity?.packageName == TARGET) runCatching {
-                if (chain.args[0] == true) frameRates.getOrPut(activity) { GlassFrameRate(activity.window) }.apply()
-                else frameRates[activity]?.restore()
-            }.onFailure { log(Log.WARN, TAG, "window frame-rate transition unavailable", it) }
+            if (chain.args[0] == true) frameRates[activity?.window?.peekDecorView()]?.reassert()
             runCatching {
                 adapters[activity]?.onWindowFocus(chain.args[0] == true)
             }.onFailure { log(Log.ERROR, TAG, "adapter focus transition failed", it) }
             result
         }
+    }
+
+    private fun requestWindowRate(window: Window?, restoreOnDetach: Boolean = false) {
+        if (window == null || Looper.myLooper() != Looper.getMainLooper()) return
+        runCatching {
+            frameRates.getOrPut(window.decorView) {
+                GlassFrameRate(window, onDetached = if (restoreOnDetach) ({ restoreWindowRate(window) }) else null)
+            }.apply()
+        }.onFailure { log(Log.WARN, TAG, "window frame-rate request unavailable", it) }
+    }
+
+    private fun restoreWindowRate(window: Window?) {
+        if (Looper.myLooper() != Looper.getMainLooper()) return
+        runCatching { frameRates.remove(window?.peekDecorView())?.restore() }
     }
 
     private fun reportRuntime(message: String) {
@@ -301,6 +335,7 @@ class DouyinModule : XposedModule() {
                     if (playerPostPending.compareAndSet(false, true)) mainHandler.post {
                         playerPostPending.set(false)
                         val changed = sourceChangePending.getAndSet(false)
+                        if (changed) frameRates.values.forEach { it.reassert() }
                         for (adapter in adapters.values.toList()) runCatching {
                             adapter.pulse(changed)
                         }.onFailure { log(Log.WARN, TAG, "source event handling failed", it) }

@@ -25,11 +25,7 @@ class MainActivity : ComponentActivity() {
         ModuleSettings.exposeSettingsToHost(this)
         FrameworkSettingsPublisher.start(application)
         FrameworkSettingsPublisher.refresh()
-        window.decorView.post {
-            if (!isDestroyed && hasWindowFocus()) {
-                glassFrameRate.apply()
-            }
-        }
+        glassFrameRate.apply()
     }
     override fun onDestroy() {
         glassFrameRate.restore()
@@ -41,6 +37,6 @@ class MainActivity : ComponentActivity() {
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) glassFrameRate.apply() else glassFrameRate.restore()
+        if (hasFocus) glassFrameRate.reassert()
     }
 }

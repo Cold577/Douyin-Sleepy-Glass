@@ -16,10 +16,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.*
@@ -32,8 +32,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -130,6 +132,9 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     private val commentDark = mutableStateOf(false)
     private val drawer = mutableStateOf<List<ChannelAction>?>(null)
     private val sidebarButtons = mutableStateOf<List<SidebarIconBounds>>(emptyList())
+    private val drawnSidebarIcons = HashMap<SidebarIcon, SidebarIconBounds>(4)
+    val requiresBackdrop: Boolean
+        get() = name != FEED_SIDEBAR_PANE || sidebarButtons.value.any { !it.icon.isActionGlyph }
     private val backgrounds = LinkedHashMap<View, Drawable>()
     private var visible = false
     private var closed = false
@@ -166,7 +171,8 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         clipToPadding = false
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         visibility = View.INVISIBLE
-        setContent { PaneMaterial(image, appearance.dark, separate, dock, settings, drawer, sidebarButtons, name, nativePress, lightweight.value, commentDark.value) }
+        setContent { PaneMaterial(image, appearance.dark, separate, dock, settings, drawer, sidebarButtons, name, nativePress,
+            lightweight.value, commentDark.value, ::sidebarIconDrawn) }
     }
     private val touchCarrier = if (name == "bottom" || name == "top-channels") DockTouchCarrier(activity).apply {
         tag = "sleepy-independent-pane-$name-carrier"
@@ -269,9 +275,21 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         // The host scan runs several times per second. Do not invalidate Compose
         // when the native controls and their global geometry have not moved.
         if (sidebarButtons.value == next && region == bounds) return
+        drawnSidebarIcons.entries.removeAll { it.value !in next }
         sidebarButtons.value = next
         place(bounds)
     }
+
+    private fun sidebarIconDrawn(button: SidebarIconBounds) {
+        if (closed || sidebarButtons.value.none { it == button }) return
+        if (drawnSidebarIcons.put(button.icon, button) != button) {
+            container.postInvalidateOnAnimation()
+        }
+    }
+
+    fun hasDrawnSidebarIcon(icon: SidebarIcon): Boolean = drawnSidebarIcons[icon]?.let { drawn ->
+        drawn.replacesNative && sidebarButtons.value.any { it == drawn }
+    } == true
 
     /** Anchor geometry and optical recording bounds are deliberately separate. */
     fun syncPlacement() {
@@ -398,11 +416,16 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
 
     fun reset() {
         if (closed) return
+        if (name == FEED_SIDEBAR_PANE && !requiresBackdrop) {
+            clearBackdrop()
+            return
+        }
         if (visible) visibleResets++
         view.visibility = View.INVISIBLE
         restoreNativeFills()
         visible = false
         image.value = null
+        drawnSidebarIcons.clear()
         lastBitmap = null // Published bitmaps are released by Compose/GC, never recycled while GPU may use them.
     }
 
@@ -422,46 +445,39 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.SidebarNativeGlyph(mask: SidebarGlyphMask, accent: Int,
-    backdrop: io.github.neoruaa.glasmio.glass.render.Backdrop, lightweightTint: Color) {
-    val body = remember(mask) { mask.body.asImageBitmap() }
-    val rim = remember(mask) { mask.rim.asImageBitmap() }
-    val glyphShape = remember(mask) { SidebarIconShape(mask.icon) }
-    Box(Modifier.matchParentSize()
-        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
-            drawImage(body, dstOffset = IntOffset.Zero,
-                dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1),
-                    size.height.roundToInt().coerceAtLeast(1)),
-                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
-        }) {
-        ModuleGlasmioSurface(modifier = Modifier.matchParentSize(), backdrop = backdrop,
-            shape = { glyphShape },
-            material = NavigationGlassMaterial.RegularSmall, lightweightTint = lightweightTint,
-            navigationSurfaceColor = if (accent == 0) null else Color(accent).copy(alpha = .52f))
-    }
-    Canvas(Modifier.matchParentSize()) {
-        val target = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1))
-        val filter = androidx.compose.ui.graphics.ColorFilter.tint(if (accent == 0) Color.White else Color(accent))
-        drawImage(body, dstSize = target, alpha = .22f, colorFilter = filter)
-        drawImage(rim, dstSize = target, alpha = .72f, colorFilter = filter)
-    }
+private fun androidx.compose.foundation.layout.BoxScope.SidebarVectorGlyph(icon: SidebarIcon, accent: Int, onDrawn: () -> Unit) {
+    val shape = remember(icon) { SidebarIconShape(icon) }
+    Box(Modifier.matchParentSize().drawWithCache {
+        val inset = .4.dp.toPx()
+        val path = Path()
+        path.addPath(
+            shape.contourPath(
+                androidx.compose.ui.geometry.Size((size.width - inset * 2).coerceAtLeast(0f),
+                    (size.height - inset * 2).coerceAtLeast(0f)), density
+            ),
+            androidx.compose.ui.geometry.Offset(inset, inset),
+        )
+        val tint = if (accent == 0) Color(0xFF30363D) else Color(accent)
+        val fill = Brush.verticalGradient(listOf(tint.copy(alpha = .49f), tint.copy(alpha = .43f)), endY = size.height)
+        val rim = Brush.verticalGradient(listOf(Color.White.copy(alpha = .62f), Color.White.copy(alpha = .33f)), endY = size.height)
+        val width = .55.dp.toPx()
+        onDrawBehind {
+            drawPath(path, fill)
+            drawPath(path, rim, style = Stroke(width))
+            onDrawn()
+        }
+    })
 }
 
 @Composable
 private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separate: Boolean,
     dock: State<PaneDockSpec?>, settings: State<ModuleSettings.Appearance>,
     drawer: State<List<ChannelAction>?>, sidebarButtons: State<List<SidebarIconBounds>>, name: String,
-    nativePress: HostDockPress?, lightweight: Boolean, commentDark: Boolean) {
+    nativePress: HostDockPress?, lightweight: Boolean, commentDark: Boolean, sidebarIconDrawn: (SidebarIconBounds) -> Unit) {
     val signal = remember { BackdropContentSignal() }
-    // Custom recording draws source pixels into the backdrop ONLY; the empty leaf is transparent.
-    // Read the current frame before keying the draw closure. Same-sized copied bitmaps can
-    // reuse wrappers, so keying the State object alone can leave stale pixels in the backdrop.
-    val currentFrame = image.value
-    val record: ContentDrawScope.() -> Unit = remember(currentFrame) {
+    val record: ContentDrawScope.() -> Unit = remember(image) {
         {
-            currentFrame?.let { frame ->
+            image.value?.let { frame ->
                 drawImage(frame, dstSize = IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1)))
             }
         }
@@ -499,7 +515,12 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
         ),
     ) {
         Box(Modifier.fillMaxSize()) {
-        if (!lightweight && (name != "comment-sheet" || CommentFinish.from(options).samplesBackdrop)) {
+        val samplesBackdrop = when (name) {
+            FEED_SIDEBAR_PANE -> sidebarButtons.value.any { !it.icon.isActionGlyph }
+            "comment-sheet" -> CommentFinish.from(options).samplesBackdrop
+            else -> true
+        }
+        if (!lightweight && samplesBackdrop) {
             Box(Modifier.fillMaxSize().graphicsLayer().notifyBackdropDraw(signal).layerBackdrop(backdrop))
         }
         val spec = dock.value
@@ -512,7 +533,8 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
             ) {
                 val density = LocalDensity.current
                 val lightweightTint = Color.White.copy(alpha = if (isDark) .24f else .30f)
-                sidebarButtons.value.forEach { (icon, button, accent, foreground, avatarOpening, mask) ->
+                sidebarButtons.value.forEach { sidebarButton ->
+                    val (icon, button, accent, foreground, avatarOpening, showNative) = sidebarButton
                     key(icon) {
                         val cutoutPath = remember(foreground, avatarOpening, button.topLeft) {
                             val cutouts = listOfNotNull(foreground, avatarOpening)
@@ -532,14 +554,14 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                                     clipPath(cutoutPath, ClipOp.Difference) { this@drawWithContent.drawContent() }
                             }
                         ) {
-                            // A thin ring reads from its refracted edge alone. A solid glyph needs
-                            // the control-lens body and its shadow, otherwise the shape disappears
-                            // into the feed behind it and the icon looks unrendered.
-                            // Every glyph here is a compact surface, so all take RegularSmall: the
-                            // pane is measured to the union of the buttons with no optical room, and
-                            // Medium's 24dp/0.6 shadow cannot fit, which read as a dark band on the
-                            // edge of each icon.
-                            if (mask != null) SidebarNativeGlyph(mask, accent, sampled, lightweightTint)
+                            if (icon.isActionGlyph && !showNative) {
+                                SidebarVectorGlyph(icon, accent) { sidebarIconDrawn(sidebarButton) }
+                            } else if (!icon.isActionGlyph) {
+                                val shape = remember(icon) { NavigationGlassOutlineShape(SidebarIconShape(icon)) }
+                                ModuleGlasmioSurface(Modifier.matchParentSize(), sampled, { shape },
+                                    NavigationGlassMaterial.RegularSmall, lightweightTint = lightweightTint,
+                                    lightweightRimAlpha = .52f)
+                            }
                         }
                     }
                 }

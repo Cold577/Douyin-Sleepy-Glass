@@ -35,6 +35,7 @@ import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.ui.NavigationTabMotion
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -137,8 +138,13 @@ private fun HostAppleDockBody(track: HostDockTrack, items: List<ModuleDockItem>,
                 scope.launch { panelDrag.snapTo(amount.x) }
             })
     }
-    LaunchedEffect(motion, selected, keys, activation) {
+    LaunchedEffect(motion, selected, keys) {
         if (!motion.isDragging) motion.moveTo(track.center(selected), track.lensWidth)
+    }
+    LaunchedEffect(motion, activation) {
+        if (activation == 0) return@LaunchedEffect
+        delay(320L)
+        if (!motion.isDragging) motion.moveTo(track.center(currentSelected), track.lensWidth)
     }
 
     val trackLayer = rememberLayerBackdrop()

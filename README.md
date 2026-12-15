@@ -4,10 +4,10 @@
 
 <p><strong>抖音 · 液态玻璃模块</strong></p>
 
-<p>把 Glasmio 的液态玻璃材质带进抖音：顶栏、底栏、右侧操作、头像、评论面板与设置界面共用一套玻璃语言。</p>
+<p>为抖音的顶栏、底栏、头像和评论区加入 Glasmio 液态玻璃，右侧操作使用半透明轮廓。</p>
 
 <p>
-  <a href="docs/release-notes-v0.5.0.38.md"><img src="https://img.shields.io/badge/version-0.5.0.38-7C3AED?style=flat-square" alt="Version"></a>
+  <a href="#本次更新"><img src="https://img.shields.io/badge/source-0.5.0.40-7C3AED?style=flat-square" alt="Source version"></a>
   <a href="https://github.com/Cold577/Douyin-Sleepy-Glass/releases/latest"><img src="https://img.shields.io/badge/release-download-16A34A?style=flat-square&logo=github" alt="Release"></a>
   <a href="https://github.com/Cold577/Douyin-Sleepy-Glass/actions/workflows/ci.yml"><img src="https://github.com/Cold577/Douyin-Sleepy-Glass/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="#兼容性"><img src="https://img.shields.io/badge/Android-13%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android"></a>
@@ -16,7 +16,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="License"></a>
 </p>
 
-<p><code>0.5.0.38 / code 199</code> · <code>io.github.cold577.sleepyliquid</code></p>
+<p><code>0.5.0.40 / code 201</code> · <code>io.github.cold577.sleepyliquid</code></p>
 
 </div>
 
@@ -37,7 +37,7 @@
 
 ## 简介
 
-SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。它不修改抖音安装包，而是通过宿主适配层识别当前页面的顶栏、底栏、右侧操作和媒体区域，再用 Glasmio 0.1.6 在上面绘制液态玻璃材质。
+SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。宿主适配层识别当前页面的导航、右侧操作和媒体区域，支持 Glasmio 0.1.6 液态玻璃、半透明控件和沉浸布局。
 
 - **跟着内容变化**：背景来自当前视频、图片或页面区域，不是固定壁纸。
 - **原生交互保留**：菜单、频道、底栏、点赞、评论、收藏、分享等真实动作仍由抖音原生控件处理。
@@ -52,24 +52,23 @@ SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。�
 |---|---|
 | **顶栏** | 菜单、搜索、频道胶囊；紧凑与单频道布局；频道抽屉、逐项隐藏、排序和入口保留 |
 | **底栏 Dock** | 图标＋文字、仅图标、仅文字、分组四种样式；跟手拖动、弹簧回弹、高度与边距调节；未读红点；自定义按钮图片；发布圆钮替换为个人主页 |
-| **右侧操作** | 头像液态环与关注加号；点赞、评论、收藏、分享用图标轮廓玻璃控件承载原生图标；70%–130% 缩放，默认 70% |
+| **右侧操作** | 头像与音乐玻璃环。点赞、评论、收藏、分享共用统一图标尺寸，可在 70%–130% 间缩放，默认 70% |
 | **评论面板** | 磨砂、液态、半透明、不透明四种背景；半屏与全屏圆角；输入栏圆角半透明 |
 | **沉浸显示** | 状态栏和底部手势区独立开关；底部上滑可临时唤出系统导航 |
+| **高刷新率** | 抖音前台页面和弹窗请求设备支持的同分辨率最高 120 Hz 档位，宿主更新窗口刷新策略后会重提 |
 | **内容入口** | 推荐条、合集、听抖音、音乐面板、作者日常等入口可独立隐藏或保留 |
 | **设置** | Glasmio 风格列表与底栏；主页搜索；外观材质、界面布局、内容显示、交互体验、全局重置分组；撤销与恢复默认 |
 | **诊断** | 宿主接入状态、抖音版本识别、可选本地诊断导出、第三方许可查看 |
 
 顶栏保留菜单与搜索。频道抽屉开启时，紧凑 Dock 或单频道布局的首格可以打开抽屉；多频道分离布局提供独立的抽屉圆钮。底部快捷动作与独立个人入口合用一个胶囊，同时保留各自点击目标。
 
-## 0.5.0.38 更新
+## 本次更新
 
-本版恢复上一版收藏控件的厚玻璃观感：
+- 点赞、评论、收藏、分享采用深灰半透明填充与细亮边。收藏使用有棱角的五角星，计数与点击仍由抖音处理。
+- 底栏跟随原生选中项，手势松开后合并页面扫描与背景采样，玻璃图层随新画面重绘并复用图层对象。
+- 抖音前台页面、弹窗和模块设置窗口请求高刷。背景采样上限为 60 Hz，窗口实际刷新率由系统决定，视频帧率取决于片源和播放器。
 
-- 收藏轮廓恢复圆角厚玻璃五角星，不再使用直边几何五角星。
-- CPU 裁剪与 Glasmio 光学渲染继续使用同一图标专属轮廓。
-- 原生遮罩捕获、独立玻璃主体、120Hz 投票拦截和右侧缩放保持不变。
-
-完整说明见 [v0.5.0.38 更新记录](docs/release-notes-v0.5.0.38.md)，更早的版本节点见 [v0.5.0.37 更新记录](docs/release-notes-v0.5.0.37.md)。
+已发布版本说明见 [v0.5.0.38 更新记录](docs/release-notes-v0.5.0.38.md)。
 
 ## 兼容性
 
@@ -86,7 +85,7 @@ SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。�
 
 ## 安装
 
-从 [GitHub Releases](https://github.com/Cold577/Douyin-Sleepy-Glass/releases/latest) 获取最新 APK；发布页同时提供 `sha256sums.txt`。
+从 [GitHub Releases](https://github.com/Cold577/Douyin-Sleepy-Glass/releases/latest) 获取最新已发布的 APK 和 `sha256sums.txt`。页面顶部版本号对应当前源码，已发布版本以 Releases 页面为准。
 
 1. 安装 APK。
 2. 在 LSPosed 中启用 **SleepyLiquid**，作用域只勾选抖音。
@@ -162,10 +161,9 @@ Release 默认执行 R8 混淆、资源瘦身、arm64 ABI 限定、zipalign、V2
 
 ## 验证状态
 
-- 当前源码版本：`0.5.0.38` / code `199`，包名 `io.github.cold577.sleepyliquid`。
-- 0.5.0.38 待完成 Glasmio 0.1.6 下的运行库与模块测试、Debug APK 构建；Release 签名与包身份验收在合并后由 Release workflow 执行。
+- 当前源码版本为 `0.5.0.40` / code `201`，包名为 `io.github.cold577.sleepyliquid`。
 - 设置界面已在 realme RMX6688 / Android 17 上完成实机截图；抖音内的视觉、交互、帧率、功耗和温度验收仍待补充。
-- 完整记录见 [VALIDATION.md](VALIDATION.md)，来源固定信息见 [provenance/runtime-import.json](provenance/runtime-import.json)。
+- 本次验证见 [0.5.0.40 验证记录](douyin-module/docs/2026-12-15-high-refresh-and-sidebar.md)，早期验证见 [VALIDATION.md](VALIDATION.md)，来源固定信息见 [provenance/runtime-import.json](provenance/runtime-import.json)。
 
 这里的 60 Hz、90 Hz、120 Hz 指背景采样上限或窗口刷新请求，不代表实测稳定帧率。
 

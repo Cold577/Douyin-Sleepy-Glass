@@ -114,6 +114,8 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     private val interactionTrace = org.json.JSONArray()
     private var lastInteractionGeometry = ""
     private var scanDue = Long.MAX_VALUE
+    private var dockScanNotBefore = 0L
+    private var scanDeferredForDock = false
     private var watchedPagers: List<ViewGroup> = emptyList()
     private var pagerGeometry = 0L
     private var settleUntil = 0L
@@ -124,8 +126,10 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     private val settleScan = Runnable { scheduleScan(0) }
     private val scan = Runnable {
         scanDue = Long.MAX_VALUE
-        if (active) {
-            if (sampler.isCarouselMoving()) scheduleScan(150) else {
+        if (dockTouch) scanDeferredForDock = true
+        else if (active) {
+            if (SystemClock.uptimeMillis() < dockScanNotBefore) scheduleScan(0)
+            else if (sampler.isCarouselMoving()) scheduleScan(150) else {
                 val start = SystemClock.elapsedRealtimeNanos()
                 lastScanAt = SystemClock.uptimeMillis()
                 runCatching { discover() }.onFailure { saveStatus("discover failed: $it") }
@@ -163,9 +167,8 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         // hidden state in the same frame.
         bottomBinding?.syncNativePresentation()
         channelBinding?.syncNativePresentation()
-        if (previousDestination != bottomBinding?.selectedDestination() || previousChannel != channelBinding?.selectedChannel) {
-            scheduleScan(0)
-        }
+        if (previousDestination != bottomBinding?.selectedDestination()) settleDockSwitchNow()
+        else if (previousChannel != channelBinding?.selectedChannel) scheduleScan(0)
         if (topPanes.isNotEmpty()) topLayout.updateForeground(topIsDark())
         topPanes.values.forEach { it.syncPlacement() }
         bottom?.syncPlacement()
@@ -214,6 +217,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
 
     // Also called from sampling ticks: video Surface updates need not invalidate the host view tree.
     private fun watchSources() {
+        if (dockTouch || SystemClock.uptimeMillis() < dockScanNotBefore) return
         var geometry = 17L
         fun mix(value: Int) { geometry = geometry * 31 + value }
         for (pager in watchedPagers) {
@@ -237,11 +241,13 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     }
 
     private fun settleDockSwitchNow() {
-        sampler.pulse()
-        settleUntil = SystemClock.uptimeMillis() + 650
-        scheduleScan(80)
+        if (!active) return
+        val now = SystemClock.uptimeMillis()
+        dockScanNotBefore = now + VideoSampler.DOCK_SWITCH_SETTLE_MS
+        scheduleScan(0)
         handler.removeCallbacks(settleScan)
-        for (delay in longArrayOf(180, 650)) handler.postDelayed(settleScan, delay)
+        handler.postDelayed(settleScan, 240L)
+        sampler.deferDockSampling()
     }
 
     private fun topIsDark(): Boolean = topAppearance.dark.value
@@ -345,6 +351,8 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         handler.removeCallbacks(scan)
         handler.removeCallbacks(settleScan)
         scanDue = Long.MAX_VALUE
+        dockScanNotBefore = 0L
+        scanDeferredForDock = false
         sampler.pause()
         frameMetrics.pause()
         systemNavigation.setCommentStatus(false)
@@ -398,11 +406,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         }
     }
 
-    override fun settleDockSwitch() {
-        if (!active) return
-        if (Looper.myLooper() != Looper.getMainLooper()) { handler.post { settleDockSwitch() }; return }
-        settleDockSwitchNow()
-    }
     override fun stopBurst() { sampler.stopBurst() }
 
     override fun touch(event: MotionEvent): Boolean {
@@ -473,8 +476,15 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                         .put("version", BuildConfig.VERSION_NAME).put("events", interactionTrace).toString(2))
                 }
                 touchHeld = false
+                val releasedDock = dockTouch
                 dockTouch = false
-                sampler.dockGesture(false)
+                if (releasedDock) {
+                    val resumeAt = SystemClock.uptimeMillis() + VideoSampler.DOCK_SWITCH_SETTLE_MS
+                    dockScanNotBefore = maxOf(dockScanNotBefore, resumeAt)
+                    if (scanDeferredForDock) scheduleScan(0)
+                    scanDeferredForDock = false
+                    sampler.dockGesture(false)
+                }
                 commentTouch = false
                 if (carouselGesture) { sampler.carouselMotion(false); scheduleScan(32) }
                 if (verticalGesture && verticalFromFeed) {
@@ -720,13 +730,17 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
 
     private fun scheduleScan(delay: Long) {
         if (!active) return
-        val due = SystemClock.uptimeMillis() + delay
+        if (dockTouch) {
+            scanDeferredForDock = true
+            return
+        }
+        val due = maxOf(SystemClock.uptimeMillis() + delay, dockScanNotBefore)
         if (handler.hasCallbacks(scan)) {
             if (scanDue <= due) return
             handler.removeCallbacks(scan)
         }
         scanDue = due
-        handler.postDelayed(scan, delay)
+        handler.postAtTime(scan, due)
     }
 
     private fun discover() {
@@ -898,10 +912,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             if (bottomBinding?.native !== native) {
                 bottomBinding?.close()
                 val backdrop = bottomContainer.findViewById<View>(hostIds.bottomBackdrop)
-                bottomBinding = HostDockBinding(native, pane, false, backdrop) {
-                    scheduleScan(0)
-                    sampler.pulse()
-                }
+                bottomBinding = HostDockBinding(native, pane, false, backdrop) { settleDockSwitchNow() }
             }
             bottomBinding?.update(appearance, force = true)
         } }
@@ -1215,7 +1226,8 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 ModuleSettings.reportFeedLayout(activity, layoutReport)
             }
         }
-        val currentPanes = activeTopPanes + listOfNotNull(bottom, drawer.pane, feedSidebar.pane, commentAppearance.pane)
+        val currentPanes = activeTopPanes + listOfNotNull(bottom, drawer.pane,
+            feedSidebar.pane?.takeIf { it.requiresBackdrop }, commentAppearance.pane)
         val paneBounds = currentPanes.associateWith { it.bounds() }
         fun outsideBars(node: View): Boolean = (title == null || !within(node, title)) &&
             (bottomBar == null || !within(node, bottomBar)) && node.id != hostIds.bottomMask &&
@@ -1313,8 +1325,10 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 .put("bottom", feed.optJSONObject("paneFrames")?.optJSONObject("bottom")?.optString("status") ?: "-")
                 .put("top", runtime.first)
             feed.put("recentPages", JSONObject(recentRuntimeScenes))
-            val outcome = ModuleSettings.reportRuntime(activity, runtime.first, runtime.second, framework, sampler.completed.toLong(), feed.toString())
-            traceStartup("report_runtime=$outcome")
+            HostAppearanceReader.reportRuntime(activity, runtime.first, runtime.second, framework, sampler.completed.toLong(),
+                feed.toString()) { outcome ->
+                if (active) traceStartup("report_runtime=$outcome")
+            }
         }
         if (sourceChanged || paneChanged) {
             if (appearance.diagnostics) runCatching {
