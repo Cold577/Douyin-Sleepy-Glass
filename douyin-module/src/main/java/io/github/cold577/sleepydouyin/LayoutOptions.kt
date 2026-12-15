@@ -67,6 +67,8 @@ internal object LayoutOptions {
     const val BOTTOM_ICON_SCALE = "bottom_icon_scale"
     const val DEFAULT_BOTTOM_ICON_PERCENT = 80
     const val GLASS_UPDATE_RATE = "glass_update_rate"
+    const val GLASS_TINT_COLOR = "glass_tint_color"
+    const val ACCENT_COLOR = "accent_color"
 
     fun sidebarIconScaleToMigrate(savedValue: String?, alreadyMigrated: Boolean): String? = when {
         alreadyMigrated -> null
@@ -80,11 +82,12 @@ internal object LayoutOptions {
         "drawer_order" to "", "bottom_style" to "both", "bottom_height" to "62", "bottom_offset" to "0",
         BOTTOM_ICON_SCALE to DEFAULT_BOTTOM_ICON_PERCENT.toString(),
         "hidden_bottom" to "", "label_overrides" to "{}", "material_mode" to "auto", "settings_theme" to "auto",
+        GLASS_TINT_COLOR to "8B96A3",
         "material_finish" to "liquid", "material_blur" to "-1", "material_refraction" to "100",
         "material_dispersion" to "50", "dock_haptics" to "true",
         "render_swipe_saver" to "false", "render_translucent_only" to "false",
         GLASS_UPDATE_RATE to GlassUpdateRate.Display.key,
-        "publish_button" to "true", "selected_accent" to "false", "accent_color" to "FE2C55",
+        "publish_button" to "true", "selected_accent" to "false", ACCENT_COLOR to "",
         "control_drop" to "false", "publish_as_profile" to "false", "dock_icon_revision" to "0",
         "shortcut_enabled" to "false", "shortcut_action" to "share",
         "sidebar_glass" to "true", "sidebar_avatar" to "true", "sidebar_like" to "true",
@@ -111,6 +114,7 @@ internal object LayoutOptions {
     fun normalized(key: String, raw: String): String = when (key) {
         GLASS_UPDATE_RATE -> GlassUpdateRate.from(raw).key
         "material_mode" -> GlassColorMode.from(raw).key
+        GLASS_TINT_COLOR, ACCENT_COLOR -> rgbHex(raw) ?: defaults.getValue(key)
         else -> numericRanges[key]?.let { range ->
             (raw.toLongOrNull() ?: defaults.getValue(key).toLong()).coerceIn(range.first.toLong(), range.last.toLong()).toString()
         } ?: raw.take(4096)
@@ -119,12 +123,14 @@ internal object LayoutOptions {
     fun number(options: Map<String, String>, key: String, min: Int, max: Int) =
         (value(options, key).toIntOrNull() ?: defaults.getValue(key).toInt()).coerceIn(min, max)
     fun ordered(options: Map<String, String>, key: String) = value(options, key).split('|').filter { it.isNotBlank() }.distinct()
-    fun accentHex(value: String): String? = value.trim().removePrefix("#").uppercase(java.util.Locale.ROOT)
+    fun rgbHex(value: String): String? = value.trim().removePrefix("#").uppercase(java.util.Locale.ROOT)
+        .let { if (it.length == 8 && it.startsWith("FF")) it.substring(2) else it }
         .takeIf { it.length == 6 && it.all { c -> c in '0'..'9' || c in 'A'..'F' } }
-    fun accent(options: Map<String, String>): Color {
-        val hex = accentHex(value(options, "accent_color")) ?: defaults.getValue("accent_color")
-        return Color(android.graphics.Color.parseColor("#$hex"))
-    }
+    fun rgbColor(value: String): Color? = rgbHex(value)?.toIntOrNull(16)?.let { Color(0xFF000000.toInt() or it) }
+
+    fun navigationAccent(options: Map<String, String>, dark: Boolean): Color =
+        (if (value(options, "selected_accent") == "true") rgbColor(value(options, ACCENT_COLOR)) else null)
+            ?: if (dark) Color(0xFFB8B8B8) else Color(0xFF5F5F5F)
     fun renamed(options: Map<String, String>, label: String): String = runCatching {
         JSONObject(value(options, "label_overrides")).optString(label).trim().take(8).ifBlank { label }
     }.getOrDefault(label)

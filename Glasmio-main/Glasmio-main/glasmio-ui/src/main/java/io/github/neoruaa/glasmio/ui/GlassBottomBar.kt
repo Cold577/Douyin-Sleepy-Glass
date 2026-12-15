@@ -122,6 +122,7 @@ private data class NavigationSurfaceGeometry(
 )
 
 internal val LocalLiquidTabScale = staticCompositionLocalOf { { 1f } }
+internal val LocalLiquidTabIconSize = staticCompositionLocalOf { ExpandedNavigationIconSize }
 
 /** Shared compact icon endpoint for the bottom navigation and its adjacent search control. */
 val CompactBottomControlIconSize = 28.dp
@@ -653,12 +654,10 @@ fun <T> GlasmioNavigationBar(
         val lensSourceAccentModifier = remember(lensSourceAccentFilter) {
             Modifier.graphicsLayer(colorFilter = lensSourceAccentFilter)
         }
-        val visibleTabContentScale = remember {
-            { 1f }
-        }
-        val lensSourceTabContentScale = remember(selectionPressProgressState, compactState) {
+        val visibleTabContentScale = LocalLiquidTabScale.current
+        val lensSourceTabContentScale = remember(selectionPressProgressState, visibleTabContentScale) {
             {
-                lerp(1f, 1.16f, selectionPressProgressState.value)
+                visibleTabContentScale() * lerp(1f, 1.16f, selectionPressProgressState.value)
             }
         }
         val selectedContentLateScaleProvider: () -> Float = remember {
@@ -1307,7 +1306,7 @@ private fun <T> NavigationTabContent(
         symbol = item.symbol,
         contentDescription = item.contentDescription,
         tint = if (selected) selectedIconTint ?: colors.accent else colors.content,
-        size = ExpandedNavigationIconSize,
+        size = LocalLiquidTabIconSize.current,
         fontSize = 16.sp,
         weight = FontWeight.Medium,
         fontFeatureSettings = "'ss16' 1",

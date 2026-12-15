@@ -125,7 +125,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     private val separate: Boolean = false, val appearance: PaneAppearance = PaneAppearance(),
     private val nativePress: HostDockPress? = null, private val sampleOwner: View? = null,
     initialLightweight: Boolean = false, private val fillCommentContainer: Boolean = name == "comment-sheet",
-    private val preserveNativeFills: Boolean = false) {
+    private val preserveNativeFills: Boolean = false, private val navigationDark: State<Boolean>? = null) {
     private val owner = PaneOwner()
     private val image = mutableStateOf<ImageBitmap?>(null)
     private val lightweight = mutableStateOf(initialLightweight)
@@ -177,7 +177,8 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         clipToPadding = false
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         visibility = View.INVISIBLE
-        setContent { PaneMaterial(image, appearance.dark, separate, dock, settings, drawer, sidebarButtons, name, nativePress,
+        setContent { PaneMaterial(image, navigationDark ?: appearance.dark, navigationDark != null,
+            separate, dock, settings, drawer, sidebarButtons, name, nativePress,
             lightweight.value, commentDark.value, ::sidebarIconDrawn) }
     }
     private val touchCarrier = if (name == "bottom" || name == "top-channels") DockTouchCarrier(activity, name == "bottom").apply {
@@ -477,14 +478,14 @@ private fun androidx.compose.foundation.layout.BoxScope.SidebarVectorGlyph(icon:
 }
 
 @Composable
-private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separate: Boolean,
+private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, sharedNavigationTone: Boolean, separate: Boolean,
     dock: State<PaneDockSpec?>, settings: State<ModuleSettings.Appearance>,
     drawer: State<List<ChannelAction>?>, sidebarButtons: State<List<SidebarIconBounds>>, name: String,
     nativePress: HostDockPress?, lightweight: Boolean, commentDark: Boolean, sidebarIconDrawn: (SidebarIconBounds) -> Unit) {
     val signal = remember { BackdropContentSignal() }
     val options = settings.value.options
-    val colorMode = GlassColorMode.from(LayoutOptions.value(options, "material_mode"))
-    val tint = rememberUpdatedState(colorMode.backdropTint)
+    val color = remember(options) { GlassColorChoice.from(options) }
+    val tint = rememberUpdatedState(color.backdropTint)
     val record: ContentDrawScope.() -> Unit = remember(image) {
         {
             image.value?.let { frame ->
@@ -495,16 +496,13 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
     }
     val backdrop = rememberLayerBackdrop(onDraw = record)
     val sampled = remember(backdrop) { backdrop.withContentSignal(signal) }
-    val isDark = colorMode.isDark {
-        when (name) {
-            "comment-sheet" -> commentDark
-            "bottom", "channel-drawer" -> dark.value
+    val isDark = color.isDark {
+        when {
+            name == "comment-sheet" -> commentDark
+            sharedNavigationTone || name == "bottom" || name == "channel-drawer" -> dark.value
             else -> true
         }
     }
-    // Preserve Glasmio's semantic accent and content roles. Glass surfaces adapt
-    // the ordinary foreground to their local backdrop while the selected accent
-    // remains the native blue unless the user explicitly overrides it.
     val colors = remember(isDark) { glasmioColorScheme(isDark) }
     val material = remember(isDark, options, separate, name) {
         (when {
@@ -514,14 +512,14 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
         }).configured(options)
     }
     val platterShape = remember { DockPlatterShape() }
-    val flatTint = colorMode.fixedTint(.50f) ?: translucentTint(isDark, .28f)
+    val flatTint = color.fixedTint(.50f) ?: translucentTint(isDark, .28f)
     GlasmioTheme(
         isDark = isDark,
         colorScheme = colors,
         appearance = GlassAppearance(
             reduceTransparency = lightweight,
             liquidGlassEnabled = !lightweight,
-            adaptiveColorScheme = colorMode.adaptive && name != "comment-sheet",
+            adaptiveColorScheme = color.adaptive && !sharedNavigationTone && name != "comment-sheet",
         ),
     ) {
         CompositionLocalProvider(LocalGlassOptions provides options, LocalModuleDark provides isDark,

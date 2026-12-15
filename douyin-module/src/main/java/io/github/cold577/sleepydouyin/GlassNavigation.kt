@@ -60,7 +60,7 @@ internal fun GlassNavigation(
     val search = remember { GlasmioTabItem<ModulePage?>(null, "搜索设置", SfSymbol.Search) }
     val expandedProgress = rememberUpdatedState(0f)
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
-    NavigationGlassPalette {
+    NavigationGlassPalette(LayoutOptions.navigationAccent(LocalGlassOptions.current, LocalModuleDark.current)) {
         GlasmioNavigationBarWithTrailingItem(
             items = items,
             trailingItem = search,

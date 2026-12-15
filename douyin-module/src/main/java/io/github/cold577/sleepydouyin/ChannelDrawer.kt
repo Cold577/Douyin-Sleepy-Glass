@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,7 +78,7 @@ internal class ChannelDrawer(private val activity: Activity, private val changed
     private var backRegistered = false
 
     fun toggle(anchor: Rect, items: List<ChannelAction>, settings: ModuleSettings.Appearance,
-        appearance: PaneAppearance = PaneAppearance()) {
+        appearance: PaneAppearance, navigationDark: State<Boolean>) {
         if (overlay != null) { if (closing) animate(open = true) else close(); return }
         val decor = activity.window.decorView as FrameLayout
         val density = decor.resources.displayMetrics.density
@@ -103,7 +104,8 @@ internal class ChannelDrawer(private val activity: Activity, private val changed
             panel.pivotX = (anchor.centerX() - origin[0] - x).toFloat().coerceIn(0f, width.toFloat())
             panel.pivotY = 0f
             panel.alpha = 0f
-            pane = GlassPane(panel, activity, "channel-drawer", separate = true, appearance = appearance).also { glass ->
+            pane = GlassPane(panel, activity, "channel-drawer", separate = true, appearance = appearance,
+                navigationDark = navigationDark).also { glass ->
                 glass.setAppearance(settings)
                 glass.setDrawer(items.map { item -> item.copy(click = { item.click(); close() }) })
             }
@@ -145,7 +147,7 @@ internal fun ChannelDrawerContent(items: List<ChannelAction>, backdrop: Backdrop
     lightweight: Boolean, options: Map<String, String>) {
     val colors = LocalGlassColors.current
     val shape = ContinuousRoundedRectangle(26.dp)
-    val accent = if (LayoutOptions.value(options, "selected_accent") == "true") LayoutOptions.accent(options) else colors.accent
+    val accent = LayoutOptions.navigationAccent(options, dark)
     CompositionLocalProvider(LocalModuleDark provides dark, LocalLightweightGlass provides lightweight) {
         Box(Modifier.fillMaxSize()) {
             ModuleGlasmioSurface(Modifier.matchParentSize(), backdrop, { shape },

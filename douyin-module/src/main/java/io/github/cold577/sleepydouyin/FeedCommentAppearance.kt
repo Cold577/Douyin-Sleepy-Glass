@@ -94,8 +94,7 @@ internal class FeedCommentAppearance(
             textDark != null -> textDark
             else -> resolved.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         }
-        val colorMode = GlassColorMode.from(settings.option("material_mode"))
-        val dark = colorMode.isDark { hostDark }
+        val dark = GlassColorChoice.from(settings.options).isDark { hostDark }
         val composer = resolveComposer(nodes, resolved)
         val host = composer?.let { findSharedHost(resolved, it.root) } ?: resolved
         composerRoot = composer?.root

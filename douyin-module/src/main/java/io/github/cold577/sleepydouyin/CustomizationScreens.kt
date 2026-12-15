@@ -512,10 +512,12 @@ internal fun ColumnScope.MaterialSettings(state: ModuleAppState) {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         SettingsDivider()
-        OptionChoices(state, "颜色模式", "material_mode", listOf("auto" to "自动（推荐）", "light" to "浅色", "dark" to "深色"))
-        Text("自动跟随页面明暗。深色固定使用黑色玻璃底色，浅色固定使用浅色玻璃底色。两种固定模式仍保留所选材质。",
+        OptionChoices(state, "颜色模式", "material_mode", listOf("auto" to "自动", "light" to "浅色", "dark" to "深色", "custom" to "自定义"))
+        Text("自动模式下，顶栏、底栏和频道抽屉统一跟随页面明暗。浅色、深色和自定义固定玻璃底色，仍保留所选材质。",
             Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SettingsDivider()
+        GlassTintSettings(state)
         SettingsDivider()
         OptionNumber(state, "模糊半径", "material_blur", -1, 30, unit = "dp", description = "−1 使用所选材质的默认半径", slider = true)
         if (finish != "gaussian") {
@@ -560,7 +562,7 @@ internal fun ColumnScope.MaterialSettings(state: ModuleAppState) {
     }
     SectionHeading("强调色")
     SettingsCard {
-        OptionSwitch(state, "使用选中强调色", "统一用于顶底栏、频道抽屉和分组入口", "selected_accent")
+        OptionSwitch(state, "使用选中强调色", "适用于顶底栏、频道抽屉和分组入口。关闭或未设置时使用灰色。", "selected_accent")
         if (state.option("selected_accent") == "true") {
             SettingsDivider()
             AccentColorSettings(state)

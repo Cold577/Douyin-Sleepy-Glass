@@ -7,7 +7,7 @@
 <p>为抖音的顶栏、底栏、头像和评论区加入 Glasmio 液态玻璃，右侧操作使用半透明轮廓。</p>
 
 <p>
-  <a href="#本次更新"><img src="https://img.shields.io/badge/source-0.5.0.43-7C3AED?style=flat-square" alt="Source version"></a>
+  <a href="#本次更新"><img src="https://img.shields.io/badge/source-0.5.0.44-7C3AED?style=flat-square" alt="Source version"></a>
   <a href="https://github.com/Cold577/Douyin-Sleepy-Glass/releases/latest"><img src="https://img.shields.io/badge/release-download-16A34A?style=flat-square&logo=github" alt="Release"></a>
   <a href="https://github.com/Cold577/Douyin-Sleepy-Glass/actions/workflows/ci.yml"><img src="https://github.com/Cold577/Douyin-Sleepy-Glass/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="#兼容性"><img src="https://img.shields.io/badge/Android-13%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android"></a>
@@ -16,7 +16,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="License"></a>
 </p>
 
-<p><code>0.5.0.43 / code 204</code> · <code>io.github.cold577.sleepyliquid</code></p>
+<p><code>0.5.0.44 / code 205</code> · <code>io.github.cold577.sleepyliquid</code></p>
 
 </div>
 
@@ -51,7 +51,7 @@ SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。�
 | 区域 | 能力 |
 |---|---|
 | **顶栏** | 菜单、搜索、频道胶囊；紧凑与单频道布局；频道抽屉、逐项隐藏、排序和入口保留 |
-| **底栏 Dock** | 图标＋文字、仅图标、仅文字、分组四种样式；跟手拖动、弹簧回弹、高度与边距调节；未读红点；自定义按钮图片；发布圆钮替换为个人主页 |
+| **底栏 Dock** | 图标＋文字、仅图标、仅文字、分组四种样式；图文整体缩放、跟手拖动、弹簧回弹、高度与边距调节；未读红点；自定义按钮图片；发布圆钮替换为个人主页 |
 | **右侧操作** | 头像与音乐玻璃环。点赞、评论、收藏、分享共用统一图标尺寸，可在 70%–130% 间缩放，默认 70% |
 | **评论面板** | 磨砂、液态、半透明、不透明四种背景；半屏与全屏圆角；输入栏圆角半透明 |
 | **沉浸显示** | 状态栏和底部手势区独立开关；底部上滑可临时唤出系统导航 |
@@ -64,15 +64,18 @@ SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。�
 
 ## 本次更新
 
+- 自动颜色模式下，抖音的顶栏、底栏和频道抽屉共用浅深色判断，各处仍采样自己的背景。
+- 普通液态底栏的默认图文尺寸接近直播预览，图标与文字随「底栏元素缩放」一起调整，不改变顶栏大小。
+- 玻璃底色与选中强调色可分别自定义，支持拖动取色或输入色值。关闭、未设置或清除强调色后，选中项显示灰色。
 - 固定浅色使用较薄的浅色染层，保留黑边和其他背景细节。取帧缺口的底色由宿主画面决定。
 - 按住或横拖抖音底栏时，玻璃背景持续采样。整页扫描仍在松手后执行。
 - 材质页新增「玻璃更新频率」，可选跟随全局刷新率、60、90 或 120 Hz。
-- 深色固定为黑色底色，浅色固定为浅色底色，自动模式按画面明暗选色。
+- 深色固定为黑色底色，浅色固定为浅色底色。
 - 抖音底栏可横向拖动并在松手时切换到目标标签，点击继续转发到原生标签。
 - 41.0.x–41.3.x 的小版本和同名不同 `versionCode` 构建按资源档案核验。资源变化时，能核对原生导航结构的首页可启用半透明底栏。
 - 模块首页区分进程未回报、已注入等待界面和已接入兼容底栏。
 
-已发布版本说明见 [v0.5.0.38 更新记录](docs/release-notes-v0.5.0.38.md)。
+当前源码的验证见 [0.5.0.44 验证记录](douyin-module/docs/2026-12-15-shared-navigation-colors.md)。已发布版本说明见 [v0.5.0.38 更新记录](docs/release-notes-v0.5.0.38.md)。
 
 ## 兼容性
 
@@ -108,7 +111,7 @@ SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。�
 | 页面 | 内容 |
 |---|---|
 | **首页** | 接入状态、设备与系统、抖音版本适配、打开抖音 / 重启抖音 |
-| **材质** | 玻璃外观（液态玻璃 / 磨砂玻璃 / 高斯模糊）、颜色模式、玻璃更新频率、模糊半径、折射强度、边缘色散、滑动省电、始终半透明、评论区背景 |
+| **材质** | 玻璃外观（液态玻璃 / 磨砂玻璃 / 高斯模糊）、颜色模式、玻璃底色和选中强调色取色、玻璃更新频率、模糊半径、折射强度、边缘色散、滑动省电、始终半透明、评论区背景 |
 | **设置** | 顶栏与频道、底栏 Dock、视频右侧按钮、内容入口、桌面图标、诊断 |
 | **关于** | 版本、作者、Glasmio 来源、第三方许可 |
 

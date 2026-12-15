@@ -73,11 +73,11 @@ private fun HostAppleDockBody(track: HostDockTrack, items: List<ModuleDockItem>,
     val colors = material.colors
     val flat = LocalLightweightGlass.current
     val options = LocalGlassOptions.current
-    val colorMode = GlassColorMode.from(LayoutOptions.value(options, "material_mode"))
+    val color = remember(options) { GlassColorChoice.from(options) }
     val refract = appearance.usesRefraction && !flat && LayoutOptions.value(options, "material_finish") != "gaussian"
     val haptics by rememberUpdatedState(LayoutOptions.value(options, "dock_haptics") == "true")
-    val selectedTint = if (LayoutOptions.value(options, "selected_accent") == "true") LayoutOptions.accent(options) else colors.accent
-    val accent = remember(selectedTint) { readableHostAccent(selectedTint, darkBackground = true) }
+    val selectedTint = LayoutOptions.navigationAccent(options, material.isDark)
+    val accent = remember(selectedTint, material.isDark) { readableHostAccent(selectedTint, material.isDark) }
     val currentKeys by rememberUpdatedState(keys)
     val currentSelected by rememberUpdatedState(selected)
     val select by rememberUpdatedState(onSelect)
@@ -183,7 +183,7 @@ private fun HostAppleDockBody(track: HostDockTrack, items: List<ModuleDockItem>,
         }) {
             if (member?.sharesSurface != true) {
                 val surface = if (flat) Modifier.background(
-                    colorMode.fixedTint(.50f) ?: translucentTint(material.isDark, .28f), Capsule())
+                    color.fixedTint(.50f) ?: translucentTint(material.isDark, .28f), Capsule())
                 else Modifier.layerBackdrop(trackLayer).navigationGlassBackground(backdrop, { Capsule() },
                     colors.container, appearance.usesBackdrop, innerShadows, isDark = material.isDark,
                     appearance = appearance, materialContext = material,

@@ -34,12 +34,14 @@ import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.ui.CompactBottomControlSize
 import io.github.neoruaa.glasmio.ui.GlasmioNavigationBar
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
+import io.github.neoruaa.glasmio.ui.LocalLiquidTabIconSize
 import io.github.neoruaa.glasmio.ui.LocalLiquidTabScale
 import io.github.neoruaa.glasmio.ui.NavigationBarSurfaceHeight
 
 internal const val DOCK_EDGE_MARGIN_DP = 20f
 internal const val DOCK_BOTTOM_GAP_DP = 8f
 internal const val DOCK_MAX_WIDTH_DP = 560f
+internal const val HOST_BOTTOM_TAB_ICON_DP = 21f
 
 internal fun hostBottomDockHeight(options: Map<String, String>): Float =
     LayoutOptions.number(options, "bottom_height", 45, 76).toFloat()
@@ -95,7 +97,7 @@ internal fun HostBottomDock(spec: PaneDockSpec, appearance: ModuleSettings.Appea
             HostDockActionGroup(accessories, height, backdrop, joinContact = !lightweight, elementScale = iconScale)
         }
     }
-    val accent = if (appearance.flag("selected_accent")) LayoutOptions.accent(appearance.options) else null
+    val accent = LayoutOptions.navigationAccent(appearance.options, LocalModuleDark.current)
     NavigationGlassPalette(accent) {
         if (lightweight) Row(modifier, verticalAlignment = Alignment.CenterVertically, content = row)
         else BottomNavigationContact(backdrop, modifier, content = row)
@@ -141,6 +143,7 @@ private fun HostGlasmioTabs(items: List<ModuleDockItem>, selected: Int, onSelect
     val badges = remember(badgeIndices) { mutableStateMapOf<Int, Rect>() }
     val badgeOrigin = remember { arrayOfNulls<LayoutCoordinates>(1) }
     CompositionLocalProvider(LocalGlasmioIconResolver provides resolver,
+        LocalLiquidTabIconSize provides HOST_BOTTOM_TAB_ICON_DP.dp,
         LocalLiquidTabScale provides { iconScale }) {
         Box(Modifier.fillMaxWidth()) {
             GlasmioNavigationBar(items = tabs, selectedKey = selected,

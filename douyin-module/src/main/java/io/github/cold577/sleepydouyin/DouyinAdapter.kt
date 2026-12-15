@@ -42,6 +42,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     private val diagnostics = RenderDiagnostics(activity.filesDir)
     private val frameMetrics = HostFrameMetrics(activity.window)
     private var appearance = HostAppearanceReader.last ?: ModuleSettings.Appearance()
+    private var glassColor = GlassColorChoice.from(appearance.options)
     private var settingsReady = HostAppearanceReader.last != null
     private var settingsEpoch = 0
     private var settingsLoadPending = false
@@ -60,6 +61,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             if (epoch != settingsEpoch) { loadSettings(); return@load }
             if (value != null) {
                 appearance = value
+                glassColor = GlassColorChoice.from(value.options)
                 settingsReady = true
                 scheduleScan(0)
             } else {
@@ -80,7 +82,14 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     private var reportedBottomLayout: Boolean? = null
     private var lastFeedLayoutReportAt = 0L
     private var lastFeedLayoutReport = ""
+    private val topAppearance = PaneAppearance(sampleMedia = false)
+    private val navigationTone = NavigationTone(topAppearance)
+    private val navigationDark = navigationTone.dark
     private var bottom: GlassPane? = null
+        set(value) {
+            field = value
+            navigationTone.bottom = value?.appearance
+        }
     private var bottomBinding: HostDockBinding? = null
     private var bottomUsesLayout = false
     private var channelBinding: HostDockBinding? = null
@@ -95,8 +104,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         val liveFeedPage: View?,
     )
     private var commentScene: CommentScene? = null
-    // All three top parts follow host channel chrome, never their individual media crops.
-    private val topAppearance = PaneAppearance(sampleMedia = false)
     private val topPanes = linkedMapOf<String, GlassPane>()
     private val top: GlassPane? get() = topPanes.values.firstOrNull()
     private var active = false
@@ -264,7 +271,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         if (!bottomLayoutOnly) sampler.deferDockSampling()
     }
 
-    private fun topIsDark(): Boolean = GlassColorMode.from(appearance.option("material_mode")).isDark { topAppearance.dark.value }
+    private fun topIsDark(): Boolean = glassColor.isDark { navigationDark.value }
 
     private fun updateCommentStatus() {
         systemNavigation.setCommentStatus(appearance.flag("comment_background") && commentAppearance.isVisible)
@@ -780,7 +787,8 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             bottomBinding?.close()
             bottom?.close()
             bottom = layout?.let {
-                GlassPane(it.container, activity, "bottom", initialLightweight = true, preserveNativeFills = true)
+                GlassPane(it.container, activity, "bottom", initialLightweight = true,
+                    preserveNativeFills = true, navigationDark = navigationDark)
             }
             bottomBinding = bottom?.let { pane ->
                 HostDockBinding(requireNotNull(layout).controls, pane, false) { settleDockSwitchNow() }
@@ -937,7 +945,8 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             if (!appearance.bottomGlass || !edgeLayout.hasHomeViewport()) edgeLayout.restore()
             bottomUsesLayout = usesLayout
             bottom = glassBottomContainer?.let {
-                GlassPane(it, activity, "bottom", it.indexOfChild(bottomControlBranch), preserveNativeFills = usesLayout)
+                GlassPane(it, activity, "bottom", it.indexOfChild(bottomControlBranch), preserveNativeFills = usesLayout,
+                    navigationDark = navigationDark)
             }
             paneChanged = true
         }
@@ -960,7 +969,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 val pane = topPanes.getOrPut(name) {
                     paneChanged = true
                     GlassPane(topContainer, activity, name, separate = true, appearance = topAppearance,
-                        nativePress = topLayout.motion(name))
+                        nativePress = topLayout.motion(name), navigationDark = navigationDark)
                 }
                 pane.place(region)
                 pane.setAppearance(appearance)
@@ -1004,7 +1013,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                         left += (8 * density).toInt()
                         right = left + (40 * density).toInt()
                     }
-                    drawer.toggle(anchor, channelBinding?.drawerItems().orEmpty(), appearance, topAppearance)
+                    drawer.toggle(anchor, channelBinding?.drawerItems().orEmpty(), appearance, topAppearance, navigationDark)
                 }) { scheduleScan(0); sampler.pulse() }
             }
         }

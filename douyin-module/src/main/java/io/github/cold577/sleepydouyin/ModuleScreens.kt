@@ -59,19 +59,24 @@ internal fun SleepyModuleApp(onAppearanceChanged: (Boolean) -> Unit) {
     val state = rememberModuleAppState()
     val lightweight = state.option("render_translucent_only") == "true"
     val settingsOptions = remember(state.options) { state.options + ("material_finish" to "liquid") }
-    val colorMode = GlassColorMode.from(state.option("material_mode"))
+    val glassColor = remember(state.options) { GlassColorChoice.from(state.options) }
     val systemDark = isSystemInDarkTheme()
-    val dark = colorMode.isDark { systemDark }
+    val custom = glassColor.mode == GlassColorMode.Custom
+    val dark = if (custom) when (state.option("settings_theme")) {
+        "dark" -> true
+        "light" -> false
+        else -> systemDark
+    } else glassColor.isDark { systemDark }
     val setDark: (Boolean) -> Unit = {
-        state.setOption("material_mode", if (it) "dark" else "light")
-        state.setOption("settings_theme", if (it) "dark" else "light")
+        val mode = if (it) "dark" else "light"
+        state.setOptions(if (custom) mapOf("settings_theme" to mode) else mapOf("material_mode" to mode, "settings_theme" to mode))
     }
     val colors = remember(dark) { glasmioColorScheme(dark, accent = Color(0xFF0091FF)) }
     LaunchedEffect(dark) { onAppearanceChanged(dark) }
     GlasmioTheme(
         isDark = dark,
         colorScheme = colors,
-        appearance = GlassAppearance(adaptiveColorScheme = colorMode.adaptive),
+        appearance = GlassAppearance(adaptiveColorScheme = glassColor.adaptive),
     ) {
         var pageId by rememberSaveable { mutableIntStateOf(state.preferences.getInt("ui_page", ModulePage.Home.id)) }
         val page = ModulePage.restore(pageId)

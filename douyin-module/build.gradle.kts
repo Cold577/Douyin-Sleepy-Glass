@@ -24,8 +24,8 @@ android {
         applicationId = "io.github.cold577.sleepyliquid"
         minSdk = 33
         targetSdk = 35
-        versionCode = 204
-        versionName = "0.5.0.43"
+        versionCode = 205
+        versionName = "0.5.0.44"
         ndk {
             abiFilters += "arm64-v8a"
         }

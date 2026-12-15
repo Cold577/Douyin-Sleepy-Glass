@@ -290,10 +290,7 @@ internal fun ModuleSleepyDock(
     val ordinaryTint = if (demoGeometry) glassColors.content
         else if (sampledLuma == null) selectionColors.unselectedContent
         else if (materialDark) Color.White else Color.Black
-    // Glasmio keeps blue as its native selected accent. The module option
-    // substitutes a custom hue; disabling it returns to Glasmio's default.
-    val requestedSelectionTint = if (LayoutOptions.value(options, "selected_accent") == "true")
-        LayoutOptions.accent(options) else glassColors.accent
+    val requestedSelectionTint = LayoutOptions.navigationAccent(options, materialContext.isDark)
     val selectedContentTint = when {
         // The native selected lens is always a darkened refractive layer. Its
         // glyphs must therefore derive contrast from that lens, not from the raw

@@ -1,5 +1,6 @@
 package io.github.cold577.sleepydouyin
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import org.junit.Assert.assertEquals
@@ -7,6 +8,30 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class LayoutOptionsTest {
+    @Test
+    fun pickerNormalizesRgbAndOpaqueArgb() {
+        assertEquals("8C2A75", LayoutOptions.rgbHex(" #ff8c2a75 "))
+        assertEquals("8C2A75", LayoutOptions.rgbHex("#8c2a75"))
+        assertNull(LayoutOptions.rgbHex("#808C2A75"))
+        assertNull(LayoutOptions.rgbHex("#8Y2A75"))
+        assertEquals("", LayoutOptions.normalized(LayoutOptions.ACCENT_COLOR, "invalid"))
+        assertEquals(LayoutOptions.defaults.getValue(LayoutOptions.GLASS_TINT_COLOR),
+            LayoutOptions.normalized(LayoutOptions.GLASS_TINT_COLOR, "invalid"))
+    }
+
+    @Test
+    fun navigationUsesGrayWithoutAnEnabledValidAccent() {
+        val grayOnLight = Color(0xFF5F5F5F)
+        val grayOnDark = Color(0xFFB8B8B8)
+        val enabled = mapOf("selected_accent" to "true")
+        assertEquals(grayOnLight, LayoutOptions.navigationAccent(emptyMap(), dark = false))
+        assertEquals(grayOnDark, LayoutOptions.navigationAccent(enabled, dark = true))
+        assertEquals(grayOnLight, LayoutOptions.navigationAccent(enabled + (LayoutOptions.ACCENT_COLOR to "invalid"), dark = false))
+        assertEquals(grayOnDark, LayoutOptions.navigationAccent(mapOf(LayoutOptions.ACCENT_COLOR to "FE2C55"), dark = true))
+        assertEquals(Color(0xFFFE2C55),
+            LayoutOptions.navigationAccent(enabled + (LayoutOptions.ACCENT_COLOR to "FE2C55"), dark = true))
+    }
+
     @Test
     fun missingIconScaleUsesTheNewDefault() {
         assertEquals(70, LayoutOptions.number(emptyMap(), LayoutOptions.SIDEBAR_ICON_SCALE, 70, 130))
