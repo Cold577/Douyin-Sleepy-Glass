@@ -7,7 +7,7 @@
 <p>为抖音的顶栏、底栏、头像和评论区加入 Glasmio 液态玻璃，右侧操作使用半透明轮廓。</p>
 
 <p>
-  <a href="#本次更新"><img src="https://img.shields.io/badge/source-0.5.0.42-7C3AED?style=flat-square" alt="Source version"></a>
+  <a href="#本次更新"><img src="https://img.shields.io/badge/source-0.5.0.43-7C3AED?style=flat-square" alt="Source version"></a>
   <a href="https://github.com/Cold577/Douyin-Sleepy-Glass/releases/latest"><img src="https://img.shields.io/badge/release-download-16A34A?style=flat-square&logo=github" alt="Release"></a>
   <a href="https://github.com/Cold577/Douyin-Sleepy-Glass/actions/workflows/ci.yml"><img src="https://github.com/Cold577/Douyin-Sleepy-Glass/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="#兼容性"><img src="https://img.shields.io/badge/Android-13%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android"></a>
@@ -16,7 +16,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="License"></a>
 </p>
 
-<p><code>0.5.0.42 / code 203</code> · <code>io.github.cold577.sleepyliquid</code></p>
+<p><code>0.5.0.43 / code 204</code> · <code>io.github.cold577.sleepyliquid</code></p>
 
 </div>
 
@@ -64,6 +64,7 @@ SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。�
 
 ## 本次更新
 
+- 固定浅色使用较薄的浅色染层，保留黑边和其他背景细节。取帧缺口的底色由宿主画面决定。
 - 按住或横拖抖音底栏时，玻璃背景持续采样。整页扫描仍在松手后执行。
 - 材质页新增「玻璃更新频率」，可选跟随全局刷新率、60、90 或 120 Hz。
 - 深色固定为黑色底色，浅色固定为浅色底色，自动模式按画面明暗选色。
@@ -164,9 +165,9 @@ Release 默认执行 R8 混淆、资源瘦身、arm64 ABI 限定、zipalign、V2
 
 ## 验证状态
 
-- 当前源码版本为 `0.5.0.42` / code `203`，包名为 `io.github.cold577.sleepyliquid`。
+- 当前源码版本为 `0.5.0.43` / code `204`，包名为 `io.github.cold577.sleepyliquid`。
 - 设置界面已在 realme RMX6688 / Android 17 上完成实机截图；抖音内的视觉、交互、帧率、功耗和温度验收仍待补充。
-- 本次验证见 [0.5.0.42 验证记录](douyin-module/docs/2026-12-15-glass-updates-and-colors.md)，小版本适配见 [0.5.0.41 验证记录](douyin-module/docs/2026-12-15-dock-drag-and-patch-builds.md)，早期验证见 [VALIDATION.md](VALIDATION.md)。
+- 本次验证见 [0.5.0.43 验证记录](douyin-module/docs/2026-12-15-glass-light-transmission.md)，频率与颜色模式见 [0.5.0.42 验证记录](douyin-module/docs/2026-12-15-glass-updates-and-colors.md)，早期验证见 [VALIDATION.md](VALIDATION.md)。
 
 玻璃更新频率控制抖音内的背景采样节奏。实际画面更新取决于屏幕刷新、片源帧率和取帧耗时。窗口刷新请求和玻璃更新频率各自独立。
 

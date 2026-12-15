@@ -34,6 +34,13 @@ internal fun GlassColorMode.fixedTint(opacity: Float): Color? = fixedDark?.let {
     (if (dark) Color.Black else Color(0xFFF8F8F8)).copy(alpha = opacity)
 }
 
+internal val GlassColorMode.backdropTint: Color?
+    get() = when (this) {
+        GlassColorMode.Auto -> null
+        GlassColorMode.Light -> fixedTint(.16f)
+        GlassColorMode.Dark -> fixedTint(.68f)
+    }
+
 internal fun DrawScope.drawModuleGlassCoating(style: LiquidGlassStyle, shape: () -> Shape) {
     val rimAlpha = style.rim.coerceIn(0.0, 1.0).toFloat()
     val hairlineAlpha = style.hairline.coerceIn(0.0, 1.0).toFloat()

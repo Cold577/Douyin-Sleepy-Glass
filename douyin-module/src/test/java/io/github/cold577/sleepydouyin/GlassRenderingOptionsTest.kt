@@ -17,9 +17,18 @@ class GlassRenderingOptionsTest {
         assertFalse(GlassColorMode.Dark.adaptive)
         assertFalse(GlassColorMode.Light.adaptive)
         assertTrue(GlassColorMode.Auto.adaptive)
-        assertEquals(Color.Black.copy(alpha = .68f), GlassColorMode.Dark.fixedTint(.68f))
-        assertEquals(Color(0xFFF8F8F8).copy(alpha = .68f), GlassColorMode.Light.fixedTint(.68f))
-        assertNull(GlassColorMode.Auto.fixedTint(.68f))
+        assertEquals(Color.Black.copy(alpha = .68f), GlassColorMode.Dark.backdropTint)
+        assertEquals(Color(0xFFF8F8F8).copy(alpha = .16f), GlassColorMode.Light.backdropTint)
+        assertNull(GlassColorMode.Auto.backdropTint)
+    }
+
+    @Test fun lightGlassCanSampleADarkHostBackground() {
+        val pane = PaneAppearance()
+        assertFalse(GlassColorMode.Light.isDark { pane.dark.value })
+        assertEquals(android.graphics.Color.BLACK, pane.baseColor)
+        pane.dark.value = false
+        assertTrue(GlassColorMode.Dark.isDark { pane.dark.value })
+        assertEquals(android.graphics.Color.WHITE, pane.baseColor)
     }
 
     @Test fun globalModeUsesTheDisplayRateWithoutA60HzCeiling() {

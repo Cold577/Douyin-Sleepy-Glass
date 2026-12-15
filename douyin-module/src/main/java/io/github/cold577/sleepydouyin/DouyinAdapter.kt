@@ -840,7 +840,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             navigationEnabled = appearance.immersiveNavigation,
             statusEnabled = appearance.immersiveStatusBar,
             navigationDark = true,
-            statusDark = topIsDark(),
+            statusDark = topAppearance.dark.value,
         ) else systemNavigation.restore()
         updateCommentStatus()
         if (!touchHeld) {

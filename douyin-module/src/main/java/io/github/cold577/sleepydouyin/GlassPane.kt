@@ -260,7 +260,6 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
 
     fun setAppearance(value: ModuleSettings.Appearance) {
         if (settings.value == value) return
-        appearance.colorMode = GlassColorMode.from(value.option("material_mode"))
         settings.value = value; syncPlacement()
     }
 
@@ -485,7 +484,7 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
     val signal = remember { BackdropContentSignal() }
     val options = settings.value.options
     val colorMode = GlassColorMode.from(LayoutOptions.value(options, "material_mode"))
-    val tint = rememberUpdatedState(colorMode.fixedTint(.68f))
+    val tint = rememberUpdatedState(colorMode.backdropTint)
     val record: ContentDrawScope.() -> Unit = remember(image) {
         {
             image.value?.let { frame ->
