@@ -7,7 +7,7 @@
 <p>为抖音的顶栏、底栏、头像和评论区加入 Glasmio 液态玻璃，右侧操作使用半透明轮廓。</p>
 
 <p>
-  <a href="#本次更新"><img src="https://img.shields.io/badge/source-0.5.0.41-7C3AED?style=flat-square" alt="Source version"></a>
+  <a href="#本次更新"><img src="https://img.shields.io/badge/source-0.5.0.42-7C3AED?style=flat-square" alt="Source version"></a>
   <a href="https://github.com/Cold577/Douyin-Sleepy-Glass/releases/latest"><img src="https://img.shields.io/badge/release-download-16A34A?style=flat-square&logo=github" alt="Release"></a>
   <a href="https://github.com/Cold577/Douyin-Sleepy-Glass/actions/workflows/ci.yml"><img src="https://github.com/Cold577/Douyin-Sleepy-Glass/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="#兼容性"><img src="https://img.shields.io/badge/Android-13%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android"></a>
@@ -16,7 +16,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="License"></a>
 </p>
 
-<p><code>0.5.0.41 / code 202</code> · <code>io.github.cold577.sleepyliquid</code></p>
+<p><code>0.5.0.42 / code 203</code> · <code>io.github.cold577.sleepyliquid</code></p>
 
 </div>
 
@@ -64,6 +64,9 @@ SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。�
 
 ## 本次更新
 
+- 按住或横拖抖音底栏时，玻璃背景持续采样。整页扫描仍在松手后执行。
+- 材质页新增「玻璃更新频率」，可选跟随全局刷新率、60、90 或 120 Hz。
+- 深色固定为黑色底色，浅色固定为浅色底色，自动模式按画面明暗选色。
 - 抖音底栏可横向拖动并在松手时切换到目标标签，点击继续转发到原生标签。
 - 41.0.x–41.3.x 的小版本和同名不同 `versionCode` 构建按资源档案核验。资源变化时，能核对原生导航结构的首页可启用半透明底栏。
 - 模块首页区分进程未回报、已注入等待界面和已接入兼容底栏。
@@ -104,7 +107,7 @@ SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。�
 | 页面 | 内容 |
 |---|---|
 | **首页** | 接入状态、设备与系统、抖音版本适配、打开抖音 / 重启抖音 |
-| **材质** | 玻璃外观（液态玻璃 / 磨砂玻璃 / 高斯模糊）、颜色模式、模糊半径、折射强度、边缘色散、滑动省电、始终半透明、评论区背景 |
+| **材质** | 玻璃外观（液态玻璃 / 磨砂玻璃 / 高斯模糊）、颜色模式、玻璃更新频率、模糊半径、折射强度、边缘色散、滑动省电、始终半透明、评论区背景 |
 | **设置** | 顶栏与频道、底栏 Dock、视频右侧按钮、内容入口、桌面图标、诊断 |
 | **关于** | 版本、作者、Glasmio 来源、第三方许可 |
 
@@ -161,11 +164,11 @@ Release 默认执行 R8 混淆、资源瘦身、arm64 ABI 限定、zipalign、V2
 
 ## 验证状态
 
-- 当前源码版本为 `0.5.0.41` / code `202`，包名为 `io.github.cold577.sleepyliquid`。
+- 当前源码版本为 `0.5.0.42` / code `203`，包名为 `io.github.cold577.sleepyliquid`。
 - 设置界面已在 realme RMX6688 / Android 17 上完成实机截图；抖音内的视觉、交互、帧率、功耗和温度验收仍待补充。
-- 本次验证见 [0.5.0.41 验证记录](douyin-module/docs/2026-12-15-dock-drag-and-patch-builds.md)，高刷与右侧控件见 [0.5.0.40 验证记录](douyin-module/docs/2026-12-15-high-refresh-and-sidebar.md)，早期验证见 [VALIDATION.md](VALIDATION.md)。
+- 本次验证见 [0.5.0.42 验证记录](douyin-module/docs/2026-12-15-glass-updates-and-colors.md)，小版本适配见 [0.5.0.41 验证记录](douyin-module/docs/2026-12-15-dock-drag-and-patch-builds.md)，早期验证见 [VALIDATION.md](VALIDATION.md)。
 
-这里的 60 Hz、90 Hz、120 Hz 指背景采样上限或窗口刷新请求，不代表实测稳定帧率。
+玻璃更新频率控制抖音内的背景采样节奏。实际画面更新取决于屏幕刷新、片源帧率和取帧耗时。窗口刷新请求和玻璃更新频率各自独立。
 
 本仓库只保留源码、文档和公开截图；本地 APK、设备日志、私人截图和签名材料不进入版本库。
 

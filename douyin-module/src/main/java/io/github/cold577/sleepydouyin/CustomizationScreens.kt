@@ -480,6 +480,13 @@ private fun ColumnScope.ContentSettings(state: ModuleAppState, navigate: (String
 internal fun ColumnScope.MaterialSettings(state: ModuleAppState) {
     SectionHeading("渲染与功耗")
     SettingsCard {
+        OptionChoices(state, "玻璃更新频率", LayoutOptions.GLASS_UPDATE_RATE, listOf(
+            GlassUpdateRate.Display.key to "跟随全局", GlassUpdateRate.Hz60.key to "60 Hz",
+            GlassUpdateRate.Hz90.key to "90 Hz", GlassUpdateRate.Hz120.key to "120 Hz"))
+        Text("控制抖音内玻璃的背景更新节奏，按住和拖动底栏时也生效。实际更新取决于屏幕、片源和取帧耗时。",
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SettingsDivider()
         val translucent = state.option("render_translucent_only") == "true"
         SettingSwitch("上下滑动时省电", "切换视频、图文或直播时临时用半透明；松手后恢复。横滑 Dock 不受影响。",
             state.option("render_swipe_saver") == "true", enabled = !translucent) {
@@ -506,7 +513,7 @@ internal fun ColumnScope.MaterialSettings(state: ModuleAppState) {
         }
         SettingsDivider()
         OptionChoices(state, "颜色模式", "material_mode", listOf("auto" to "自动（推荐）", "light" to "浅色", "dark" to "深色"))
-        Text("自动（推荐）：跟随页面明暗；文字始终按玻璃下的局部背景保持对比。浅色、深色固定玻璃外观。",
+        Text("自动跟随页面明暗。深色固定使用黑色玻璃底色，浅色固定使用浅色玻璃底色。两种固定模式仍保留所选材质。",
             Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         SettingsDivider()
@@ -536,7 +543,7 @@ internal fun ColumnScope.MaterialSettings(state: ModuleAppState) {
             Text(when (finish) {
                 "translucent" -> "保留页面背景并叠加半透明底色。"
                 "opaque" -> "使用不透明底色，遮住评论区后方页面。"
-                "frosted" -> "持续采样评论区后方画面并应用磨砂，最高 60Hz。"
+                "frosted" -> "按玻璃更新频率采样评论区后方画面并应用磨砂。"
                 else -> "液态效果的观感仍需优化，使用时可能产生延迟和发热。"
             }, Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

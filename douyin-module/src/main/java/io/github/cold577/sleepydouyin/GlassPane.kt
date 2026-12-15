@@ -260,6 +260,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
 
     fun setAppearance(value: ModuleSettings.Appearance) {
         if (settings.value == value) return
+        appearance.colorMode = GlassColorMode.from(value.option("material_mode"))
         settings.value = value; syncPlacement()
     }
 
@@ -482,22 +483,25 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
     drawer: State<List<ChannelAction>?>, sidebarButtons: State<List<SidebarIconBounds>>, name: String,
     nativePress: HostDockPress?, lightweight: Boolean, commentDark: Boolean, sidebarIconDrawn: (SidebarIconBounds) -> Unit) {
     val signal = remember { BackdropContentSignal() }
+    val options = settings.value.options
+    val colorMode = GlassColorMode.from(LayoutOptions.value(options, "material_mode"))
+    val tint = rememberUpdatedState(colorMode.fixedTint(.68f))
     val record: ContentDrawScope.() -> Unit = remember(image) {
         {
             image.value?.let { frame ->
                 drawImage(frame, dstSize = IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1)))
             }
+            tint.value?.let { drawRect(it) }
         }
     }
     val backdrop = rememberLayerBackdrop(onDraw = record)
     val sampled = remember(backdrop) { backdrop.withContentSignal(signal) }
-    val options = settings.value.options
-    val isDark = when {
-        name == "comment-sheet" -> commentDark
-        settings.value.option("material_mode") == "dark" -> true
-        settings.value.option("material_mode") == "light" -> false
-        name == "bottom" || name == "channel-drawer" -> dark.value
-        else -> true
+    val isDark = colorMode.isDark {
+        when (name) {
+            "comment-sheet" -> commentDark
+            "bottom", "channel-drawer" -> dark.value
+            else -> true
+        }
     }
     // Preserve Glasmio's semantic accent and content roles. Glass surfaces adapt
     // the ordinary foreground to their local backdrop while the selected accent
@@ -511,16 +515,18 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
         }).configured(options)
     }
     val platterShape = remember { DockPlatterShape() }
-    val flatTint = translucentTint(isDark, .28f)
+    val flatTint = colorMode.fixedTint(.50f) ?: translucentTint(isDark, .28f)
     GlasmioTheme(
         isDark = isDark,
         colorScheme = colors,
         appearance = GlassAppearance(
             reduceTransparency = lightweight,
             liquidGlassEnabled = !lightweight,
-            adaptiveColorScheme = name != "comment-sheet",
+            adaptiveColorScheme = colorMode.adaptive && name != "comment-sheet",
         ),
     ) {
+        CompositionLocalProvider(LocalGlassOptions provides options, LocalModuleDark provides isDark,
+            LocalLightweightGlass provides lightweight) {
         Box(Modifier.fillMaxSize()) {
         val samplesBackdrop = when (name) {
             FEED_SIDEBAR_PANE -> sidebarButtons.value.any { !it.icon.isActionGlyph }
@@ -532,12 +538,6 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
         }
         val spec = dock.value
         if (name == FEED_SIDEBAR_PANE) {
-            // The sidebar pane owns its own material locals. Without them the compact
-            // icon surfaces fall back to Glasmio's opaque reduceTransparency fill.
-            CompositionLocalProvider(
-                LocalModuleDark provides isDark,
-                LocalLightweightGlass provides lightweight,
-            ) {
                 val density = LocalDensity.current
                 val lightweightTint = Color.White.copy(alpha = if (isDark) .24f else .30f)
                 sidebarButtons.value.forEach { sidebarButton ->
@@ -572,13 +572,11 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                         }
                     }
                 }
-            }
         } else if (name == "channel-drawer") {
             ChannelDrawerContent(drawer.value.orEmpty(), sampled, isDark, lightweight, options)
         } else if (spec != null) MaterialTheme(colorScheme = colors.copy(
             secondaryContainer = colors.onSurface.copy(alpha = .075f))) {
-            CompositionLocalProvider(LocalModuleDark provides isDark, LocalSettingsControlBackdrop provides sampled,
-                LocalGlassOptions provides options, LocalLightweightGlass provides lightweight) {
+            CompositionLocalProvider(LocalSettingsControlBackdrop provides sampled) {
                 if (spec.compact && (spec.items.size == 1 || spec.onDrawer != null && settings.value.topMode != "collapsed")) {
                     val single = spec.items.size == 1
                     val drawerSize = if (single) TopChannelGeometry.SINGLE_DRAWER_DP else GlasmioDockGeometry.TOP_SURFACE_HEIGHT_DP
@@ -616,7 +614,7 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
             }
         } else if (name == "comment-sheet") {
             val hasBackdrop by remember(image) { derivedStateOf { image.value != null } }
-            CommentSheetSurface(sampled, settings.value.options, commentDark, hasBackdrop && !lightweight)
+            CommentSheetSurface(sampled, settings.value.options, isDark, hasBackdrop && !lightweight)
         } else if (!separate) {
             ModuleGlasmioSurface(Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 2.dp),
                 sampled, { platterShape }, NavigationGlassMaterial.RegularLarge)
@@ -657,6 +655,7 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                     scaleY = scale
                 })
         }
+    }
     }
     }
 }

@@ -257,14 +257,14 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     private fun settleDockSwitchNow() {
         if (!active) return
         val now = SystemClock.uptimeMillis()
-        dockScanNotBefore = now + VideoSampler.DOCK_SWITCH_SETTLE_MS
+        dockScanNotBefore = now + DOCK_SWITCH_SETTLE_MS
         scheduleScan(0)
         handler.removeCallbacks(settleScan)
         handler.postDelayed(settleScan, 240L)
         if (!bottomLayoutOnly) sampler.deferDockSampling()
     }
 
-    private fun topIsDark(): Boolean = topAppearance.dark.value
+    private fun topIsDark(): Boolean = GlassColorMode.from(appearance.option("material_mode")).isDark { topAppearance.dark.value }
 
     private fun updateCommentStatus() {
         systemNavigation.setCommentStatus(appearance.flag("comment_background") && commentAppearance.isVisible)
@@ -521,7 +521,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     private fun finishDockTouch() {
         if (!dockTouch) return
         dockTouch = false
-        val resumeAt = SystemClock.uptimeMillis() + VideoSampler.DOCK_SWITCH_SETTLE_MS
+        val resumeAt = SystemClock.uptimeMillis() + DOCK_SWITCH_SETTLE_MS
         dockScanNotBefore = maxOf(dockScanNotBefore, resumeAt)
         if (scanDeferredForDock) scheduleScan(0)
         scanDeferredForDock = false
@@ -840,7 +840,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             navigationEnabled = appearance.immersiveNavigation,
             statusEnabled = appearance.immersiveStatusBar,
             navigationDark = true,
-            statusDark = topAppearance.dark.value,
+            statusDark = topIsDark(),
         ) else systemNavigation.restore()
         updateCommentStatus()
         if (!touchHeld) {

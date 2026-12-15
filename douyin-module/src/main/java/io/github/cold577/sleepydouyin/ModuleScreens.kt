@@ -59,11 +59,9 @@ internal fun SleepyModuleApp(onAppearanceChanged: (Boolean) -> Unit) {
     val state = rememberModuleAppState()
     val lightweight = state.option("render_translucent_only") == "true"
     val settingsOptions = remember(state.options) { state.options + ("material_finish" to "liquid") }
-    val dark = when (state.option("material_mode")) {
-        "dark" -> true
-        "light" -> false
-        else -> isSystemInDarkTheme()
-    }
+    val colorMode = GlassColorMode.from(state.option("material_mode"))
+    val systemDark = isSystemInDarkTheme()
+    val dark = colorMode.isDark { systemDark }
     val setDark: (Boolean) -> Unit = {
         state.setOption("material_mode", if (it) "dark" else "light")
         state.setOption("settings_theme", if (it) "dark" else "light")
@@ -73,7 +71,7 @@ internal fun SleepyModuleApp(onAppearanceChanged: (Boolean) -> Unit) {
     GlasmioTheme(
         isDark = dark,
         colorScheme = colors,
-        appearance = GlassAppearance(adaptiveColorScheme = true),
+        appearance = GlassAppearance(adaptiveColorScheme = colorMode.adaptive),
     ) {
         var pageId by rememberSaveable { mutableIntStateOf(state.preferences.getInt("ui_page", ModulePage.Home.id)) }
         val page = ModulePage.restore(pageId)

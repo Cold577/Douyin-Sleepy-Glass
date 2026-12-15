@@ -1,0 +1,68 @@
+package io.github.cold577.sleepydouyin
+
+import androidx.compose.ui.graphics.Color
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GlassRenderingOptionsTest {
+    @Test fun manualColorsKeepTheirPaletteAcrossChangingBackgrounds() {
+        for (backgroundIsDark in listOf(false, true)) {
+            assertTrue(GlassColorMode.Dark.isDark { backgroundIsDark })
+            assertFalse(GlassColorMode.Light.isDark { backgroundIsDark })
+            assertEquals(backgroundIsDark, GlassColorMode.Auto.isDark { backgroundIsDark })
+        }
+        assertFalse(GlassColorMode.Dark.adaptive)
+        assertFalse(GlassColorMode.Light.adaptive)
+        assertTrue(GlassColorMode.Auto.adaptive)
+        assertEquals(Color.Black.copy(alpha = .68f), GlassColorMode.Dark.fixedTint(.68f))
+        assertEquals(Color(0xFFF8F8F8).copy(alpha = .68f), GlassColorMode.Light.fixedTint(.68f))
+        assertNull(GlassColorMode.Auto.fixedTint(.68f))
+    }
+
+    @Test fun globalModeUsesTheDisplayRateWithoutA60HzCeiling() {
+        for (rate in listOf(30f, 60f, 90f, 119.88f, 120f, 144f)) {
+            assertEquals(rate, GlassUpdateRate.Display.targetHz(rate), 0f)
+        }
+        assertEquals(60f, GlassUpdateRate.Display.targetHz(null), 0f)
+        assertEquals(60f, GlassUpdateRate.Display.targetHz(Float.NaN), 0f)
+    }
+
+    @Test fun explicitFrequenciesRemainTheChosenTarget() {
+        for (displayHz in listOf(null, 60f, 90f, 120f, 144f)) {
+            assertEquals(60f, GlassUpdateRate.Hz60.targetHz(displayHz), 0f)
+            assertEquals(90f, GlassUpdateRate.Hz90.targetHz(displayHz), 0f)
+            assertEquals(120f, GlassUpdateRate.Hz120.targetHz(displayHz), 0f)
+        }
+        assertEquals("display", LayoutOptions.value(emptyMap(), LayoutOptions.GLASS_UPDATE_RATE))
+        assertEquals("display", LayoutOptions.normalized(LayoutOptions.GLASS_UPDATE_RATE, "100"))
+        assertEquals("90", LayoutOptions.normalized(LayoutOptions.GLASS_UPDATE_RATE, "90"))
+    }
+
+    @Test fun cadenceMatchesAllThreeFixedTargetsOnAnIdeal120HzDisplay() {
+        for (rate in listOf(60, 90, 120)) {
+            assertEquals(rate * 10, captureCount(displayHz = 120, targetHz = rate))
+        }
+        assertEquals(600, captureCount(displayHz = 90, targetHz = 60))
+        assertEquals(900, captureCount(displayHz = 144, targetHz = 90))
+        assertEquals(600, captureCount(displayHz = 60, targetHz = 120))
+    }
+
+    @Test fun missedDisplayTicksDoNotProduceCatchUpCaptures() {
+        val cadence = BackdropCadence()
+        assertTrue(cadence.shouldCapture(1_000_000_000L, 60f))
+        assertTrue(cadence.shouldCapture(2_000_000_000L, 60f))
+        assertFalse(cadence.shouldCapture(2_000_000_000L, 60f))
+        assertFalse(cadence.shouldCapture(2_008_333_333L, 60f))
+        assertTrue(cadence.shouldCapture(2_016_666_666L, 60f))
+    }
+
+    private fun captureCount(displayHz: Int, targetHz: Int): Int {
+        val cadence = BackdropCadence()
+        return (0 until displayHz * 10).count { frame ->
+            cadence.shouldCapture(1_000_000_000L + frame * 1_000_000_000L / displayHz, targetHz.toFloat())
+        }
+    }
+}

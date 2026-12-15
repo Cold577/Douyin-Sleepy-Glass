@@ -140,13 +140,14 @@ internal fun HostDockActionGroup(actions: List<HostDockAccessory>, height: Float
 internal fun HostDrawerButton(open: () -> Unit, size: Float, backdrop: Backdrop, tint: Color) {
     val target = Modifier.size(size.dp).semantics { contentDescription = "全部频道" }
     if (LocalLightweightGlass.current) {
+        val colorMode = GlassColorMode.from(LayoutOptions.value(LocalGlassOptions.current, "material_mode"))
         val interaction = remember { MutableInteractionSource() }
         val press = rememberHostDockPress(interaction, enabled = true, longSideDp = size)
         Box(target.clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = open)
             .graphicsLayer {
                 scaleX = glasmioPlatterPressScale(size, size, press.progress)
                 scaleY = scaleX
-            }.background(translucentTint(LocalModuleDark.current, .28f), CircleShape),
+            }.background(colorMode.fixedTint(.50f) ?: translucentTint(LocalModuleDark.current, .28f), CircleShape),
             contentAlignment = Alignment.Center) { ModuleIcon(10, tint, Modifier.size(16.dp)) }
     } else GlasmioIconButton(onClick = open, modifier = target, backdrop = backdrop,
         nativeNavigationFlex = true, size = size.dp) { ModuleIcon(10, tint, Modifier.size(16.dp)) }

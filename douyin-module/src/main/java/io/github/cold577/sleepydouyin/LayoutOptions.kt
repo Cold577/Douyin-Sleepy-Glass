@@ -66,6 +66,7 @@ internal object LayoutOptions {
     const val DEFAULT_SIDEBAR_ICON_PERCENT = 70
     const val BOTTOM_ICON_SCALE = "bottom_icon_scale"
     const val DEFAULT_BOTTOM_ICON_PERCENT = 80
+    const val GLASS_UPDATE_RATE = "glass_update_rate"
 
     fun sidebarIconScaleToMigrate(savedValue: String?, alreadyMigrated: Boolean): String? = when {
         alreadyMigrated -> null
@@ -82,6 +83,7 @@ internal object LayoutOptions {
         "material_finish" to "liquid", "material_blur" to "-1", "material_refraction" to "100",
         "material_dispersion" to "50", "dock_haptics" to "true",
         "render_swipe_saver" to "false", "render_translucent_only" to "false",
+        GLASS_UPDATE_RATE to GlassUpdateRate.Display.key,
         "publish_button" to "true", "selected_accent" to "false", "accent_color" to "FE2C55",
         "control_drop" to "false", "publish_as_profile" to "false", "dock_icon_revision" to "0",
         "shortcut_enabled" to "false", "shortcut_action" to "share",
@@ -106,9 +108,13 @@ internal object LayoutOptions {
         "material_refraction" to 50..150,
         "material_dispersion" to 0..100, "comment_opacity" to 0..100, "comment_blur" to 0..30,
         SIDEBAR_ICON_SCALE to 70..130, "caption_dim" to 0..70)
-    fun normalized(key: String, raw: String): String = numericRanges[key]?.let { range ->
-        (raw.toLongOrNull() ?: defaults.getValue(key).toLong()).coerceIn(range.first.toLong(), range.last.toLong()).toString()
-    } ?: raw.take(4096)
+    fun normalized(key: String, raw: String): String = when (key) {
+        GLASS_UPDATE_RATE -> GlassUpdateRate.from(raw).key
+        "material_mode" -> GlassColorMode.from(raw).key
+        else -> numericRanges[key]?.let { range ->
+            (raw.toLongOrNull() ?: defaults.getValue(key).toLong()).coerceIn(range.first.toLong(), range.last.toLong()).toString()
+        } ?: raw.take(4096)
+    }
     fun value(options: Map<String, String>, key: String) = options[key] ?: defaults.getValue(key)
     fun number(options: Map<String, String>, key: String, min: Int, max: Int) =
         (value(options, key).toIntOrNull() ?: defaults.getValue(key).toInt()).coerceIn(min, max)
