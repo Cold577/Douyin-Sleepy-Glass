@@ -46,7 +46,7 @@ internal fun HostDockActionGroup(actions: List<HostDockAccessory>, height: Float
     if (actions.isEmpty()) return
     val colors = MaterialTheme.colorScheme
     val options = LocalGlassOptions.current
-    val selectedTint = LayoutOptions.navigationAccent(options, LocalModuleDark.current)
+    val selectedTint = LayoutOptions.hostNavigationAccent(options, LocalModuleDark.current)
     val density = LocalDensity.current
     val bodyHeight = height
     val cellWidth = bodyHeight

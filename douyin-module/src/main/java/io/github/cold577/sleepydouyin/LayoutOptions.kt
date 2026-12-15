@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import android.content.Context
 import androidx.compose.ui.graphics.Path
 import io.github.neoruaa.glasmio.glass.render.BackdropEffectScope
+import io.github.neoruaa.glasmio.ui.NavigationBarSurfaceHeight
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassCachedOutlineProfile
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassGlow
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassRim
@@ -65,7 +66,7 @@ internal object LayoutOptions {
     const val SIDEBAR_ICON_SCALE = "sidebar_icon_scale"
     const val DEFAULT_SIDEBAR_ICON_PERCENT = 70
     const val BOTTOM_ICON_SCALE = "bottom_icon_scale"
-    const val DEFAULT_BOTTOM_ICON_PERCENT = 80
+    const val DEFAULT_BOTTOM_ICON_PERCENT = 100
     const val GLASS_UPDATE_RATE = "glass_update_rate"
     const val GLASS_TINT_COLOR = "glass_tint_color"
     const val ACCENT_COLOR = "accent_color"
@@ -79,9 +80,10 @@ internal object LayoutOptions {
     val defaults = linkedMapOf(
         "top_mode" to "collapsed", "top_count" to "2", "top_menu" to "true", "top_search" to "true",
         "top_width" to "0", "top_scale" to "100", "top_offset" to "0", "top_order" to "", "top_drawer" to "true",
-        "drawer_order" to "", "bottom_style" to "both", "bottom_height" to "62", "bottom_offset" to "0",
+        "drawer_order" to "", "bottom_style" to "both",
+        "bottom_height" to NavigationBarSurfaceHeight.value.toInt().toString(), "bottom_offset" to "0",
         BOTTOM_ICON_SCALE to DEFAULT_BOTTOM_ICON_PERCENT.toString(),
-        "hidden_bottom" to "", "label_overrides" to "{}", "material_mode" to "auto", "settings_theme" to "auto",
+        "hidden_bottom" to "", "label_overrides" to "{}", "material_mode" to "auto",
         GLASS_TINT_COLOR to "8B96A3",
         "material_finish" to "liquid", "material_blur" to "-1", "material_refraction" to "100",
         "material_dispersion" to "50", "dock_haptics" to "true",
@@ -128,7 +130,11 @@ internal object LayoutOptions {
         .takeIf { it.length == 6 && it.all { c -> c in '0'..'9' || c in 'A'..'F' } }
     fun rgbColor(value: String): Color? = rgbHex(value)?.toIntOrNull(16)?.let { Color(0xFF000000.toInt() or it) }
 
-    fun navigationAccent(options: Map<String, String>, dark: Boolean): Color =
+    fun settingsGlassOptions(options: Map<String, String>): Map<String, String> =
+        options - setOf("selected_accent", ACCENT_COLOR, GLASS_TINT_COLOR) +
+            mapOf("material_mode" to GlassColorMode.Light.key, "material_finish" to "liquid")
+
+    fun hostNavigationAccent(options: Map<String, String>, dark: Boolean): Color =
         (if (value(options, "selected_accent") == "true") rgbColor(value(options, ACCENT_COLOR)) else null)
             ?: if (dark) Color(0xFFB8B8B8) else Color(0xFF5F5F5F)
     fun renamed(options: Map<String, String>, label: String): String = runCatching {

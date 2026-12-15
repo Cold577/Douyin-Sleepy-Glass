@@ -60,7 +60,7 @@ internal fun GlassTintSettings(state: ModuleAppState) {
 @Composable
 internal fun AccentColorSettings(state: ModuleAppState) {
     val current = LayoutOptions.rgbHex(state.option(LayoutOptions.ACCENT_COLOR))
-    val gray = LayoutOptions.navigationAccent(emptyMap(), LocalModuleDark.current)
+    val gray = LayoutOptions.hostNavigationAccent(emptyMap(), GlassColorChoice.from(state.options).isDark { false })
     var picking by rememberSaveable { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
         AccentPresets.forEach { (hex, name) ->

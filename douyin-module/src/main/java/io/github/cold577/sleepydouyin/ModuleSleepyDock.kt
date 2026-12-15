@@ -119,6 +119,7 @@ import io.github.neoruaa.glasmio.glass.BottomControlContactMember
 import io.github.neoruaa.glasmio.glass.GlassPressHighlight
 import io.github.neoruaa.glasmio.glass.rememberBottomControlContactMember
 import io.github.neoruaa.glasmio.glass.render.isRuntimeShaderSupported
+import io.github.neoruaa.glasmio.ui.fitNavigationContentHeight
 import com.kyant.shapes.Capsule
 import com.lingion.sleepy.ui.component.liquidglass.*
 import kotlin.coroutines.coroutineContext
@@ -290,7 +291,7 @@ internal fun ModuleSleepyDock(
     val ordinaryTint = if (demoGeometry) glassColors.content
         else if (sampledLuma == null) selectionColors.unselectedContent
         else if (materialDark) Color.White else Color.Black
-    val requestedSelectionTint = LayoutOptions.navigationAccent(options, materialContext.isDark)
+    val requestedSelectionTint = glassColors.accent
     val selectedContentTint = when {
         // The native selected lens is always a darkened refractive layer. Its
         // glyphs must therefore derive contrast from that lens, not from the raw
@@ -1335,6 +1336,7 @@ internal fun DestinationsRow(
                     }
                 }
                 .focusable()
+            val stacksLabel = item.icon >= 0 && item.showLabel
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -1349,7 +1351,8 @@ internal fun DestinationsRow(
                             val transform = itemTransform(index)
                             scaleX = transform.scaleX * contentScale
                             scaleY = transform.scaleY * contentScale
-                        },
+                        }
+                        .then(if (demoGeometry && stacksLabel) Modifier.fitNavigationContentHeight() else Modifier),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -1358,7 +1361,6 @@ internal fun DestinationsRow(
                     // its label. Icon-only and text-only cells (the top channel row keeps the
                     // drawer key and the channel names in separate cells) must sit on the
                     // shared optical centre instead, otherwise glyph and text drift apart.
-                    val stacksLabel = item.icon >= 0 && item.showLabel
                     val iconSlotSize = if (demoGeometry) {
                         GlasmioDockGeometry.ICON_SIZE_DP
                     } else {

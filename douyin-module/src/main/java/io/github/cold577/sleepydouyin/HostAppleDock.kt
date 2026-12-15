@@ -76,7 +76,7 @@ private fun HostAppleDockBody(track: HostDockTrack, items: List<ModuleDockItem>,
     val color = remember(options) { GlassColorChoice.from(options) }
     val refract = appearance.usesRefraction && !flat && LayoutOptions.value(options, "material_finish") != "gaussian"
     val haptics by rememberUpdatedState(LayoutOptions.value(options, "dock_haptics") == "true")
-    val selectedTint = LayoutOptions.navigationAccent(options, material.isDark)
+    val selectedTint = LayoutOptions.hostNavigationAccent(options, material.isDark)
     val accent = remember(selectedTint, material.isDark) { readableHostAccent(selectedTint, material.isDark) }
     val currentKeys by rememberUpdatedState(keys)
     val currentSelected by rememberUpdatedState(selected)

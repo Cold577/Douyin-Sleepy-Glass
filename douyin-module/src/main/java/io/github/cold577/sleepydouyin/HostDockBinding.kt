@@ -263,7 +263,7 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         publisher = if (compact || !settings.flag("publish_button")) null else if (profileButton) profile else nodes.firstOrNull {
             it.javaClass.name == "com.ss.android.ugc.aweme.tools.external.hometab.bottom.PublishButton" }
         val style = settings.option("bottom_style")
-        val iconSize = if (!compact && style == "both") HOST_BOTTOM_TAB_ICON_DP else 20f
+        val iconSize = if (!compact && style == "both") GlasmioDockGeometry.ICON_SIZE_DP else 20f
         val badgeCandidates = if (compact) emptyList() else nodes.filter { it.id == hostIds.unreadBadge || isBadgeNode(it) }
         val items = window.map { (target, label, _) ->
             val badge = if (compact) null else readBadge(target, badgeCandidates, now)
