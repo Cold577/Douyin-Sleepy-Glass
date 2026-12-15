@@ -66,12 +66,17 @@ import com.lingion.sleepy.ui.component.liquidglass.*
 import kotlin.math.roundToInt
 
 /** The extra room around the glass is for rendering, not for starting gestures. */
-private class DockTouchCarrier(context: Context) : FrameLayout(context) {
+private class DockTouchCarrier(context: Context, private val keepGesture: Boolean) : FrameLayout(context) {
     val hitBounds = RectF()
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN && !hitBounds.contains(event.x, event.y)) return false
-        return super.dispatchTouchEvent(event)
+        val handled = super.dispatchTouchEvent(event)
+        if (keepGesture) when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> if (handled) parent?.requestDisallowInterceptTouchEvent(true)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> parent?.requestDisallowInterceptTouchEvent(false)
+        }
+        return handled
     }
 }
 
@@ -119,7 +124,8 @@ private class PaneContext(activity: Activity) : ContextWrapper(activity) {
 internal class GlassPane(val container: FrameLayout, activity: Activity, val name: String, insertIndex: Int = 0,
     private val separate: Boolean = false, val appearance: PaneAppearance = PaneAppearance(),
     private val nativePress: HostDockPress? = null, private val sampleOwner: View? = null,
-    initialLightweight: Boolean = false, private val fillCommentContainer: Boolean = name == "comment-sheet") {
+    initialLightweight: Boolean = false, private val fillCommentContainer: Boolean = name == "comment-sheet",
+    private val preserveNativeFills: Boolean = false) {
     private val owner = PaneOwner()
     private val image = mutableStateOf<ImageBitmap?>(null)
     private val lightweight = mutableStateOf(initialLightweight)
@@ -174,7 +180,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         setContent { PaneMaterial(image, appearance.dark, separate, dock, settings, drawer, sidebarButtons, name, nativePress,
             lightweight.value, commentDark.value, ::sidebarIconDrawn) }
     }
-    private val touchCarrier = if (name == "bottom" || name == "top-channels") DockTouchCarrier(activity).apply {
+    private val touchCarrier = if (name == "bottom" || name == "top-channels") DockTouchCarrier(activity, name == "bottom").apply {
         tag = "sleepy-independent-pane-$name-carrier"
         addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
     } else null
@@ -345,6 +351,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     }
 
     fun refreshNativeFills() {
+        if (preserveNativeFills) return
         if (name == "bottom" && dock.value == null) return
         // Article controls replace their exact mask leaves. The surrounding page keeps its own background.
         if (name.startsWith("article-glass") || name.startsWith("profile-top-") || name.startsWith("top-") ||

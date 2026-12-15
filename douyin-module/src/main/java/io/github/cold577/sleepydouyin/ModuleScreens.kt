@@ -417,7 +417,7 @@ private fun ColumnScope.AboutScreen(onNotices: () -> Unit) {
                 Text(build.note, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
             SettingsDivider()
-            Text("极速版未适配。同版本的渠道包也可能不同，实际接入以主页报告为准。",
+            Text("41.0.x–41.3.x 的其他数字构建按资源档案或原生底栏结构核验，实际接入以主页报告为准。",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }
@@ -471,11 +471,12 @@ private fun ColumnScope.VersionCompatibilityCard(state: ModuleAppState) {
             val host = state.host
             Text(if (host == null) "未安装" else "${host.name}  (${host.code})",
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            StatusBadge(DouyinCompatibility.status(host, state.confirmed), state.confirmed)
-            Text("已适配：${DouyinCompatibility.adaptedBuilds.joinToString("、") { it.name }}（正式版）",
+            StatusBadge(if (state.hostAttachMode != null) state.statusTitle else DouyinCompatibility.status(host, state.confirmed),
+                state.confirmed)
+            Text("候选范围为正式版 41.0.x–41.3.x，资源档案已核对 ${DouyinCompatibility.adaptedBuilds.size} 个。",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            if (host != null && DouyinCompatibility.supports(host.name) && !state.confirmed) {
-                Text("同一版本号的渠道包可能不同；请以抖音进程的接入报告和实际效果为准。",
+            if (host != null && !state.confirmed) {
+                Text(state.statusDetail,
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
         }

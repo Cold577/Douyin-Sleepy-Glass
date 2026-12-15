@@ -3,6 +3,7 @@ package io.github.cold577.sleepydouyin
 import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.TextView
 import android.os.SystemClock
 import org.json.JSONArray
@@ -411,11 +412,42 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         visit(root)
     }
 
-    private companion object {
-        val NAVIGATION_LABELS = setOf("首页", "商城", "朋友", "消息", "我", "团购")
-        val BADGE_COUNT = Regex("[1-9][0-9]{0,2}\\+?")
+    data class BottomLayout(val container: FrameLayout, val controls: ViewGroup)
+
+    companion object {
+        private val NAVIGATION_LABELS = setOf("首页", "商城", "朋友", "消息", "我", "团购")
+        private val BADGE_COUNT = Regex("[1-9][0-9]{0,2}\\+?")
         // A page switch can leave every channel item invisible for a few frames.
-        const val TRANSITION_GRACE_MS = 600L
+        private const val TRANSITION_GRACE_MS = 600L
+
+        fun findBottomLayout(bar: FrameLayout, minimumWidth: Int, maximumHeight: Int): BottomLayout? {
+            if (minimumWidth <= 0 || bar.width < minimumWidth || bar.height !in 1..maximumHeight) return null
+            fun hostNodes(node: View): Sequence<View> = sequence {
+                if (!node.isShown || node.tag?.toString()?.startsWith("sleepy-independent-pane-") == true) return@sequence
+                yield(node)
+                if (node is ViewGroup) for (index in 0 until node.childCount) yieldAll(hostNodes(node.getChildAt(index)))
+            }
+            val tabViews = hostNodes(bar).filter { it.javaClass.simpleName == "BottomTab" }.take(6).toList()
+            if (tabViews.size !in 3..5 || tabViews.any { !it.isClickable }) return null
+            val labels = tabViews.map { tab ->
+                hostNodes(tab).filterIsInstance<TextView>().firstOrNull { it.text.toString().trim() in NAVIGATION_LABELS }
+                    ?.text?.toString()?.trim() ?: return null
+            }
+            if (!matchesBottomLabels(labels)) return null
+            val controls = generateSequence(tabViews.first().parent as? ViewGroup) { it.parent as? ViewGroup }
+                .takeWhile { it !== bar }.firstOrNull { parent ->
+                    parent.width >= minimumWidth && parent.height in 1..bar.height && tabViews.all { tab ->
+                        generateSequence(tab.parent as? View) { it.parent as? View }.any { it === parent }
+                    }
+                } ?: return null
+            val container = generateSequence(controls.parent as? ViewGroup) { it.parent as? ViewGroup }
+                .filterIsInstance<FrameLayout>().firstOrNull { it.width >= minimumWidth && it.height in 1..bar.height }
+                ?: return null
+            return BottomLayout(container, controls)
+        }
+
+        internal fun matchesBottomLabels(labels: List<String>): Boolean = labels.size in 3..5 &&
+            labels.toSet().size == labels.size && "首页" in labels && "我" in labels && labels.all { it in NAVIGATION_LABELS }
     }
 }
 

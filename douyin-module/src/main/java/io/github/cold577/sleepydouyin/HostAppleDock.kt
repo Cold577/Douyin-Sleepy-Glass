@@ -174,7 +174,7 @@ private fun HostAppleDockBody(track: HostDockTrack, items: List<ModuleDockItem>,
     fun centerX() = track.mirror(motion.centerPx) + if (track.rtl) -motion.flexOffsetPx else motion.flexOffsetPx
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { coordinates = it; member?.updateCoordinates(it) }
-        .glassGestureOwnership().then(motion.gestureModifier(highlight))) {
+        .then(motion.gestureModifier(highlight))) {
         Box(Modifier.fillMaxSize().graphicsLayer {
             translationX = panelOffset()
             scaleX = panelScale()

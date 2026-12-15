@@ -7,7 +7,7 @@
 <p>为抖音的顶栏、底栏、头像和评论区加入 Glasmio 液态玻璃，右侧操作使用半透明轮廓。</p>
 
 <p>
-  <a href="#本次更新"><img src="https://img.shields.io/badge/source-0.5.0.40-7C3AED?style=flat-square" alt="Source version"></a>
+  <a href="#本次更新"><img src="https://img.shields.io/badge/source-0.5.0.41-7C3AED?style=flat-square" alt="Source version"></a>
   <a href="https://github.com/Cold577/Douyin-Sleepy-Glass/releases/latest"><img src="https://img.shields.io/badge/release-download-16A34A?style=flat-square&logo=github" alt="Release"></a>
   <a href="https://github.com/Cold577/Douyin-Sleepy-Glass/actions/workflows/ci.yml"><img src="https://github.com/Cold577/Douyin-Sleepy-Glass/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="#兼容性"><img src="https://img.shields.io/badge/Android-13%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android"></a>
@@ -16,7 +16,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="License"></a>
 </p>
 
-<p><code>0.5.0.40 / code 201</code> · <code>io.github.cold577.sleepyliquid</code></p>
+<p><code>0.5.0.41 / code 202</code> · <code>io.github.cold577.sleepyliquid</code></p>
 
 </div>
 
@@ -64,9 +64,9 @@ SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。�
 
 ## 本次更新
 
-- 点赞、评论、收藏、分享采用深灰半透明填充与细亮边。收藏使用有棱角的五角星，计数与点击仍由抖音处理。
-- 底栏跟随原生选中项，手势松开后合并页面扫描与背景采样，玻璃图层随新画面重绘并复用图层对象。
-- 抖音前台页面、弹窗和模块设置窗口请求高刷。背景采样上限为 60 Hz，窗口实际刷新率由系统决定，视频帧率取决于片源和播放器。
+- 抖音底栏可横向拖动并在松手时切换到目标标签，点击继续转发到原生标签。
+- 41.0.x–41.3.x 的小版本和同名不同 `versionCode` 构建按资源档案核验。资源变化时，能核对原生导航结构的首页可启用半透明底栏。
+- 模块首页区分进程未回报、已注入等待界面和已接入兼容底栏。
 
 已发布版本说明见 [v0.5.0.38 更新记录](docs/release-notes-v0.5.0.38.md)。
 
@@ -78,10 +78,10 @@ SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。�
 | 框架 | LSPosed，libxposed API 102 |
 | 作用域 | 仅 `com.ss.android.ugc.aweme` |
 | ABI | arm64-v8a |
-| 抖音 | 41.0.0 / 410000、41.1.0 / 410101、41.2.0 / 410201、41.3.0 / 410301 |
+| 抖音 | 正式版 41.0.x–41.3.x，接入能力取决于资源档案或原生导航结构 |
 | 极速版 | 尚未适配 |
 
-抖音 41.3 系列依赖设备实际资源表。41.3.0 / 410301 已加入资源档案与控件映射，设备行为仍需按实际机型确认；同名渠道包、OEM 定制版或资源表不同的构建可能需要单独的兼容档案。KernelSU / APatch 本身不提供应用内 Hook，仍需 LSPosed 或兼容的 libxposed 环境。
+已核对资源档案的构建为 41.0.0 / 410000、41.1.0 / 410101、41.2.0 / 410201、41.3.0 / 410301。其他小版本命中相应档案时沿用完整适配。仅通过底栏结构核验时，只启用半透明底栏，其余控件沿用抖音界面。KernelSU / APatch 环境仍需 LSPosed 或兼容的 libxposed 框架。
 
 ## 安装
 
@@ -94,7 +94,7 @@ SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。�
 
 模块设置首页会显示接入状态、设备信息和抖音版本。若顶栏或底栏没有出现：
 
-- 确认抖音版本在支持列表内；
+- 查看模块首页的接入状态和抖音 `versionCode`；
 - 确认 LSPosed 作用域只选了抖音；
 - 重新打开抖音，或在有 Root 授权时使用设置页的「重启抖音」；
 - 仍无法识别时，在设置页开启诊断并导出本地记录。
@@ -161,9 +161,9 @@ Release 默认执行 R8 混淆、资源瘦身、arm64 ABI 限定、zipalign、V2
 
 ## 验证状态
 
-- 当前源码版本为 `0.5.0.40` / code `201`，包名为 `io.github.cold577.sleepyliquid`。
+- 当前源码版本为 `0.5.0.41` / code `202`，包名为 `io.github.cold577.sleepyliquid`。
 - 设置界面已在 realme RMX6688 / Android 17 上完成实机截图；抖音内的视觉、交互、帧率、功耗和温度验收仍待补充。
-- 本次验证见 [0.5.0.40 验证记录](douyin-module/docs/2026-12-15-high-refresh-and-sidebar.md)，早期验证见 [VALIDATION.md](VALIDATION.md)，来源固定信息见 [provenance/runtime-import.json](provenance/runtime-import.json)。
+- 本次验证见 [0.5.0.41 验证记录](douyin-module/docs/2026-12-15-dock-drag-and-patch-builds.md)，高刷与右侧控件见 [0.5.0.40 验证记录](douyin-module/docs/2026-12-15-high-refresh-and-sidebar.md)，早期验证见 [VALIDATION.md](VALIDATION.md)。
 
 这里的 60 Hz、90 Hz、120 Hz 指背景采样上限或窗口刷新请求，不代表实测稳定帧率。
 

@@ -174,7 +174,7 @@ internal object ModuleSettings {
             putString(FEED_LAYOUT_REPORT, report.take(12000))
         }) }
     }
-    fun reportAttach(context: Context, host: android.content.pm.PackageInfo, profile: String, accepted: Boolean,
+    fun reportAttach(context: Context, host: android.content.pm.PackageInfo, profile: String, mode: DouyinCompatibility.AttachMode,
                      framework: String, surface: String): String =
         providerOutcome {
             context.contentResolver.call(uri, "report_attach", null, Bundle().apply {
@@ -182,7 +182,8 @@ internal object ModuleSettings {
                 putString("host", host.versionName)
                 putLong("code", host.longVersionCode)
                 putString("profile", profile)
-                putBoolean("accepted", accepted)
+                putBoolean("accepted", mode == DouyinCompatibility.AttachMode.Mapped)
+                putString("mode", mode.reportValue)
                 putString("framework", framework)
                 putString("surface", surface)
             })
@@ -234,6 +235,7 @@ class SettingsProvider : ContentProvider() {
             val data = extras ?: return null
             val report = org.json.JSONObject().put("timeMs", System.currentTimeMillis())
                 .put("hostCode", data.getLong("code")).put("profileAccepted", data.getBoolean("accepted"))
+                .put("mode", data.getString("mode").orEmpty().take(24))
             for (key in listOf("module", "host", "profile", "framework", "surface")) {
                 report.put(key, data.getString(key).orEmpty().take(220))
             }
