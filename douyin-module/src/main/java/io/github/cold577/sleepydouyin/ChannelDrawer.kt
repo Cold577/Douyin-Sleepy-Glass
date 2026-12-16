@@ -147,7 +147,7 @@ internal fun ChannelDrawerContent(items: List<ChannelAction>, backdrop: Backdrop
     lightweight: Boolean, options: Map<String, String>) {
     val colors = LocalGlassColors.current
     val shape = ContinuousRoundedRectangle(26.dp)
-    val accent = LayoutOptions.navigationAccent(options, dark)
+    val accent = LayoutOptions.hostNavigationAccent(options, dark)
     CompositionLocalProvider(LocalModuleDark provides dark, LocalLightweightGlass provides lightweight) {
         Box(Modifier.fillMaxSize()) {
             ModuleGlasmioSurface(Modifier.matchParentSize(), backdrop, { shape },

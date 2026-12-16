@@ -60,7 +60,7 @@ class GlassRenderingOptionsTest {
         assertEquals(picked, tint.fixedTint(1f))
         assertEquals(picked, tint.backdropTint?.copy(alpha = 1f))
         assertTrue(requireNotNull(tint.backdropTint).alpha in .15f.. .41f)
-        assertEquals(Color(0xFF50A0B0), LayoutOptions.navigationAccent(options, dark = true))
+        assertEquals(Color(0xFF50A0B0), LayoutOptions.hostNavigationAccent(options, dark = true))
         val pale = GlassColorChoice.from(options + (LayoutOptions.GLASS_TINT_COLOR to "FFFFFF"))
         assertFalse(pale.isDark { true })
         assertEquals(Color.White.copy(alpha = .16f), pale.backdropTint)

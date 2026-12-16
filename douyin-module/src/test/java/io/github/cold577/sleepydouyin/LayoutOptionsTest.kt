@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -24,12 +25,35 @@ class LayoutOptionsTest {
         val grayOnLight = Color(0xFF5F5F5F)
         val grayOnDark = Color(0xFFB8B8B8)
         val enabled = mapOf("selected_accent" to "true")
-        assertEquals(grayOnLight, LayoutOptions.navigationAccent(emptyMap(), dark = false))
-        assertEquals(grayOnDark, LayoutOptions.navigationAccent(enabled, dark = true))
-        assertEquals(grayOnLight, LayoutOptions.navigationAccent(enabled + (LayoutOptions.ACCENT_COLOR to "invalid"), dark = false))
-        assertEquals(grayOnDark, LayoutOptions.navigationAccent(mapOf(LayoutOptions.ACCENT_COLOR to "FE2C55"), dark = true))
+        assertEquals(grayOnLight, LayoutOptions.hostNavigationAccent(emptyMap(), dark = false))
+        assertEquals(grayOnDark, LayoutOptions.hostNavigationAccent(enabled, dark = true))
+        assertEquals(grayOnLight, LayoutOptions.hostNavigationAccent(enabled + (LayoutOptions.ACCENT_COLOR to "invalid"), dark = false))
+        assertEquals(grayOnDark, LayoutOptions.hostNavigationAccent(mapOf(LayoutOptions.ACCENT_COLOR to "FE2C55"), dark = true))
         assertEquals(Color(0xFFFE2C55),
-            LayoutOptions.navigationAccent(enabled + (LayoutOptions.ACCENT_COLOR to "FE2C55"), dark = true))
+            LayoutOptions.hostNavigationAccent(enabled + (LayoutOptions.ACCENT_COLOR to "FE2C55"), dark = true))
+    }
+
+    @Test
+    fun settingsDoNotInheritDouyinTintOrAccent() {
+        val host = mapOf("material_mode" to "custom", LayoutOptions.GLASS_TINT_COLOR to "272034",
+            "selected_accent" to "true", LayoutOptions.ACCENT_COLOR to "FE2C55", "material_finish" to "frosted",
+            "dock_haptics" to "false")
+        val settings = LayoutOptions.settingsGlassOptions(host)
+        assertEquals(GlassColorMode.Light, GlassColorChoice.from(settings).mode)
+        assertEquals("liquid", settings["material_finish"])
+        assertEquals("false", settings["dock_haptics"])
+        assertFalse("selected_accent" in settings)
+        assertFalse(LayoutOptions.ACCENT_COLOR in settings)
+        assertFalse(LayoutOptions.GLASS_TINT_COLOR in settings)
+        assertEquals(GlassColorMode.Custom, GlassColorChoice.from(host).mode)
+        assertEquals(Color(0xFFFE2C55), LayoutOptions.hostNavigationAccent(host, dark = true))
+    }
+
+    @Test
+    fun bottomElementsDefaultToFullSizeAndPreserveSavedScale() {
+        assertEquals("100", LayoutOptions.value(emptyMap(), LayoutOptions.BOTTOM_ICON_SCALE))
+        val host = mapOf(LayoutOptions.BOTTOM_ICON_SCALE to "75")
+        assertEquals("75", LayoutOptions.value(host, LayoutOptions.BOTTOM_ICON_SCALE))
     }
 
     @Test

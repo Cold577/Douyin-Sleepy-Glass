@@ -129,14 +129,11 @@ private fun NumberAccessory(state: ModuleAppState, key: String, min: Int, max: I
 }
 
 @Composable
-private fun ColumnScope.SettingsHome(state: ModuleAppState, dark: Boolean, setDark: (Boolean) -> Unit,
-    navigate: (String) -> Unit) {
+private fun ColumnScope.SettingsHome(state: ModuleAppState, navigate: (String) -> Unit) {
     SettingsSection("外观材质") {
-        SettingSwitch("深色外观", null, dark, onChange = setDark)
-        SettingsDivider()
         OptionSwitch(state, "始终半透明", null, "render_translucent_only")
         SettingsDivider()
-        SettingsLink("玻璃与颜色", "液态材质、颜色模式、模糊、折射与省电") { navigate("material") }
+        SettingsLink("玻璃与颜色", "抖音玻璃底色、强调色、模糊和折射") { navigate("material") }
     }
     SettingsSection("界面布局") {
         OptionSwitch(state, "显示频道抽屉", "只控制抽屉入口。频道数量设置只影响顶栏展示。", "top_drawer")
@@ -216,8 +213,7 @@ private fun SettingsSection(title: String, content: @Composable ColumnScope.() -
 }
 
 @Composable
-internal fun ColumnScope.CustomizationSettings(state: ModuleAppState, route: String, dark: Boolean,
-    setDark: (Boolean) -> Unit, navigate: (String) -> Unit) {
+internal fun ColumnScope.CustomizationSettings(state: ModuleAppState, route: String, navigate: (String) -> Unit) {
     when (route) {
         "material" -> MaterialSettings(state)
         "layout" -> LayoutSettings(state, navigate)
@@ -230,7 +226,7 @@ internal fun ColumnScope.CustomizationSettings(state: ModuleAppState, route: Str
         "entries" -> EntrySettings(state)
         "labels" -> LabelSettings(state)
         "top_order", "drawer_order" -> OrderSettings(state, route)
-        else -> SettingsHome(state, dark, setDark, navigate)
+        else -> SettingsHome(state, navigate)
     }
 }
 
@@ -513,7 +509,7 @@ internal fun ColumnScope.MaterialSettings(state: ModuleAppState) {
         }
         SettingsDivider()
         OptionChoices(state, "颜色模式", "material_mode", listOf("auto" to "自动", "light" to "浅色", "dark" to "深色", "custom" to "自定义"))
-        Text("自动模式下，顶栏、底栏和频道抽屉统一跟随页面明暗。浅色、深色和自定义固定玻璃底色，仍保留所选材质。",
+        Text("只影响抖音。自动模式下，顶栏、底栏和频道抽屉统一跟随页面明暗；浅色、深色和自定义固定玻璃底色。",
             Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         SettingsDivider()
@@ -560,9 +556,9 @@ internal fun ColumnScope.MaterialSettings(state: ModuleAppState) {
             }
         }
     }
-    SectionHeading("强调色")
+    SectionHeading("抖音强调色")
     SettingsCard {
-        OptionSwitch(state, "使用选中强调色", "适用于顶底栏、频道抽屉和分组入口。关闭或未设置时使用灰色。", "selected_accent")
+        OptionSwitch(state, "使用选中强调色", "只影响抖音的顶底栏、频道抽屉和分组入口。关闭或未设置时使用灰色。", "selected_accent")
         if (state.option("selected_accent") == "true") {
             SettingsDivider()
             AccentColorSettings(state)
@@ -618,7 +614,8 @@ private fun ColumnScope.BottomSettings(state: ModuleAppState) {
         OptionNumber(state, "底栏元素缩放", LayoutOptions.BOTTOM_ICON_SCALE, 60, 100, 5, unit = "%",
             description = "图标与文字整体缩放，含发布和快捷按钮，不影响顶栏，默认 ${LayoutOptions.DEFAULT_BOTTOM_ICON_PERCENT}%。", slider = true)
         SettingsDivider()
-        OptionNumber(state, "底栏高度", "bottom_height", 45, 76, description = "向上加厚，保持视频视口尺寸", slider = true)
+        OptionNumber(state, "底栏高度", "bottom_height", 45, 76,
+            description = "默认与模块设置底栏等高；较矮时图文等比缩小，不拉伸。", slider = true)
         SettingsDivider()
         OptionNumber(state, "底栏下边距", "bottom_offset", -15, 45, description = "正值向上抬高，负值向下", slider = true)
     }
