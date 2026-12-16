@@ -14,7 +14,6 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,7 +24,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -33,7 +31,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import io.github.neoruaa.glasmio.core.GlassAppearance
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.core.glasmioColorScheme
@@ -55,26 +52,12 @@ import com.lingion.sleepy.ui.component.liquidglass.withContentSignal
 internal val LocalSettingsPageScroll = staticCompositionLocalOf<androidx.compose.foundation.ScrollState?> { null }
 
 @Composable
-internal fun SleepyModuleApp(onAppearanceChanged: (Boolean) -> Unit) {
+internal fun SleepyModuleApp() {
     val state = rememberModuleAppState()
     val lightweight = state.option("render_translucent_only") == "true"
-    val settingsOptions = remember(state.options) { state.options + ("material_finish" to "liquid") }
-    val dark = when (state.option("material_mode")) {
-        "dark" -> true
-        "light" -> false
-        else -> isSystemInDarkTheme()
-    }
-    val setDark: (Boolean) -> Unit = {
-        state.setOption("material_mode", if (it) "dark" else "light")
-        state.setOption("settings_theme", if (it) "dark" else "light")
-    }
-    val colors = remember(dark) { glasmioColorScheme(dark, accent = Color(0xFF0091FF)) }
-    LaunchedEffect(dark) { onAppearanceChanged(dark) }
-    GlasmioTheme(
-        isDark = dark,
-        colorScheme = colors,
-        appearance = GlassAppearance(adaptiveColorScheme = true),
-    ) {
+    val settingsOptions = remember(state.options) { LayoutOptions.settingsGlassOptions(state.options) }
+    val colors = remember { glasmioColorScheme(isDark = false) }
+    GlasmioTheme(isDark = false, colorScheme = colors) {
         var pageId by rememberSaveable { mutableIntStateOf(state.preferences.getInt("ui_page", ModulePage.Home.id)) }
         val page = ModulePage.restore(pageId)
         var settingsPath by rememberSaveable {
@@ -120,7 +103,7 @@ internal fun SleepyModuleApp(onAppearanceChanged: (Boolean) -> Unit) {
             LocalSettingsBackdrop provides sampledBase,
             LocalSettingsOverlayBackdrop provides overlayScene,
             LocalSettingsControlBackdrop provides sampledBase,
-            LocalModuleDark provides dark,
+            LocalModuleDark provides false,
             LocalGlassOptions provides settingsOptions,
             LocalLightweightGlass provides lightweight,
         ) {
@@ -177,11 +160,11 @@ internal fun SleepyModuleApp(onAppearanceChanged: (Boolean) -> Unit) {
                                             page == ModulePage.Home -> "SleepyLiquid"
                                             else -> page.title
                                         }
-                                        ModulePageHeader(title, dark, setDark, sampledBase, if (isSubpage) ::goBack else null)
+                                        ModulePageHeader(title, sampledBase, if (isSubpage) ::goBack else null)
                                         when (page) {
                                             ModulePage.Home -> HomeScreen(state)
                                             ModulePage.Materials -> MaterialSettings(state)
-                                            ModulePage.Settings -> CustomizationSettings(state, settingsRoute, dark, setDark, ::openSettings)
+                                            ModulePage.Settings -> CustomizationSettings(state, settingsRoute, ::openSettings)
                                             ModulePage.About -> if (showNotices) NoticesPage() else AboutScreen { showNotices = true }
                                         }
                                     }
@@ -227,20 +210,15 @@ internal fun SleepyModuleApp(onAppearanceChanged: (Boolean) -> Unit) {
 @Composable
 private fun ModulePageHeader(
     title: String,
-    dark: Boolean,
-    setDark: (Boolean) -> Unit,
     backdrop: Backdrop,
     onBack: (() -> Unit)?,
 ) {
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-        Box(Modifier.fillMaxWidth().height(48.dp)) {
-            if (onBack != null) {
+        if (onBack != null) {
+            Box(Modifier.fillMaxWidth().height(48.dp)) {
                 GlasmioIconButton(onBack, Modifier.align(Alignment.CenterStart), backdrop = backdrop, size = 44.dp) {
                     SfIcon("chevron.backward", "返回", mirrored = true)
                 }
-            }
-            GlasmioIconButton({ setDark(!dark) }, Modifier.align(Alignment.CenterEnd), backdrop = backdrop, size = 44.dp) {
-                SfIcon(if (dark) "sun.max" else "moon", if (dark) "切换为浅色" else "切换为深色")
             }
         }
         Text(
@@ -318,7 +296,7 @@ private fun ColumnScope.HomeScreen(state: ModuleAppState) {
     SectionHeading("诊断")
     SettingsCard {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("遇到问题后回到这里导出。诊断包包含版本、模块接入和渲染记录。有 Root 授权时还会附上相关 LSPosed 日志。",
+            Text("底栏消失、自动跳视频或闪退后，请尽快导出，不用开启诊断图片。诊断包包含近期的页面与底栏状态；有 Root 授权时还会尝试读取抖音的崩溃、无响应及进程退出记录。不含聊天正文或画面，不会自动上传。",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             ModuleGlassButton(enabled = !exporting, onClick = {
                 exporting = true
@@ -417,7 +395,7 @@ private fun ColumnScope.AboutScreen(onNotices: () -> Unit) {
                 Text(build.note, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
             SettingsDivider()
-            Text("极速版未适配。同版本的渠道包也可能不同，实际接入以主页报告为准。",
+            Text("41.0.x–41.3.x 的其他数字构建按资源档案或原生底栏结构核验，实际接入以主页报告为准。",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }
@@ -471,11 +449,12 @@ private fun ColumnScope.VersionCompatibilityCard(state: ModuleAppState) {
             val host = state.host
             Text(if (host == null) "未安装" else "${host.name}  (${host.code})",
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            StatusBadge(DouyinCompatibility.status(host, state.confirmed), state.confirmed)
-            Text("已适配：${DouyinCompatibility.adaptedBuilds.joinToString("、") { it.name }}（正式版）",
+            StatusBadge(if (state.hostAttachMode != null) state.statusTitle else DouyinCompatibility.status(host, state.confirmed),
+                state.confirmed)
+            Text("候选范围为正式版 41.0.x–41.3.x，资源档案已核对 ${DouyinCompatibility.adaptedBuilds.size} 个。",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            if (host != null && DouyinCompatibility.supports(host.name) && !state.confirmed) {
-                Text("同一版本号的渠道包可能不同；请以抖音进程的接入报告和实际效果为准。",
+            if (host != null && !state.confirmed) {
+                Text(state.statusDetail,
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
         }

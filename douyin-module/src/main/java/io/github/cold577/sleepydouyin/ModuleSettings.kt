@@ -174,7 +174,7 @@ internal object ModuleSettings {
             putString(FEED_LAYOUT_REPORT, report.take(12000))
         }) }
     }
-    fun reportAttach(context: Context, host: android.content.pm.PackageInfo, profile: String, accepted: Boolean,
+    fun reportAttach(context: Context, host: android.content.pm.PackageInfo, profile: String, mode: DouyinCompatibility.AttachMode,
                      framework: String, surface: String): String =
         providerOutcome {
             context.contentResolver.call(uri, "report_attach", null, Bundle().apply {
@@ -182,7 +182,8 @@ internal object ModuleSettings {
                 putString("host", host.versionName)
                 putLong("code", host.longVersionCode)
                 putString("profile", profile)
-                putBoolean("accepted", accepted)
+                putBoolean("accepted", mode == DouyinCompatibility.AttachMode.Mapped)
+                putString("mode", mode.reportValue)
                 putString("framework", framework)
                 putString("surface", surface)
             })
@@ -202,6 +203,10 @@ internal object ModuleSettings {
                 putString(RUNTIME_FEED, feed)
             })
         }
+
+    fun reportHostTrace(context: Context, batch: String): Boolean = providerOutcome {
+        context.contentResolver.call(uri, "report_host_trace", null, Bundle().apply { putString("rows", batch) })
+    } == "ok"
 
     private inline fun providerOutcome(call: () -> Bundle?): String = runCatching {
         if (call() == null) "null_reply" else "ok"
@@ -223,6 +228,11 @@ class SettingsProvider : ContentProvider() {
         if (caller != app.applicationInfo.uid && "com.ss.android.ugc.aweme" !in packages) {
             throw SecurityException("Settings are only available to the scoped host")
         }
+        if (method == "report_host_trace") {
+            if (HOST_PACKAGE !in packages) throw SecurityException("Only the host reports diagnostic events")
+            val batch = extras?.getString("rows") ?: return null
+            return Bundle.EMPTY.takeIf { HostTraceStore.append(app, batch) }
+        }
         if (method == "report_feed_layout") {
             if ("com.ss.android.ugc.aweme" !in packages) throw SecurityException("Only the host reports feed layout")
             val report = extras?.getString(ModuleSettings.FEED_LAYOUT_REPORT)?.take(12000) ?: return null
@@ -234,6 +244,7 @@ class SettingsProvider : ContentProvider() {
             val data = extras ?: return null
             val report = org.json.JSONObject().put("timeMs", System.currentTimeMillis())
                 .put("hostCode", data.getLong("code")).put("profileAccepted", data.getBoolean("accepted"))
+                .put("mode", data.getString("mode").orEmpty().take(24))
             for (key in listOf("module", "host", "profile", "framework", "surface")) {
                 report.put(key, data.getString(key).orEmpty().take(220))
             }

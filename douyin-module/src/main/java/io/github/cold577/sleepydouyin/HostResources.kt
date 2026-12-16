@@ -156,9 +156,11 @@ internal object HostResources {
     }
 
     fun compatible(resources: Resources, version: String?): Boolean = synchronized(profiles) {
-        val detected = profile(resources)
-        if (DouyinCompatibility.is413Family(version)) detected == Profile.V412 || detected == Profile.V413
-        else detected.version != null && detected.version == version
+        if (profiles[resources] == Profile.UNKNOWN) {
+            profiles.remove(resources)
+            tables.remove(resources)
+        }
+        DouyinCompatibility.canReuseProfile(version, profile(resources).version)
     }
 
     fun ids(resources: Resources): HostResourceIds = synchronized(profiles) {

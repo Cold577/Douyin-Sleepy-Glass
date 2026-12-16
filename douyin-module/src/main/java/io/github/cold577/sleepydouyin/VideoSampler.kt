@@ -77,13 +77,13 @@ internal class VideoSampler(private val root: View, private val report: (String)
     private var swipeResumeAt = 0L
     private var feedDragging = false
     private var feedSettlesAt = 0L
-    private var dockGestureActive = false
-    private var dockQuietUntil = 0L
+    private val dockBackdropTiming = DockBackdropTiming()
     private val inFlight: Int get() = producerSlots.values.sumOf { slots -> slots.count { it.busy } }
     private var framePending = false
     private var dirty = false
     private var active = false
-    private var nextFrameTime = 0L
+    private val captureCadence = BackdropCadence()
+    private var glassUpdateRate = GlassUpdateRate.Display
     private var pulseUntil = 0L
     private var firstFrameReported = false
     var completed = 0
@@ -119,35 +119,11 @@ internal class VideoSampler(private val root: View, private val report: (String)
     private var metricCoveredPanes = 0
     private var lastMetrics = JSONObject()
     private val next = Runnable { request() }
-    /**
-     * Live mode keeps sampling stopped, so the plain [next] hop can never observe the room
-     * ending: only [capture] re-evaluates the scene and clears [liveTranslucent]. Re-checking
-     * through [request] dead-ends in that same throttle branch forever, which is why the bars
-     * stayed translucent after leaving a live card.
-     */
-    private val liveRecheck: Runnable = Runnable {
-        capture()
-        if (liveTranslucent && !dockSamplingPaused() && !handler.hasCallbacks(liveRecheck)) {
-            handler.postDelayed(liveRecheck, 250L)
-        }
-    }
+    private val liveRecheck = Runnable { postCaptureFrame() }
     private val frame = Choreographer.FrameCallback { time ->
         framePending = false
         if (active && root.hasWindowFocus() && !dockSamplingPaused()) {
-            val commentOnly = panes.size == 1 && panes.first().name == "comment-sheet"
-            val samplingHz = if (commentOnly) GlassFrameRate.commentSamplingHz(root)
-                else GlassFrameRate.captureSamplingHz(root)
-            val frameNs = (1_000_000_000.0 / samplingHz).toLong()
-            if (time + 500_000L < nextFrameTime) {
-                if (commentOnly) {
-                    handler.removeCallbacks(next)
-                    handler.postDelayed(next, ((nextFrameTime - time) / 1_000_000L).coerceAtLeast(1L))
-                } else request()
-            } else {
-                nextFrameTime = if (nextFrameTime == 0L || time - nextFrameTime > frameNs * 2)
-                    time + frameNs else nextFrameTime + frameNs
-                capture()
-            }
+            if (captureCadence.shouldCapture(time, targetSamplingHz())) capture() else request()
         }
     }
 
@@ -205,6 +181,11 @@ internal class VideoSampler(private val root: View, private val report: (String)
     fun hasFeedMedia(): Boolean = source != null || liveFeedPage != null || photoPage
 
     fun setRenderingOptions(settings: ModuleSettings.Appearance) {
+        val rate = GlassUpdateRate.from(settings.option(LayoutOptions.GLASS_UPDATE_RATE))
+        if (glassUpdateRate != rate) {
+            glassUpdateRate = rate
+            request()
+        }
         val flat = settings.flag("render_translucent_only")
         val saver = settings.flag("render_swipe_saver")
         if (flat == alwaysTranslucent && saver == swipeSaver) return
@@ -214,6 +195,8 @@ internal class VideoSampler(private val root: View, private val report: (String)
         renderingModeChanged(wasSuppressed)
     }
 
+    private fun targetSamplingHz(): Float = glassUpdateRate.targetHz(root.display?.refreshRate)
+
     fun feedMotion(moving: Boolean, inFeed: Boolean = false) {
         val wasSuppressed = renderingSuppressed()
         val now = SystemClock.uptimeMillis()
@@ -221,6 +204,21 @@ internal class VideoSampler(private val root: View, private val report: (String)
         swipeResumeAt = if (!moving && swipeInFeed) now + 64L else 0L
         feedDragging = moving
         feedSettlesAt = if (moving) 0L else now + 220L
+        renderingModeChanged(wasSuppressed)
+    }
+
+    fun isFeedMoving(): Boolean = feedDragging || SystemClock.uptimeMillis() < feedSettlesAt
+
+    fun cancelInputMotion() {
+        val wasSuppressed = renderingSuppressed()
+        playbackBackdropHeld = false
+        feedDragging = false
+        feedSettlesAt = 0L
+        swipeInFeed = false
+        swipeResumeAt = 0L
+        carouselDragging = false
+        carouselSettlesAt = 0L
+        dockBackdropTiming.reset()
         renderingModeChanged(wasSuppressed)
     }
 
@@ -236,7 +234,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
             publishedInputs.clear(); publishedSources.clear(); livePlaceholders.clear()
             liveGlass.reset()
             liveFrameReady = false
-            nextFrameTime = 0L; lastLiveComposeAt = 0L
+            captureCadence.reset(); lastLiveComposeAt = 0L
             panes.forEach { it.showLightweight() }
         }
         request()
@@ -267,7 +265,10 @@ internal class VideoSampler(private val root: View, private val report: (String)
             // identity and intersection. Invalidating the whole epoch here starved
             // both bars during rapid feed changes and while opening the drawer.
             this.panes.filter { it !in panes }.forEach {
-                if (!preserveRemoved) it.reset()
+                if (!preserveRemoved) when (it.name) {
+                    "bottom", FEED_SIDEBAR_PANE -> it.showLightweight()
+                    else -> it.reset()
+                }
                 bands.remove(it)?.recycle()
                 publishedSources.remove(it)
                 publishedInputs.remove(it)
@@ -285,7 +286,6 @@ internal class VideoSampler(private val root: View, private val report: (String)
             publishedInputs.clear()
             if (sceneChanged) {
                 paneFrameDiagnostics.clear()
-                nextFrameTime = 0
             }
         }
         return changed
@@ -308,19 +308,16 @@ internal class VideoSampler(private val root: View, private val report: (String)
     }
 
     fun dockGesture(held: Boolean) {
-        if (dockGestureActive == held) return
-        dockGestureActive = held
-        if (held) cancelScheduled() else deferDockSampling()
+        if (dockBackdropTiming.updateHold(held)) request()
     }
 
     fun deferDockSampling() {
-        dockQuietUntil = SystemClock.uptimeMillis() + DOCK_SWITCH_SETTLE_MS
-        nextFrameTime = 0L
+        if (!dockBackdropTiming.deferAfterSwitch(SystemClock.uptimeMillis())) return
         cancelScheduled()
         request()
     }
 
-    private fun dockSamplingPaused(): Boolean = dockGestureActive || SystemClock.uptimeMillis() < dockQuietUntil
+    private fun dockSamplingPaused(): Boolean = dockBackdropTiming.remainingDelayMillis(SystemClock.uptimeMillis()) > 0L
 
     private fun cancelScheduled() {
         handler.removeCallbacks(next)
@@ -340,12 +337,11 @@ internal class VideoSampler(private val root: View, private val report: (String)
         liveBackdrop = LocalBackdrop(emptyList())
         publishedInputs.clear()
         feedDragging = false; feedSettlesAt = 0L; swipeInFeed = false; swipeResumeAt = 0L
-        dockGestureActive = false
-        dockQuietUntil = 0L
+        dockBackdropTiming.reset()
         pulseUntil = 0
         carouselDragging = false
         carouselSettlesAt = 0
-        nextFrameTime = 0
+        captureCadence.reset()
         cancelScheduled()
         // In-flight scratch remains owned until its callback; idle producer buffers can go now.
         retireProducers(emptyList())
@@ -370,19 +366,14 @@ internal class VideoSampler(private val root: View, private val report: (String)
         if (alwaysTranslucent) return
         reader.sourceChanged()
         pulseUntil = SystemClock.uptimeMillis() + 420
-        nextFrameTime = 0
         request()
     }
     fun request() {
         if (!active || framePending || panes.isEmpty() || !root.hasWindowFocus() || isCarouselMoving() ||
-            playbackBackdropHeld || dockGestureActive) return
-        val dockDelay = dockQuietUntil - SystemClock.uptimeMillis()
+            playbackBackdropHeld) return
+        val dockDelay = dockBackdropTiming.remainingDelayMillis(SystemClock.uptimeMillis())
         if (dockDelay > 0L) {
             if (!handler.hasCallbacks(next)) handler.postDelayed(next, dockDelay)
-            return
-        }
-        if (liveTranslucent) {
-            if (!handler.hasCallbacks(liveRecheck)) handler.postDelayed(liveRecheck, 250L)
             return
         }
         if (renderingSuppressed()) {
@@ -390,13 +381,15 @@ internal class VideoSampler(private val root: View, private val report: (String)
                 handler.postDelayed(next, (swipeResumeAt - SystemClock.uptimeMillis()).coerceAtLeast(1L))
             return
         }
-        if (panes.size == 1 && panes.first().name == "comment-sheet") {
-            val remaining = nextFrameTime - System.nanoTime()
-            if (remaining > 500_000L) {
-                if (!handler.hasCallbacks(next)) handler.postDelayed(next, (remaining / 1_000_000L).coerceAtLeast(1L))
-                return
-            }
+        if (liveTranslucent) {
+            if (!handler.hasCallbacks(liveRecheck)) handler.postDelayed(liveRecheck, 250L)
+            return
         }
+        postCaptureFrame()
+    }
+
+    private fun postCaptureFrame() {
+        if (framePending) return
         handler.removeCallbacks(next)
         framePending = true
         choreographer.postFrameCallback(frame)
@@ -449,7 +442,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
             val frames = media.values.filterNotNull().distinct().associateWith { source ->
                 usableFrame(source)
             }
-            val moving = feedDragging || SystemClock.uptimeMillis() < feedSettlesAt
+            val moving = isFeedMoving()
             for ((pane, bounds) in jobs) {
                 val source = media[pane]
                 val frame = frames[source]
@@ -536,7 +529,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
                 publishedInputs.clear(); publishedSources.clear(); livePlaceholders.clear()
                 liveGlass.reset()
                 liveFrameReady = false
-                nextFrameTime = 0L
+                captureCadence.reset()
                 lastLiveComposeAt = 0L
                 cancelScheduled()
                 panes.forEach { it.showLightweight() }
@@ -554,7 +547,6 @@ internal class VideoSampler(private val root: View, private val report: (String)
             livePlaceholders.clear()
             liveGlass.reset()
             liveFrameReady = false
-            nextFrameTime = 0L
             lastLiveComposeAt = 0L
         }
         val geometry = Rect()
@@ -597,7 +589,6 @@ internal class VideoSampler(private val root: View, private val report: (String)
         // again for every pane, callback and publication.
         val prepareStarted = SystemClock.elapsedRealtimeNanos()
         val commentOnly = jobs.all { it.first.name == "comment-sheet" }
-        val capturedBackdrop = backdrop
         val scene = backdrop.prepare(jobs.map { it.second })
         val nonLiveMedia = mediaCandidates.filterNot { isLive(it) }
         val sceneMedia = jobs.associate { (pane, bounds) ->
@@ -632,11 +623,9 @@ internal class VideoSampler(private val root: View, private val report: (String)
             if (!firstFrameReported || now - metricStart >= 10_000) {
                 firstFrameReported = true
                 val elapsed = (now - metricStart).coerceAtLeast(1)
-                val requestedHz = if (commentOnly) GlassFrameRate.COMMENT_MAX_HZ else GlassFrameRate.MAX_HZ
-                lastMetrics = JSONObject().put("targetHz", if (commentOnly)
-                    GlassFrameRate.commentSamplingHz(root) else GlassFrameRate.captureSamplingHz(root))
-                    .put("requestedMinHz", requestedHz).put("requestedMaxHz", requestedHz)
-                    .put("displayRefreshHz", root.display?.refreshRate ?: 0f)
+                lastMetrics = JSONObject().put("targetHz", targetSamplingHz())
+                    .put("updateRateMode", glassUpdateRate.key).put("dockHeld", dockBackdropTiming.held)
+                    .put("displayRefreshHz", root.display?.refreshRate.finiteDiagnosticValue() ?: JSONObject.NULL)
                     .put("displayModeId", root.display?.mode?.modeId ?: -1)
                     .put("windowMs", elapsed)
                     .put("captureTicks", metricCaptureTicks).put("captureHz", metricCaptureTicks * 1000.0 / elapsed)
@@ -657,7 +646,6 @@ internal class VideoSampler(private val root: View, private val report: (String)
                 metricPublications = 0; metricCoveredPanes = 0
             }
         }
-        var directCommentRead = false
         for (media in sources) {
             if (reader.retryDelay(media) > 0) continue
             val slots = producerSlots.getOrPut(media) { List(3) { SceneMediaReader.Slot() } }
@@ -668,7 +656,6 @@ internal class VideoSampler(private val root: View, private val report: (String)
             slot.busy = true
             slot.retain(listOf(media))
             val liveRead = isLive(media)
-            if (commentOnly && sources.size == 1) directCommentRead = true
             val readWidth = when {
                 !commentOnly -> 256
                 jobs.all { it.first.usesFrostedCommentBackdrop } -> 320
@@ -681,20 +668,12 @@ internal class VideoSampler(private val root: View, private val report: (String)
                     if (result.stale || (live && (sampledOwner !== contentOwner || liveEpoch != liveGlass.epoch))) {
                         metricStaleReads++; return@read
                     }
-                    val sceneCurrent = backdrop === capturedBackdrop && contentOwner === sampledOwner &&
-                        this@VideoSampler.jobs() == jobs
                     if (valid() && result.pixels != null && serial >= (completedSerial[media] ?: 0L) &&
                         (!live || liveGlass.confirmFrame(liveEpoch, result.producer, result.liveBinding))) {
                         completedFrames[media] = CompletedFrame(slot, result.pixels, epoch, result.producer,
                             if (live) sampledOwner else null, result.liveBinding, liveEpoch)
                         completedSerial[media] = serial
                         if (live) liveFrameReady = true
-                        // PixelCopy completes between sampling ticks. Publish the new
-                        // comment frame immediately when its scene still matches,
-                        // instead of displaying the previous frame for another tick.
-                        if (commentOnly && sources.size == 1 && sceneCurrent && !dockSamplingPaused()) {
-                            publish(jobs, sceneMedia, scene, liveScene)
-                        }
                         request()
                     }
                     if (valid()) recordRead(result.failed)
@@ -710,9 +689,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
         // Latest completed pixels follow current host geometry at the requested
         // display cadence, including 24/30Hz video and transient copy failures.
         // A retained slot is excluded from new reads until it is superseded.
-        if (!directCommentRead) {
-            publish(jobs, sceneMedia, scene, liveScene = false)
-        }
+        publish(jobs, sceneMedia, scene, liveScene = false)
         scheduleSources(sources)
     }
 
@@ -733,10 +710,6 @@ internal class VideoSampler(private val root: View, private val report: (String)
                 handler.removeCallbacks(next)
                 handler.postDelayed(next, delay)
             }
-        } else if (dirty || SystemClock.uptimeMillis() < pulseUntil) request()
-    }
-
-    companion object {
-        const val DOCK_SWITCH_SETTLE_MS = 80L
+        } else if (dirty || dockBackdropTiming.held || SystemClock.uptimeMillis() < pulseUntil) request()
     }
 }

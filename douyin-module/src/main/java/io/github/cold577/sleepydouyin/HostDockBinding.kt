@@ -3,6 +3,7 @@ package io.github.cold577.sleepydouyin
 import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.TextView
 import android.os.SystemClock
 import org.json.JSONArray
@@ -32,9 +33,9 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
     private val decoration: View? = null, private val openDrawer: (() -> Unit)? = null,
     private val afterAction: () -> Unit) {
     private val hostIds = HostResources.ids(native.resources)
-    private val alpha = native.alpha
-    private val accessibility = native.importantForAccessibility
-    private val decorationAlpha = decoration?.alpha
+    private var hiddenNativeAlpha: Float? = null
+    private var hiddenAccessibility: Int? = null
+    private var hiddenDecorationAlpha: Float? = null
     private var lastRead = 0L
     private var lastHealthyAt = 0L
     private var targets = emptyList<View>()
@@ -66,12 +67,22 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
     }
     private val select: (Int) -> Unit = { index ->
         val target = targets.getOrNull(index)
-        val accepted = target?.takeIf { it.isAttachedToWindow && it.isEnabled }?.performClick() == true
+        val actionTarget = if (compact) target?.takeIf { !closed && it.isAttachedToWindow && it.isEnabled }
+            else ownedActionTarget(target)
+        val accepted = actionTarget?.performClick() == true
         lastClick = "tabIndex=$index attached=${target?.isAttachedToWindow == true} accepted=$accepted"
         if (compact || accepted && catalog.none { it.first === target && it.second == selectedLabel }) afterAction()
     }
     private val publish: () -> Unit = {
-        if (publisher?.takeIf { it.isAttachedToWindow && it.isEnabled }?.performClick() == true) afterAction()
+        if (ownedActionTarget(publisher)?.performClick() == true) afterAction()
+    }
+
+    private fun ownedActionTarget(target: View?): View? = target?.takeIf {
+        !closed && presenting && pane?.isDockPlaced() == true && native.isAttachedToWindow &&
+            it.isShown && it.isAttachedToWindow && it.isEnabled && it.getGlobalVisibleRect(Rect()) &&
+            generateSequence(it) { parent -> parent.parent as? View }.takeWhile { parent -> parent !== native }
+                .all { parent -> parent.alpha > 0f } &&
+            generateSequence(it) { parent -> parent.parent as? View }.any { parent -> parent === native }
     }
     fun update(appearance: ModuleSettings.Appearance, force: Boolean = false) {
         settings = appearance; pane?.setAppearance(appearance); refresh(force)
@@ -82,7 +93,9 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         if (action == null) quickPresentation = null
         else if (quickPresentation?.let { it.label == action.label && it.icon == action.icon && it.enabled == action.enabled } != true) {
             // Keep the presentation callback stable while the native target changes.
-            quickPresentation = DockAction(action.label, action.icon, action.enabled) { quickAction?.click?.invoke() }
+            quickPresentation = DockAction(action.label, action.icon, action.enabled) {
+                if (!closed && presenting && pane?.isDockPlaced() == true) quickAction?.click?.invoke()
+            }
         }
         if (previous !== quickPresentation) refresh(force = true)
     }
@@ -105,10 +118,11 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         lastRead = now
         val nodes = descendants(native)
         val knownLabels = if (compact) DouyinModule.NAV_LABELS else NAVIGATION_LABELS
-        val entries = nodes.filter { if (compact) it.javaClass.simpleName == "HomeTopTabItemViewNew" &&
+        val entries = if (!compact) readBottomTabs(native, hostIds.bottomLabel, nodes) else nodes.filter {
+            it.javaClass.simpleName == "HomeTopTabItemViewNew" &&
             generateSequence(it.parent as? View) { parent -> parent.parent as? View }
                 .takeWhile { parent -> parent !== native }.all { parent -> parent.visibility == View.VISIBLE && parent.alpha > 0f }
-            else it.javaClass.simpleName == "BottomTab" && it.isShown }
+        }
             .mapNotNull { target ->
                 val labels = descendants(target).filterIsInstance<TextView>()
                 val label = labels
@@ -199,14 +213,15 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
             channelCount = nextCatalog.size,
             drawerEnabled = settings.flag("top_drawer"),
         )
-        if (entries.isEmpty() || (!compact && entries.size !in 3..5) || (selectedEntry == null && !canShowUnselected)) {
-            if (presenting && native.isAttachedToWindow &&
-                (targets.any { it.isAttachedToWindow } || now - lastHealthyAt <= TRANSITION_GRACE_MS)) {
+        if (entries.isEmpty() || (!compact && !isDistinctBottomCatalog(entries.map { it.second })) ||
+            (compact && selectedEntry == null && !canShowUnselected)) {
+            if (compact && presenting && native.isAttachedToWindow &&
+                now - lastHealthyAt <= TRANSITION_GRACE_MS && targets.any { it.isAttachedToWindow }) {
                 description.put("state", "dock-retained")
                 syncNativePresentation()
                 return
             }
-            description.put("state", "native-fallback-ambiguous-selection")
+            description.put("state", if (compact) "native-fallback-ambiguous-selection" else "native-fallback-incomplete-catalog")
             releasePresentation(); pane.setDock(null)
             catalog = emptyList(); targets = emptyList(); publisher = null
             selectedLabel = null; selectedChannel = null
@@ -214,8 +229,8 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         }
         catalog = nextCatalog
         val current = selectedEntry?.first ?: catalog.firstOrNull { it.second == selectedChannel }?.first
+        if (!compact) selectedLabel = activeLabel?.takeIf { it in NAVIGATION_LABELS }
         if (activeLabel != null) {
-            selectedLabel = activeLabel.takeIf { it in NAVIGATION_LABELS }
             selectedChannel = activeLabel.takeIf { compact && it in DouyinModule.NAV_LABELS }
         }
         val hiddenBottom = LayoutOptions.ordered(settings.options, "hidden_bottom").toSet()
@@ -261,7 +276,13 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         targets = window.map { it.first }
         publisher = if (compact || !settings.flag("publish_button")) null else if (profileButton) profile else nodes.firstOrNull {
             it.javaClass.name == "com.ss.android.ugc.aweme.tools.external.hometab.bottom.PublishButton" }
+        if (!compact && targets.isEmpty() && publisher == null && quickPresentation == null) {
+            releasePresentation(); pane.setDock(null)
+            description.put("state", "native-fallback-no-visible-actions")
+            return
+        }
         val style = settings.option("bottom_style")
+        val iconSize = if (!compact && style == "both") GlasmioDockGeometry.ICON_SIZE_DP else 20f
         val badgeCandidates = if (compact) emptyList() else nodes.filter { it.id == hostIds.unreadBadge || isBadgeNode(it) }
         val items = window.map { (target, label, _) ->
             val badge = if (compact) null else readBadge(target, badgeCandidates, now)
@@ -274,15 +295,14 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
                 null,
                 labelSize = if (compact) 12.5f else if (style == "both") 10f else 14f,
                 showLabel = compact || style == "text" || style == "both",
-                iconSize = if (style == "both") 19f else 20f,
+                iconSize = iconSize,
                 labelGap = if (compact) 2f else 1f,
-                demoIconSize = if (compact) null else if (style == "both") 19f else 20f,
+                demoIconSize = if (compact) null else iconSize,
                 destinationKey = label)
         }
         pane.appearance.followForeground(window.map { it.third })
         lastHealthyAt = now
         presenting = true
-        syncNativePresentation()
         pane.setDock(PaneDockSpec(items, window.indexOfFirst { it.first === current }, compact,
             if (compact) DockForeground(labelsRaised = true) else DockForeground(settings.raisedLabels, settings.raisedIcons, settings.raisedBadges),
             select, if (publisher != null) publish else null, if (compact && settings.flag("top_drawer")) openDrawer else null, settings,
@@ -291,6 +311,7 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
             publishSelected = profileButton && current === profile,
             shortcut = if (!compact && settings.flag("shortcut_enabled")) quickPresentation else null,
             onWindowSwipe = if (compact && settings.topMode == "collapsed") scrollWindow else null))
+        syncNativePresentation()
         description.put("state", if (selectedEntry == null) "dock-awaiting-selection" else "dock")
             .put("selected", activeLabel ?: JSONObject.NULL)
             .put("window", JSONArray(window.map { it.second })).put("mode", if (compact) settings.topMode else style)
@@ -298,15 +319,20 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
     }
     fun describe(): JSONObject = JSONObject(description.toString())
         .put("panePresented", pane?.view?.visibility == View.VISIBLE)
-        .put("nativeAlpha", native.alpha)
+        .put("nativeAlpha", native.alpha.finiteDiagnosticValue() ?: JSONObject.NULL)
         .put("lastClick", lastClick)
     private fun bottomSelectionChanged(): Boolean {
-        var candidate: String? = null
-        for ((target, label, text) in catalog) {
-            if ((!target.isSelected && !text.isSelected) || target.alpha <= 0f || !target.isShown) continue
-            if (candidate != null) return false
-            candidate = label
+        fun uniqueSelection(activated: Boolean): String? {
+            var candidate: String? = null
+            for ((target, label, text) in catalog) {
+                val marked = if (activated) target.isActivated || text.isActivated else target.isSelected || text.isSelected
+                if (!marked || target.alpha <= 0f || !target.isShown) continue
+                if (candidate != null) return null
+                candidate = label
+            }
+            return candidate
         }
+        val candidate = uniqueSelection(false) ?: uniqueSelection(true)
         return candidate != null && candidate != selectedLabel
     }
 
@@ -385,19 +411,38 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
     }
 
     fun syncNativePresentation() {
-        if (!presenting || !native.isAttachedToWindow) return
-        if (native.alpha != 0f) native.alpha = 0f
-        if (decoration != null && decoration.alpha != 0f) decoration.alpha = 0f
-        if (native.importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS)
+        if (!presenting || !native.isAttachedToWindow || (!compact && pane?.isDockPlaced() != true)) {
+            restoreNativePresentation()
+            return
+        }
+        if (native.alpha > 0f) {
+            hiddenNativeAlpha = native.alpha
+            native.alpha = 0f
+        }
+        if (decoration != null && decoration.alpha > 0f) {
+            hiddenDecorationAlpha = decoration.alpha
+            decoration.alpha = 0f
+        }
+        if (native.importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) {
+            hiddenAccessibility = native.importantForAccessibility
             native.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+    }
+
+    private fun restoreNativePresentation() {
+        if (native.alpha == 0f) hiddenNativeAlpha?.let { native.alpha = it }
+        if (decoration?.alpha == 0f) hiddenDecorationAlpha?.let { decoration.alpha = it }
+        if (native.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) {
+            hiddenAccessibility?.let { native.importantForAccessibility = it }
+        }
+        hiddenNativeAlpha = null
+        hiddenDecorationAlpha = null
+        hiddenAccessibility = null
     }
 
     private fun releasePresentation() {
-        if (!presenting) return
         presenting = false
-        if (native.alpha == 0f) native.alpha = alpha
-        if (decoration?.alpha == 0f && decorationAlpha != null) decoration.alpha = decorationAlpha
-        native.importantForAccessibility = accessibility
+        restoreNativePresentation()
     }
     fun close() {
         if (!closed) {
@@ -406,16 +451,67 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
             pane?.setDock(null)
         }
     }
-    private fun descendants(root: View): List<View> = buildList {
-        fun visit(node: View) { add(node); if (node is ViewGroup) for (i in 0 until node.childCount) visit(node.getChildAt(i)) }
-        visit(root)
-    }
+    data class BottomLayout(val container: FrameLayout, val controls: ViewGroup)
 
-    private companion object {
-        val NAVIGATION_LABELS = setOf("首页", "商城", "朋友", "消息", "我", "团购")
-        val BADGE_COUNT = Regex("[1-9][0-9]{0,2}\\+?")
+    companion object {
+        private val NAVIGATION_LABELS = setOf("首页", "商城", "朋友", "消息", "我", "团购")
+        private val BADGE_COUNT = Regex("[1-9][0-9]{0,2}\\+?")
         // A page switch can leave every channel item invisible for a few frames.
-        const val TRANSITION_GRACE_MS = 600L
+        private const val TRANSITION_GRACE_MS = 600L
+
+        private fun descendants(root: View): List<View> = buildList {
+            fun visit(node: View) {
+                add(node)
+                if (node is ViewGroup) for (index in 0 until node.childCount) visit(node.getChildAt(index))
+            }
+            visit(root)
+        }
+
+        fun readBottomTabs(native: View, labelId: Int, nodes: List<View> = descendants(native)): List<Triple<View, String, TextView>> {
+            val bounds = Rect()
+            val origin = IntArray(2)
+            val tabs = nodes.filter { tab ->
+                tab.javaClass.simpleName == "BottomTab" && tab.isShown && tab.getGlobalVisibleRect(bounds) &&
+                    generateSequence(tab) { it.parent as? View }.takeWhile { it !== native }.all { it.alpha > 0f }
+            }
+            return tabs.map { target ->
+                val labels = descendants(target).filterIsInstance<TextView>().filter { it.text.toString().trim() in NAVIGATION_LABELS }
+                val label = labels.firstOrNull { it.id == labelId } ?: labels.firstOrNull() ?: return emptyList()
+                Triple(target, label.text.toString().trim(), label)
+            }.sortedBy { (target, _, _) -> target.getLocationOnScreen(origin); origin[0] }
+        }
+
+        fun findBottomLayout(bar: FrameLayout, minimumWidth: Int, maximumHeight: Int): BottomLayout? {
+            if (minimumWidth <= 0 || bar.width < minimumWidth || bar.height !in 1..maximumHeight) return null
+            fun hostNodes(node: View): Sequence<View> = sequence {
+                if (!node.isShown || node.tag?.toString()?.startsWith("sleepy-independent-pane-") == true) return@sequence
+                yield(node)
+                if (node is ViewGroup) for (index in 0 until node.childCount) yieldAll(hostNodes(node.getChildAt(index)))
+            }
+            val tabViews = hostNodes(bar).filter { it.javaClass.simpleName == "BottomTab" }.take(6).toList()
+            if (tabViews.size !in 3..5 || tabViews.any { !it.isClickable }) return null
+            val labels = tabViews.map { tab ->
+                hostNodes(tab).filterIsInstance<TextView>().firstOrNull { it.text.toString().trim() in NAVIGATION_LABELS }
+                    ?.text?.toString()?.trim() ?: return null
+            }
+            if (!matchesBottomLabels(labels)) return null
+            val controls = generateSequence(tabViews.first().parent as? ViewGroup) { it.parent as? ViewGroup }
+                .takeWhile { it !== bar }.firstOrNull { parent ->
+                    parent.width >= minimumWidth && parent.height in 1..bar.height && tabViews.all { tab ->
+                        generateSequence(tab.parent as? View) { it.parent as? View }.any { it === parent }
+                    }
+                } ?: return null
+            val container = generateSequence(controls.parent as? ViewGroup) { it.parent as? ViewGroup }
+                .filterIsInstance<FrameLayout>().firstOrNull { it.width >= minimumWidth && it.height in 1..bar.height }
+                ?: return null
+            return BottomLayout(container, controls)
+        }
+
+        internal fun matchesBottomLabels(labels: List<String>): Boolean = isDistinctBottomCatalog(labels) &&
+            "首页" in labels && "我" in labels
+
+        internal fun isDistinctBottomCatalog(labels: List<String>): Boolean = labels.size in 3..5 &&
+            labels.toSet().size == labels.size && labels.all { it in NAVIGATION_LABELS }
     }
 }
 

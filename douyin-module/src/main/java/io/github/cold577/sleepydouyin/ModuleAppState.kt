@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import org.json.JSONObject
 import java.text.DateFormat
 import java.util.Date
 
@@ -35,6 +36,7 @@ internal data class ModuleAppState(
     val raisedBadges: Boolean,
     val options: Map<String, String>,
     val host: InstalledHost?,
+    val hostAttachMode: DouyinCompatibility.AttachMode?,
     val statusTitle: String,
     val statusDetail: String,
     val confirmed: Boolean,
@@ -104,17 +106,36 @@ private fun installedHost(context: Context): InstalledHost? = try {
 private fun loadState(context: Context, prefs: SharedPreferences, host: InstalledHost?): ModuleAppState {
     val timestamp = prefs.getLong(ModuleSettings.RUNTIME_TIME, 0)
     val matching = timestamp > 0 && prefs.getString(ModuleSettings.RUNTIME_MODULE, null) == BuildConfig.VERSION_NAME &&
-        host != null && prefs.getLong(ModuleSettings.RUNTIME_HOST_CODE, 0) == host.code
+        host != null && prefs.getLong(ModuleSettings.RUNTIME_HOST_CODE, 0) == host.code &&
+        prefs.getString(ModuleSettings.RUNTIME_HOST_VERSION, null) == host.name
+    val attachMode = if (host == null) null else runCatching {
+        val report = JSONObject(prefs.getString(ModuleSettings.DIAGNOSTIC_ATTACH, null) ?: return@runCatching null)
+        if (report.optString("module") != BuildConfig.VERSION_NAME || report.optString("host") != host.name ||
+            report.optLong("hostCode") != host.code) return@runCatching null
+        DouyinCompatibility.AttachMode.entries.firstOrNull { it.reportValue == report.optString("mode") }
+    }.getOrNull()
+    val bottomReady = matching && prefs.getBoolean(ModuleSettings.RUNTIME_BOTTOM, false)
+    val confirmed = matching && attachMode != DouyinCompatibility.AttachMode.Native &&
+        (attachMode != DouyinCompatibility.AttachMode.BottomLayout || bottomReady)
     val title = when {
         host == null -> "未检测到抖音"
-        matching -> "已确认模块接入"
+        attachMode == DouyinCompatibility.AttachMode.Native -> "当前构建保留原生界面"
+        attachMode == DouyinCompatibility.AttachMode.BottomLayout && bottomReady -> "已接入兼容底栏"
+        attachMode == DouyinCompatibility.AttachMode.BottomLayout -> "已注入 · 等待底栏识别"
+        confirmed -> "已确认模块接入"
+        attachMode == DouyinCompatibility.AttachMode.Mapped -> "已注入 · 等待界面载入"
         timestamp > 0 -> "请重新打开抖音"
         else -> "等待抖音确认"
     }
-    val detail = if (matching) {
-        "框架：${prefs.getString(ModuleSettings.RUNTIME_FRAMEWORK, "未报告")} · 模块接入已由抖音进程回报\n最近报告：${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(timestamp))}"
-    } else if (host == null) "安装抖音后，在 LSPosed 中启用模块。"
-    else "在 LSPosed 中启用模块并勾选抖音，重新打开抖音。"
+    val detail = when {
+        host == null -> "安装抖音后，在 LSPosed 中启用模块。"
+        attachMode == DouyinCompatibility.AttachMode.Native -> "抖音进程已回报，当前构建未命中可用的资源档案或兼容范围。"
+        attachMode == DouyinCompatibility.AttachMode.BottomLayout && !bottomReady ->
+            "抖音进程已回报。进入首页并开启底栏后，模块会核对原生导航结构。"
+        confirmed -> "框架 ${prefs.getString(ModuleSettings.RUNTIME_FRAMEWORK, "未报告")} · 最近报告 ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(timestamp))}"
+        attachMode == DouyinCompatibility.AttachMode.Mapped -> "资源档案已匹配，等待抖音首页回报界面状态。"
+        else -> "尚未收到当前版本的抖音进程报告。请确认 LSPosed 作用域已勾选抖音，再重新打开抖音。"
+    }
     val hidden = prefs.getStringSet(ModuleSettings.HIDDEN_LABELS, emptySet()).orEmpty().toSet()
     return ModuleAppState(
         context = context, preferences = prefs,
@@ -132,7 +153,7 @@ private fun loadState(context: Context, prefs: SharedPreferences, host: Installe
         options = LayoutOptions.defaults.mapValues { (key, default) ->
             if (key == "top_mode" && !prefs.contains(key) && prefs.getBoolean(ModuleSettings.HIDE_CHANNELS, false)) "hidden"
             else prefs.getString(key, default)?.takeUnless { key == "top_mode" && it == "native" } ?: default },
-        host = host, statusTitle = title, statusDetail = detail, confirmed = matching,
+        host = host, hostAttachMode = attachMode, statusTitle = title, statusDetail = detail, confirmed = confirmed,
         device = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
         feedLayoutReport = prefs.getString(ModuleSettings.FEED_LAYOUT_REPORT, "").orEmpty(),
     )
