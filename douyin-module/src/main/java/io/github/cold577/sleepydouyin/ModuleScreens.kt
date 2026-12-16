@@ -296,7 +296,7 @@ private fun ColumnScope.HomeScreen(state: ModuleAppState) {
     SectionHeading("诊断")
     SettingsCard {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("遇到问题后回到这里导出。诊断包包含版本、模块接入和渲染记录。有 Root 授权时还会附上相关 LSPosed 日志。",
+            Text("底栏消失、自动跳视频或闪退后，请尽快导出，不用开启诊断图片。诊断包包含近期的页面与底栏状态；有 Root 授权时还会尝试读取抖音的崩溃、无响应及进程退出记录。不含聊天正文或画面，不会自动上传。",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             ModuleGlassButton(enabled = !exporting, onClick = {
                 exporting = true

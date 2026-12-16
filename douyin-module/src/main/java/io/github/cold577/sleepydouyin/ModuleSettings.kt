@@ -204,6 +204,10 @@ internal object ModuleSettings {
             })
         }
 
+    fun reportHostTrace(context: Context, batch: String): Boolean = providerOutcome {
+        context.contentResolver.call(uri, "report_host_trace", null, Bundle().apply { putString("rows", batch) })
+    } == "ok"
+
     private inline fun providerOutcome(call: () -> Bundle?): String = runCatching {
         if (call() == null) "null_reply" else "ok"
     }.getOrElse(::providerFailure)
@@ -223,6 +227,11 @@ class SettingsProvider : ContentProvider() {
         val packages = app.packageManager.getPackagesForUid(caller).orEmpty()
         if (caller != app.applicationInfo.uid && "com.ss.android.ugc.aweme" !in packages) {
             throw SecurityException("Settings are only available to the scoped host")
+        }
+        if (method == "report_host_trace") {
+            if (HOST_PACKAGE !in packages) throw SecurityException("Only the host reports diagnostic events")
+            val batch = extras?.getString("rows") ?: return null
+            return Bundle.EMPTY.takeIf { HostTraceStore.append(app, batch) }
         }
         if (method == "report_feed_layout") {
             if ("com.ss.android.ugc.aweme" !in packages) throw SecurityException("Only the host reports feed layout")
