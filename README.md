@@ -81,7 +81,7 @@ SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。�
 - 41.0.x–41.3.x 的小版本和同名不同 `versionCode` 构建按资源档案核验。资源变化时，能核对原生导航结构的首页可启用半透明底栏。
 - 模块首页区分进程未回报、已注入等待界面和已接入兼容底栏。
 
-当前源码的验证见 [0.5.0.49 返回恢复记录](douyin-module/docs/2026-12-16-return-resume.md)。已发布版本说明见 [v0.5.0.38 更新记录](docs/release-notes-v0.5.0.38.md)。
+当前源码的验证见 [0.5.0.49 返回恢复记录](douyin-module/docs/2026-12-16-return-resume.md)。从测试版或上一正式版升级，见 [v0.5.0.49 更新日志](docs/release-notes-v0.5.0.49.md)。
 
 ## 兼容性
 
