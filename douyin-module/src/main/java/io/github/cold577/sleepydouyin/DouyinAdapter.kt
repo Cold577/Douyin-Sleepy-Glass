@@ -33,6 +33,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     private val edgeLayout = FeedEdgeLayout { mutation -> if (touchHeld) traceInteraction(mutation) }
     private val feedSuggestions = FeedSuggestionVisibility()
     private val feedEntries = FeedEntryVisibility(hostIds)
+    private val shootSamePlacement = FeedShootSamePlacement(root, hostIds.feedForeground)
     private val captionDim = FeedCaptionDim(hostIds)
     private val feedSidebar = FeedSidebarGlass(activity, hostIds, nativeCollectState)
     private val commentAppearance = FeedCommentAppearance(activity, hostIds.commentHeader, hostIds.commentSheet)
@@ -149,24 +150,17 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         }
     }
     private val layoutListener = ViewTreeObserver.OnGlobalLayoutListener {
-        if (!bottomLayoutOnly) {
-            presentation.onHostLayout()
-            updatePresentation()
-        }
+        presentation.onHostLayout()
+        updatePresentation()
         scheduleScan(180)
     }
     private val drawListener = ViewTreeObserver.OnPreDrawListener {
-        if (bottomLayoutOnly) {
-            presentation.refreshChatVisibility()
-            bottom?.setPresentationVisible(!presentation.hidden)
-        } else {
+        if (!bottomLayoutOnly) {
             feedEntries.refresh()
             captionDim.refresh()
             feedSidebar.refreshHiddenControls()
             commentAppearance.syncPresentation()
             updateCommentStatus()
-            presentation.refreshChatVisibility()
-            updatePresentation()
             if (appearance.diagnostics && touchHeld && SystemClock.uptimeMillis() - lastInteractionFrame >= 80) {
                 lastInteractionFrame = SystemClock.uptimeMillis()
                 val geometry = interactionGeometry()
@@ -176,17 +170,19 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 }
             }
         }
+        presentation.refreshVisibility()
+        updatePresentation()
         val previousDestination = bottomBinding?.selectedDestination()
         val previousChannel = channelBinding?.selectedChannel
         bottomBinding?.refresh()
         channelBinding?.refresh()
+        bottom?.syncPlacement()
         // Douyin can restore the native bar alpha mid-transition; re-assert the
         // hidden state in the same frame.
         bottomBinding?.syncNativePresentation()
         channelBinding?.syncNativePresentation()
         if (previousDestination != bottomBinding?.selectedDestination()) settleDockSwitchNow()
         else if (previousChannel != channelBinding?.selectedChannel) scheduleScan(0)
-        bottom?.syncPlacement()
         if (!bottomLayoutOnly) {
             if (topPanes.isNotEmpty()) topLayout.updateForeground(topIsDark())
             topPanes.values.forEach { it.syncPlacement() }
@@ -197,7 +193,8 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             bottom?.refreshNativeFills()
             watchSources()
             if (!presentation.hidden || commentAppearance.pane?.samplesCommentBackdrop == true) sampler.onHostDraw()
-        } else if (bottom != null && bottomBinding?.native?.isAttachedToWindow != true) {
+        }
+        if (bottom != null && bottomBinding?.native?.isAttachedToWindow != true) {
             scheduleScan(0)
         }
         true
@@ -279,12 +276,14 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
 
     private fun updatePresentation() {
         val shown = !presentation.hidden
-        topPanes.values.forEach { it.setPresentationVisible(shown) }
         bottom?.setPresentationVisible(shown)
+        if (bottomLayoutOnly) return
+        topPanes.values.forEach { it.setPresentationVisible(shown) }
         feedSidebar.setPresentationVisible(shown)
         if (shown) {
             sampler.resume()
         } else {
+            shootSamePlacement.restore()
             drawer.close(immediate = true)
             // Keep the sampler alive only for the in-process comment sheet pane;
             // chat/input overlays without a Sleepy pane still pause it.
@@ -292,17 +291,17 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         }
     }
 
-    override fun setChatVisible(visible: Boolean) {
-        presentation.setChatVisible(visible)
+    override fun setChatViews(views: List<View>) {
+        presentation.setChatViews(views)
         if (active && !closed) {
-            if (bottomLayoutOnly) bottom?.setPresentationVisible(!presentation.hidden) else updatePresentation()
-            if (!visible) scheduleScan(0)
+            updatePresentation()
+            bottomBinding?.syncNativePresentation()
         }
     }
 
     override fun onWindowFocus(focused: Boolean) {
         handler.removeCallbacks(reconcileFocus)
-        if (focused) { resume(); sampler.request() }
+        if (focused) { resume(); scheduleScan(0); sampler.request() }
         else if (!stationaryFeedTouch) pause()
     }
 
@@ -330,12 +329,11 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         ++settingsEpoch
         HostAppearanceReader.observe(settingsObserver)
         loadSettings()
+        presentation.onHostLayout()
         if (!bottomLayoutOnly) {
-            presentation.onHostLayout()
-            sampler.resume()
-            updatePresentation()
             frameMetrics.resume()
         }
+        updatePresentation()
         topPanes.values.forEach { it.resumePane() }
         bottom?.resumePane()
         feedSidebar.resumePane()
@@ -361,6 +359,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         pendingActionControl = null
         pendingActionAt = 0L
         resetFullScreenDoubleTap()
+        shootSamePlacement.restore()
         handler.removeCallbacks(holdPlayback)
         handler.removeCallbacks(reconcileFocus)
         sampler.holdPlaybackBackdrop(false)
@@ -386,6 +385,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         // when the feature is disabled or this adapter is destroyed.
         topPanes.values.forEach { it.suspendPane() }
         bottom?.suspendPane()
+        bottomBinding?.syncNativePresentation()
         feedSidebar.suspendPane()
         layoutObserver?.takeIf { it.isAlive }?.let {
             it.removeOnGlobalLayoutListener(layoutListener)
@@ -406,6 +406,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         feedSuggestions.restore()
         feedEntries.restore()
         captionDim.restore()
+        shootSamePlacement.restore()
         feedSidebar.close()
         commentAppearance.close()
         edgeLayout.restore()
@@ -796,6 +797,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         }
         bottomBinding?.update(appearance, force = true)
         bottom?.setPresentationVisible(!presentation.hidden)
+        bottomBinding?.syncNativePresentation()
         val mounted = bottomBinding?.presenting == true
         if (reportedBottomLayout != mounted) {
             reportedBottomLayout = mounted
@@ -1135,6 +1137,10 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         val content = photo ?: texture ?: surface
         val liveFeedPage = feedPage.takeIf { surface?.javaClass?.name == SceneMediaReader.LIVE }
         val dock = bottom?.takeIf { bottomBinding?.presenting == true }
+        if (!freezeLayout) {
+            if (homeContent && !groupon && dock?.view?.isShown == true) shootSamePlacement.update(sceneNodes)
+            else shootSamePlacement.restore()
+        }
         if (dock != null && bottomBar != null && bottomContainer != null) {
             val dockTop = dock.bodyBounds().top
             val feedViewport = homeContent && !groupon && (!friendsChannel || pageList == null)

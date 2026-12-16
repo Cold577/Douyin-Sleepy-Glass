@@ -33,9 +33,9 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
     private val decoration: View? = null, private val openDrawer: (() -> Unit)? = null,
     private val afterAction: () -> Unit) {
     private val hostIds = HostResources.ids(native.resources)
-    private val alpha = native.alpha
-    private val accessibility = native.importantForAccessibility
-    private val decorationAlpha = decoration?.alpha
+    private var hiddenNativeAlpha: Float? = null
+    private var hiddenAccessibility: Int? = null
+    private var hiddenDecorationAlpha: Float? = null
     private var lastRead = 0L
     private var lastHealthyAt = 0L
     private var targets = emptyList<View>()
@@ -284,7 +284,6 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         pane.appearance.followForeground(window.map { it.third })
         lastHealthyAt = now
         presenting = true
-        syncNativePresentation()
         pane.setDock(PaneDockSpec(items, window.indexOfFirst { it.first === current }, compact,
             if (compact) DockForeground(labelsRaised = true) else DockForeground(settings.raisedLabels, settings.raisedIcons, settings.raisedBadges),
             select, if (publisher != null) publish else null, if (compact && settings.flag("top_drawer")) openDrawer else null, settings,
@@ -293,6 +292,7 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
             publishSelected = profileButton && current === profile,
             shortcut = if (!compact && settings.flag("shortcut_enabled")) quickPresentation else null,
             onWindowSwipe = if (compact && settings.topMode == "collapsed") scrollWindow else null))
+        syncNativePresentation()
         description.put("state", if (selectedEntry == null) "dock-awaiting-selection" else "dock")
             .put("selected", activeLabel ?: JSONObject.NULL)
             .put("window", JSONArray(window.map { it.second })).put("mode", if (compact) settings.topMode else style)
@@ -387,19 +387,38 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
     }
 
     fun syncNativePresentation() {
-        if (!presenting || !native.isAttachedToWindow) return
-        if (native.alpha != 0f) native.alpha = 0f
-        if (decoration != null && decoration.alpha != 0f) decoration.alpha = 0f
-        if (native.importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS)
+        if (!presenting || !native.isAttachedToWindow || (!compact && pane?.view?.isShown != true)) {
+            restoreNativePresentation()
+            return
+        }
+        if (native.alpha > 0f) {
+            hiddenNativeAlpha = native.alpha
+            native.alpha = 0f
+        }
+        if (decoration != null && decoration.alpha > 0f) {
+            hiddenDecorationAlpha = decoration.alpha
+            decoration.alpha = 0f
+        }
+        if (native.importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) {
+            hiddenAccessibility = native.importantForAccessibility
             native.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+    }
+
+    private fun restoreNativePresentation() {
+        if (native.alpha == 0f) hiddenNativeAlpha?.let { native.alpha = it }
+        if (decoration?.alpha == 0f) hiddenDecorationAlpha?.let { decoration.alpha = it }
+        if (native.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) {
+            hiddenAccessibility?.let { native.importantForAccessibility = it }
+        }
+        hiddenNativeAlpha = null
+        hiddenDecorationAlpha = null
+        hiddenAccessibility = null
     }
 
     private fun releasePresentation() {
-        if (!presenting) return
         presenting = false
-        if (native.alpha == 0f) native.alpha = alpha
-        if (decoration?.alpha == 0f && decorationAlpha != null) decoration.alpha = decorationAlpha
-        native.importantForAccessibility = accessibility
+        restoreNativePresentation()
     }
     fun close() {
         if (!closed) {

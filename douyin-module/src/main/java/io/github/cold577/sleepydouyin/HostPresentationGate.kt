@@ -5,14 +5,14 @@ import android.os.SystemClock
 import android.view.View
 import android.view.WindowInsets
 import android.widget.EditText
+import java.lang.ref.WeakReference
 
 /** Hide home-only controls while native input/sheets cover the retained home row.
  * A covered native row can still be attached, shown and fully opaque. */
-internal class HostPresentationGate(private val root: View, private val onCommentChanged: () -> Unit) {
+internal class HostPresentationGate(private val root: View, private val onRescan: () -> Unit) {
     private val hostIds = HostResources.ids(root.resources)
-    private var inputSeenAt = Long.MIN_VALUE
-    private var sheetSeenAt = Long.MIN_VALUE
-    private var coveredByInput = false
+    private val state = HostPresentationState()
+    private val visibleBounds = Rect()
     private var commentSheets: List<View> = emptyList()
     private var commentWasVisible = false
     private var commentExitPending = false
@@ -21,22 +21,20 @@ internal class HostPresentationGate(private val root: View, private val onCommen
         override fun onViewDetachedFromWindow(view: View) {
             if (view !in commentSheets) return
             commentExitPending = true
-            onCommentChanged()
+            onRescan()
         }
     }
-    private var chatFragmentStarted = false
+    private var chatViews: List<WeakReference<View>> = emptyList()
     private var chatPanels: List<View> = emptyList()
     private val chatEditId = hostIds.chatEdit
     private val chatInputId = hostIds.chatInput
     private val chatBottomId = hostIds.chatBottom
-    var hidden = false
-        private set
-    var layoutFrozen = false
-        private set
+    val hidden: Boolean get() = state.hidden
+    val layoutFrozen: Boolean get() = state.layoutFrozen
 
-    fun setChatVisible(visible: Boolean) {
-        chatFragmentStarted = visible
-        refreshChatVisibility()
+    fun setChatViews(views: List<View>) {
+        chatViews = views.map { WeakReference(it) }
+        refreshVisibility()
     }
 
     /** A layout event discovers a newly mounted chat immediately, even when the
@@ -45,7 +43,7 @@ internal class HostPresentationGate(private val root: View, private val onCommen
         val input = if (chatEditId != 0) root.findViewById<View>(chatEditId) else null
         chatPanels = (chatPanels.filter { it.isAttachedToWindow } +
             listOfNotNull(root.findViewById<View>(hostIds.chatPanel), input)).filter { isChatPanel(it) }.distinct()
-        refreshChatVisibility()
+        refreshVisibility()
     }
 
     private fun isChatPanel(view: View): Boolean {
@@ -57,8 +55,6 @@ internal class HostPresentationGate(private val root: View, private val onCommen
     }
 
     fun update(nodes: List<View>) {
-        val now = SystemClock.uptimeMillis()
-        val rootBounds = ScreenGeometry.bounds(root) ?: return
         // 41.0.0 InputPanelUI.onViewCreated binds this exact input-panel view.
         // It stays visible with the IME closed. Session-list avatars and the
         // feed's inline share editor are not chat-panel markers.
@@ -69,48 +65,62 @@ internal class HostPresentationGate(private val root: View, private val onCommen
         commentSheets.filter { it !in sheets }.forEach { it.removeOnAttachStateChangeListener(commentAttachListener) }
         sheets.filter { it !in commentSheets }.forEach { it.addOnAttachStateChangeListener(commentAttachListener) }
         commentSheets = sheets
-        val sheet = sheets.isNotEmpty()
-        commentWasVisible = sheet
+        commentWasVisible = sheets.isNotEmpty()
         commentExitPending = false
-        // Shared videos keep an inline reply editor on the feed even at rest.
-        // Its presence must not hide the home glass. The actual IME and focused
-        // editor together identify text entry; comment sheets have their own gate.
-        val imeVisible = root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
-        val input = imeVisible && nodes.any { node -> node is EditText && node.isFocused &&
-            Rect().let { node.getGlobalVisibleRect(it) && it.bottom > rootBounds.top + rootBounds.height() / 2 } }
-        if (sheet) sheetSeenAt = now
-        if (input) inputSeenAt = now
-        fun recent(at: Long, duration: Long) = at != Long.MIN_VALUE && now - at < duration
-        coveredByInput = input || recent(inputSeenAt, 900)
-        refreshChatVisibility()
+        refreshVisibility()
     }
 
     private fun isCommentVisible(view: View): Boolean =
-        view.isAttachedToWindow && view.isShown &&
-            Rect().let { view.getGlobalVisibleRect(it) && !it.isEmpty } &&
-            generateSequence(view as View?) { it.parent as? View }.all { it.alpha > 0f }
+        isVisibleInWindow(view, 0f)
+
+    private fun isVisibleInWindow(view: View, minimumAlpha: Float): Boolean =
+        view.isAttachedToWindow && view.rootView === root && view.isShown &&
+            view.getGlobalVisibleRect(visibleBounds) && !visibleBounds.isEmpty &&
+            generateSequence(view as View?) { it.parent as? View }.all { it.alpha > minimumAlpha }
 
     /** Recheck discovered overlays during transitions without walking the full tree. */
-    fun refreshChatVisibility() {
+    fun refreshVisibility() {
         val comment = commentSheets.any(::isCommentVisible)
         if (commentWasVisible && !comment && !commentExitPending) {
             commentExitPending = true
-            onCommentChanged()
+            onRescan()
         }
         commentWasVisible = comment
-        if (comment) sheetSeenAt = SystemClock.uptimeMillis()
-        val chat = chatPanels.any { panel ->
-            panel.isAttachedToWindow && panel.isShown && Rect().let { panel.getGlobalVisibleRect(it) && !it.isEmpty } &&
-                generateSequence(panel as View?) { it.parent as? View }.all { it.alpha > .01f }
+        val chat = chatViews.any { it.get()?.let { view -> isVisibleInWindow(view, .01f) } == true } ||
+            chatPanels.any { isVisibleInWindow(it, .01f) }
+        val input = if (root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true) {
+            val editor = root.findFocus() as? EditText
+            editor != null && isVisibleInWindow(editor, 0f) && visibleBounds.bottom > root.height / 2
+        } else false
+        if (state.update(SystemClock.uptimeMillis(), chat, input, comment, commentExitPending)) {
+            onRescan()
         }
-        hidden = comment || commentExitPending || coveredByInput || chatFragmentStarted || chat
-        layoutFrozen = hidden || (sheetSeenAt != Long.MIN_VALUE && SystemClock.uptimeMillis() - sheetSeenAt < 1200)
     }
 
     fun close() {
         commentSheets.forEach { it.removeOnAttachStateChangeListener(commentAttachListener) }
         commentSheets = emptyList()
+        chatViews = emptyList()
+        chatPanels = emptyList()
         commentWasVisible = false
         commentExitPending = false
+    }
+}
+
+internal class HostPresentationState {
+    private var inputSeenAt = Long.MIN_VALUE
+    private var sheetSeenAt = Long.MIN_VALUE
+    var hidden = false
+        private set
+    var layoutFrozen = false
+        private set
+
+    fun update(now: Long, chat: Boolean, input: Boolean, comment: Boolean, commentExitPending: Boolean): Boolean {
+        if (input) inputSeenAt = now
+        if (comment) sheetSeenAt = now
+        val wasHidden = hidden
+        hidden = chat || comment || commentExitPending || (inputSeenAt != Long.MIN_VALUE && now - inputSeenAt < 900L)
+        layoutFrozen = hidden || (sheetSeenAt != Long.MIN_VALUE && now - sheetSeenAt < 1200L)
+        return wasHidden && !hidden
     }
 }

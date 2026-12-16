@@ -32,7 +32,8 @@ class DouyinModule : XposedModule() {
     private val adapters = WeakHashMap<Activity, HostGlassAdapter>()
     private var reportedAttach: Pair<DouyinCompatibility.AttachMode, String>? = null
     private val frameRates = WeakHashMap<View, GlassFrameRate>()
-    private val activeChats = WeakHashMap<Any, WeakReference<Activity>>()
+    private data class ChatView(val activity: WeakReference<Activity>, val view: WeakReference<View>)
+    private val activeChats = WeakHashMap<Any, ChatView>()
     private val hookedCallbacks = ConcurrentHashMap.newKeySet<Method>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val playerPostPending = AtomicBoolean()
@@ -192,10 +193,14 @@ class DouyinModule : XposedModule() {
 
     private fun Activity.isHostHome(): Boolean = generateSequence<Class<*>>(javaClass) { it.superclass }.any { it.name == MAIN }
 
+    private fun chatViews(activity: Activity): List<View> = activeChats.values.mapNotNull { chat ->
+        chat.view.get().takeIf { chat.activity.get() === activity }
+    }
+
     private fun attachHome(activity: Activity, resolver: VideoSurfaceResolver?, loader: ClassLoader) {
         adapters[activity]?.let { adapter ->
             runCatching {
-                adapter.setChatVisible(activeChats.values.any { it.get() === activity })
+                adapter.setChatViews(chatViews(activity))
                 adapter.resume()
             }.onFailure { log(Log.ERROR, TAG, "adapter resume failed", it) }
             return
@@ -237,7 +242,7 @@ class DouyinModule : XposedModule() {
                 } else {
                     DouyinAdapter(activity, frameworkName, null, { null }, ::reportRuntime, bottomLayoutOnly = true)
                 }
-            }.also { it.setChatVisible(activeChats.values.any { owner -> owner.get() === activity }) }.resume()
+            }.also { it.setChatViews(chatViews(activity)) }.resume()
         }.onFailure { log(Log.ERROR, TAG, "adapter attach failed; native UI retained", it) }
         if (activity.javaClass.name != SPLASH) {
             val weak = WeakReference(activity)
@@ -276,6 +281,7 @@ class DouyinModule : XposedModule() {
     private fun hookChatLifecycle(loader: ClassLoader) {
         val type = Class.forName("com.ss.android.ugc.aweme.im.business.chat.root.RipsChatRoomFragment", false, loader)
         val getActivity = type.getMethod("getActivity")
+        val getView = type.getMethod("getView")
         for (name in listOf("onStart", "onStop")) {
             val method = type.getDeclaredMethod(name)
             hook(method).intercept { chain ->
@@ -283,10 +289,14 @@ class DouyinModule : XposedModule() {
                 val activity = if (fragment != null) runCatching { getActivity.invoke(fragment) as? Activity }.getOrNull() else null
                 val result = chain.proceed()
                 if (fragment != null) runCatching {
-                    if (name == "onStart" && activity != null) activeChats[fragment] = WeakReference(activity)
-                    val previous = if (name == "onStop") activeChats.remove(fragment)?.get() else null
+                    val previous = activeChats.remove(fragment)?.activity?.get()
+                    if (name == "onStart" && activity != null) {
+                        (getView.invoke(fragment) as? View)?.let { view ->
+                            activeChats[fragment] = ChatView(WeakReference(activity), WeakReference(view))
+                        }
+                    }
                     val owner = activity ?: previous
-                    if (owner != null) adapters[owner]?.setChatVisible(activeChats.values.any { it.get() === owner })
+                    if (owner != null) adapters[owner]?.setChatViews(chatViews(owner))
                 }.onFailure { log(Log.WARN, TAG, "chat visibility transition unavailable", it) }
                 result
             }

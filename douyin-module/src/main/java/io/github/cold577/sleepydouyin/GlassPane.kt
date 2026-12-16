@@ -308,6 +308,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
             if (ancestor.alpha <= 0f && !(name == "top-channels" && ancestor === container)) shown = false
             ancestor = ancestor.parent as? View
         }
+        if (!shown && name == "bottom" && view.visibility == View.VISIBLE) restoreNativeFills()
         view.visibility = if (shown) View.VISIBLE else View.INVISIBLE
         touchCarrier?.visibility = view.visibility
         if (fillCommentContainer) return
@@ -353,7 +354,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
 
     fun refreshNativeFills() {
         if (preserveNativeFills) return
-        if (name == "bottom" && dock.value == null) return
+        if (name == "bottom" && view.visibility != View.VISIBLE) return
         // Article controls replace their exact mask leaves. The surrounding page keeps its own background.
         if (name.startsWith("article-glass") || name.startsWith("profile-top-") || name.startsWith("top-") ||
             name == FEED_SIDEBAR_PANE || name == "comment-sheet") return
