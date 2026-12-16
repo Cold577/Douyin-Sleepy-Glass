@@ -9,6 +9,16 @@ import org.junit.Test
 
 class GlassFrameRateTest {
     @Test
+    fun unsetAndNonFiniteWindowVotesSerializeAsMissing() {
+        assertNull(null.finiteDiagnosticValue())
+        assertNull(Float.NaN.finiteDiagnosticValue())
+        assertNull(Float.POSITIVE_INFINITY.finiteDiagnosticValue())
+        assertNull(Float.NEGATIVE_INFINITY.finiteDiagnosticValue())
+        assertEquals(120f, 120f.finiteDiagnosticValue()!!, 0f)
+        assertEquals(0f, 0f.finiteDiagnosticValue()!!, 0f)
+    }
+
+    @Test
     fun uiRateAllowsTheAvailableModeUpTo120Hz() {
         assertTrue(GlassFrameRate.supportsUiRate(119.88f))
         assertTrue(GlassFrameRate.supportsUiRate(120f))

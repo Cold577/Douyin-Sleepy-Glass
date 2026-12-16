@@ -489,8 +489,6 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {},
         }
     }
 
-    fun hasHomeViewport(): Boolean = homeViewport?.pager?.get()?.isAttachedToWindow == true
-
     private fun anchorHomePager(pager: View, spacer: View): Boolean = runCatching {
         val params = pager.layoutParams ?: return false
         var viewport = homeViewport

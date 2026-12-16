@@ -159,7 +159,10 @@ class DouyinModule : XposedModule() {
             val activity = chain.thisObject as? Activity
             if (activity?.packageName == TARGET) HostTrace.record(activity, TraceKind.ACTIVITY_PAUSE, activity.javaClass.name)
             restoreWindowRate(activity?.window)
-            runCatching { adapters[activity]?.pause() }.onFailure { log(Log.ERROR, TAG, "adapter pause failed", it) }
+            runCatching { adapters[activity]?.pause() }.onFailure {
+                if (activity != null) HostTrace.error(activity, TraceKind.ADAPTER_PAUSE_ERROR, it)
+                log(Log.ERROR, TAG, "adapter pause failed", it)
+            }
             chain.proceed()
         }
         hook(Activity::class.java.getDeclaredMethod("dispatchTouchEvent", MotionEvent::class.java)).intercept { chain ->
@@ -193,7 +196,11 @@ class DouyinModule : XposedModule() {
             if (chain.args[0] == true) frameRates[activity?.window?.peekDecorView()]?.reassert()
             runCatching {
                 adapters[activity]?.onWindowFocus(chain.args[0] == true)
-            }.onFailure { log(Log.ERROR, TAG, "adapter focus transition failed", it) }
+            }.onFailure {
+                if (activity != null) HostTrace.error(activity,
+                    if (chain.args[0] == true) TraceKind.ADAPTER_RESUME_ERROR else TraceKind.ADAPTER_PAUSE_ERROR, it)
+                log(Log.ERROR, TAG, "adapter focus transition failed", it)
+            }
             result
         }
     }
@@ -209,7 +216,10 @@ class DouyinModule : XposedModule() {
             runCatching {
                 adapter.setChatViews(chatViews(activity))
                 adapter.resume()
-            }.onFailure { log(Log.ERROR, TAG, "adapter resume failed", it) }
+            }.onFailure {
+                HostTrace.error(activity, TraceKind.ADAPTER_RESUME_ERROR, it)
+                log(Log.ERROR, TAG, "adapter resume failed", it)
+            }
             return
         }
         runCatching {

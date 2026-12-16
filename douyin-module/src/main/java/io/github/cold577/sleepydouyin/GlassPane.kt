@@ -66,11 +66,11 @@ import com.lingion.sleepy.ui.component.liquidglass.*
 import kotlin.math.roundToInt
 
 /** The extra room around the glass is for rendering, not for starting gestures. */
-private class DockTouchCarrier(context: Context, private val keepGesture: Boolean) : FrameLayout(context) {
+private class DockTouchCarrier(context: Context, private val keepGesture: Boolean, private val acceptsDown: () -> Boolean) : FrameLayout(context) {
     val hitBounds = RectF()
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN && !hitBounds.contains(event.x, event.y)) return false
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && (!acceptsDown() || !hitBounds.contains(event.x, event.y))) return false
         val handled = super.dispatchTouchEvent(event)
         if (keepGesture) when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> if (handled) parent?.requestDisallowInterceptTouchEvent(true)
@@ -146,6 +146,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     private var closed = false
     private var resumed = true
     private var presentationVisible = true
+    private var dockDrawn = false
     // Side glyphs share the host's coordinates. Only interactive
     // Docks need a window-level carrier for their expanding lens and shadow.
     private val renderHost = if (name == "top-menu" || name == "top-search" || name == "channel-drawer" || name == "comment-sheet" || name.startsWith("profile-top-") ||
@@ -179,9 +180,10 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         visibility = View.INVISIBLE
         setContent { PaneMaterial(image, navigationDark ?: appearance.dark, navigationDark != null,
             separate, dock, settings, drawer, sidebarButtons, name, nativePress,
-            lightweight.value, commentDark.value, ::sidebarIconDrawn) }
+            lightweight.value, commentDark.value, ::sidebarIconDrawn, ::dockContentDrawn) }
     }
-    private val touchCarrier = if (name == "bottom" || name == "top-channels") DockTouchCarrier(activity, name == "bottom").apply {
+    private val touchCarrier = if (name == "bottom" || name == "top-channels") DockTouchCarrier(activity, name == "bottom",
+        acceptsDown = { name != "bottom" || isDockPlaced() }).apply {
         tag = "sleepy-independent-pane-$name-carrier"
         addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
     } else null
@@ -190,6 +192,10 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     init {
         try {
             owner.resume()
+            if (name == "bottom") view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(view: View) = Unit
+                override fun onViewDetachedFromWindow(view: View) { dockDrawn = false }
+            })
             // The native bar wraps its children. Render in the window's fixed-size host so
             // optical overflow cannot enlarge its measurement or be cut by its ancestors.
             check(container.height > 0) { "Wait for the native bar to be measured" }
@@ -199,8 +205,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
             ) else FrameLayout.LayoutParams(container.width, container.height)
             renderHost.addView(positionedView, index, size)
             syncPlacement()
-            // Home host owns the pane lifetime, independently of a player's first frame.
-            accept(if (name == "comment-sheet") null else Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).apply {
+            accept(if (name == "comment-sheet" || name == "bottom" || name == FEED_SIDEBAR_PANE) null else Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).apply {
                 eraseColor(appearance.baseColor)
             })
         } catch (failure: Throwable) {
@@ -233,13 +238,31 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     }
 
     fun containsDockTouch(screenX: Float, screenY: Float): Boolean {
+        if (name == "bottom" && !isDockPlaced()) return false
         val carrier = touchCarrier?.takeIf { it.isShown && view.isShown } ?: return false
         val screenOrigin = IntArray(2)
         carrier.getLocationOnScreen(screenOrigin)
         return carrier.hitBounds.contains(screenX - screenOrigin[0], screenY - screenOrigin[1])
     }
 
-    fun isDockPlaced(): Boolean = view.isShown && view.isLaidOut && view.width > 0 && view.height > 0
+    fun isDockPlaced(): Boolean = dockDrawn && view.isShown && view.isLaidOut && view.width > 0 && view.height > 0
+
+    private fun dockContentDrawn() {
+        if (closed || dockDrawn || !view.isShown || dock.value == null) return
+        dockDrawn = true
+        renderHost.postInvalidateOnAnimation()
+    }
+
+    fun dockReadiness(): Int = when {
+        closed -> 0
+        !resumed -> 1
+        !presentationVisible -> 2
+        dock.value == null -> 3
+        !view.isShown -> 4
+        !view.isLaidOut || view.width <= 0 || view.height <= 0 -> 5
+        !dockDrawn -> 6
+        else -> 7
+    }
 
     fun bodyBounds(): Rect = RectF(region).let { rect ->
         fitBottomDock(rect)
@@ -283,10 +306,12 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         val next = buttons.map { it.relativeTo(origin) }
         // The host scan runs several times per second. Do not invalidate Compose
         // when the native controls and their global geometry have not moved.
-        if (sidebarButtons.value == next && region == bounds) return
-        drawnSidebarIcons.entries.removeAll { it.value !in next }
-        sidebarButtons.value = next
-        place(bounds)
+        if (sidebarButtons.value != next || region != bounds) {
+            drawnSidebarIcons.entries.removeAll { it.value !in next }
+            sidebarButtons.value = next
+            region = Rect(bounds)
+        }
+        syncPlacement()
     }
 
     private fun sidebarIconDrawn(button: SidebarIconBounds) {
@@ -303,8 +328,13 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     /** Anchor geometry and optical recording bounds are deliberately separate. */
     fun syncPlacement() {
         if (closed) return
-        val hasContent = (name != "bottom" && name != "top-channels") || dock.value != null
-        var shown = hasContent && presentationVisible && resumed && visible && container.isShown && container.getGlobalVisibleRect(visiblePixels)
+        val hasContent = when (name) {
+            "bottom" -> dock.value != null
+            FEED_SIDEBAR_PANE -> sidebarButtons.value.isNotEmpty()
+            "top-channels" -> visible && dock.value != null
+            else -> visible
+        }
+        var shown = hasContent && presentationVisible && resumed && container.isShown && container.getGlobalVisibleRect(visiblePixels)
         var ancestor: View? = container
         while (shown && ancestor != null) {
             if (ancestor.alpha <= 0f && !(name == "top-channels" && ancestor === container)) shown = false
@@ -345,7 +375,10 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     fun setDock(spec: PaneDockSpec?) {
         if (closed || dock.value == spec) return
         dock.value = spec
-        if (spec == null && name == "bottom") restoreNativeFills()
+        if (spec == null && name == "bottom") {
+            dockDrawn = false
+            restoreNativeFills()
+        }
         view.importantForAccessibility = if (spec == null) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             else View.IMPORTANT_FOR_ACCESSIBILITY_YES
         if (!separate) {
@@ -356,7 +389,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
 
     fun refreshNativeFills() {
         if (preserveNativeFills) return
-        if (name == "bottom" && view.visibility != View.VISIBLE) return
+        if (name == "bottom" && !isDockPlaced()) return
         // Article controls replace their exact mask leaves. The surrounding page keeps its own background.
         if (name.startsWith("article-glass") || name.startsWith("profile-top-") || name.startsWith("top-") ||
             name == FEED_SIDEBAR_PANE || name == "comment-sheet") return
@@ -418,12 +451,17 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     }
 
     fun suspendPane() {
-        if (closed) return
+        if (closed || !resumed) return
         resumed = false
         syncPlacement()
         owner.pause()
     }
-    fun resumePane() { if (!closed) { resumed = true; owner.resume(); syncPlacement() } }
+    fun resumePane() {
+        if (closed || resumed) return
+        owner.resume()
+        resumed = true
+        syncPlacement()
+    }
 
     fun reset() {
         if (closed) return
@@ -432,6 +470,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
             return
         }
         if (visible) visibleResets++
+        dockDrawn = false
         view.visibility = View.INVISIBLE
         touchCarrier?.visibility = View.INVISIBLE
         restoreNativeFills()
@@ -490,7 +529,8 @@ private fun androidx.compose.foundation.layout.BoxScope.SidebarVectorGlyph(icon:
 private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, sharedNavigationTone: Boolean, separate: Boolean,
     dock: State<PaneDockSpec?>, settings: State<ModuleSettings.Appearance>,
     drawer: State<List<ChannelAction>?>, sidebarButtons: State<List<SidebarIconBounds>>, name: String,
-    nativePress: HostDockPress?, lightweight: Boolean, commentDark: Boolean, sidebarIconDrawn: (SidebarIconBounds) -> Unit) {
+    nativePress: HostDockPress?, lightweight: Boolean, commentDark: Boolean, sidebarIconDrawn: (SidebarIconBounds) -> Unit,
+    dockDrawn: () -> Unit) {
     val signal = remember { BackdropContentSignal() }
     val options = settings.value.options
     val color = remember(options) { GlassColorChoice.from(options) }
@@ -614,7 +654,10 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, share
                             top = true,
                             onWindowSwipe = spec.onWindowSwipe)
                     }
-                } else Box(Modifier.fillMaxSize().padding(DOCK_OPTICAL_OVERFLOW_DP.dp), contentAlignment = Alignment.Center) {
+                } else Box(Modifier.fillMaxSize().padding(DOCK_OPTICAL_OVERFLOW_DP.dp).drawWithContent {
+                    drawContent()
+                    if (size.width > 0f && size.height > 0f) dockDrawn()
+                }, contentAlignment = Alignment.Center) {
                     HostBottomDock(spec, settings.value, sampled, lightweight, Modifier.fillMaxWidth())
                 }
             }

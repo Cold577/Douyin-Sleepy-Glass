@@ -64,4 +64,25 @@ class DockReattachStateTest {
         assertFalse(state.confirm(bar, 200))
         assertTrue(state.confirm(bar, 280))
     }
+
+    @Test fun identicalRetainedOwnerCanReturnAfterAShortRecheck() {
+        val state = DockReattachState<Anchor>()
+        val returning = Anchor("messages", 2637)
+        state.reset(100)
+        assertFalse(state.confirm(returning, 100, retainedOwner = true))
+        assertEquals(24L, state.nextCheckDelay(100))
+        assertFalse(state.confirm(returning, 123, retainedOwner = true))
+        assertTrue(state.confirm(returning, 124, retainedOwner = true))
+    }
+
+    @Test fun changedTargetsRevertToFullStabilityCheck() {
+        val state = DockReattachState<Anchor>()
+        val before = Anchor("messages", 2637)
+        val replaced = before.copy(controls = "new-tabs")
+        state.reset(100)
+        assertFalse(state.confirm(before, 100, retainedOwner = true))
+        assertFalse(state.confirm(replaced, 120))
+        assertFalse(state.confirm(replaced, 199))
+        assertTrue(state.confirm(replaced, 200))
+    }
 }
