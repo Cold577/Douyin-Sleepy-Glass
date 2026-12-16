@@ -12,11 +12,13 @@ import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
 /** Extend the home feed behind the Dock while retaining native rules for restoration. */
-internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
+internal class FeedEdgeLayout(private val audit: (String) -> Unit = {},
+    private val onViewportWrite: (pager: View, mapped: Boolean, restoring: Boolean, anchor: Int) -> Unit = { _, _, _, _ -> }) {
     private val fills = WeakHashMap<View, Drawable>()
     private val pageSpacers = WeakHashMap<View, Drawable>()
     private val alphas = WeakHashMap<View, Float>()
-    private val rules = WeakHashMap<View, Pair<Int, Int>>()
+    private data class LegacyPagerRules(val params: RelativeLayout.LayoutParams, val above: Int, val alignBottom: Int)
+    private val rules = WeakHashMap<View, LegacyPagerRules>()
     private val margins = WeakHashMap<View, Int>()
     private val appliedMargins = WeakHashMap<View, Int>()
     private val reservedMargins = WeakHashMap<View, Int>()
@@ -36,8 +38,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
     var pageInsetStatus = "inactive"
         private set
     private data class PageInset(val list: View, val owner: View?, val padding: Padding, val clip: Boolean,
-        val reserve: Int, val maintain: (() -> Unit)? = null, val valid: () -> Boolean = { true },
-        val release: () -> Unit)
+        val reserve: Int, val release: () -> Unit)
     private class HomeViewport(
         pager: View,
         spacer: View,
@@ -100,9 +101,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
         }
     }
 
-    fun apply(nodes: List<View>, bottom: FrameLayout, container: FrameLayout, navigationInset: Int = 0,
-        controlDrop: Boolean = false, seekInset: Int = 0, dockRise: Int = 0, activeFeedPager: View? = null,
-        homeContent: Boolean = true, activePageList: View? = null, activePageHost: View? = null, pageKind: String? = null) {
+    fun applyBottomChrome(nodes: List<View>, bottom: FrameLayout, container: FrameLayout) {
         val hostIds = HostResources.ids(bottom.resources)
         var ancestor: View? = container
         while (ancestor != null) {
@@ -113,12 +112,22 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
             if (ancestor === bottom) break
             ancestor = ancestor.parent as? View
         }
-        // This exact image is the native bottom backdrop, not a navigation icon.
-        container.findViewById<View>(hostIds.bottomBackdrop)?.let { hide(it) }
         // Separate host-owned bottom mask/divider live outside the backdrop image.
         for (mask in nodes.filter { it.id == hostIds.bottomMask || it.id == hostIds.bottomDivider ||
             it.id == hostIds.bottomTabLine413 && it.parent === bottom.parent && it.width == bottom.width &&
                 it.javaClass.name == "com.ss.android.ugc.aweme.feed.ui.visibility.VisibilityControlledView" }) hide(mask)
+    }
+
+    fun restoreBottomChrome() {
+        for ((view, fill) in fills) if (view.background == null) view.background = fill
+        for ((view, alpha) in alphas) if (view.alpha == 0f) view.alpha = alpha
+        fills.clear(); alphas.clear()
+    }
+
+    fun apply(nodes: List<View>, bottom: FrameLayout, navigationInset: Int = 0,
+        controlDrop: Boolean = false, seekInset: Int = 0, dockRise: Int = 0, activeFeedPager: View? = null,
+        homeContent: Boolean = true, activePageList: View? = null, activePageHost: View? = null, pageKind: String? = null) {
+        val hostIds = HostResources.ids(bottom.resources)
         val height = bottom.height
         if (height <= 0) return
         if (hostIds.homeFeedPager != 0) {
@@ -158,20 +167,15 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
                 if (it.clipToPadding) it.clipToPadding = false
             }
         }
-        // The mall and inbox reserve the same space with a margin on a page host.
-        // Restrict the edit to the two observed 41.0.0 contracts. Move the inset to
+        // The mall reserves space with a margin on a page host. Move the inset to
         // the scrolling content so its final row remains reachable above the bar.
         for (host in nodes.takeIf { hostIds.homeFeedPager == 0 }.orEmpty()) {
             val mall = host.id == hostIds.mallPage && (host.parent as? View)?.id == hostIds.mallHost
-            val inbox = host.id == View.NO_ID && host is FrameLayout &&
-                (host.parent as? View)?.id == hostIds.inboxHost
-            if (!mall && !inbox) continue
+            if (!mall) continue
             val params = host.layoutParams as? ViewGroup.MarginLayoutParams ?: continue
             val inset = reservedMargins.getOrPut(host) { params.bottomMargin }
             if (inset !in 1..height * 2) continue
-            val listClass = if (mall) "com.bytedance.android.ec.hybrid.list.view.ECHybridRecyclerView"
-                else "com.ss.android.ugc.aweme.im.sdk.module.session.rips.list.SessionListCheckDrawRV"
-            val lists = nodes.filter { within(it, host) && it.javaClass.name == listClass }
+            val lists = nodes.filter { within(it, host) && it.javaClass.name == MALL_LIST }
             if (lists.isEmpty()) continue
             if (params.bottomMargin != 0) { params.bottomMargin = 0; host.layoutParams = params }
             for (list in lists) {
@@ -207,22 +211,22 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
             }
             for (coupon in nodes.filter { it.id == hostIds.grouponCoupon && within(it, page) }) insetForeground(coupon, original.bottom + navigationInset)
         }
-        val homePager = if (homeContent) {
-            activeFeedPager?.takeIf { homeBottomSpace(it, hostIds) != null }
-                ?: homeViewport?.pager?.get()?.takeIf { it.isAttachedToWindow && it.isShown }
-        } else null
-        for (pager in nodes.filter { it.javaClass.name == "com.ss.android.ugc.aweme.common.widget.RTViewPager" }) {
+        val homePager = activeFeedPager?.takeIf { homeContent && it in nodes }
+        for (pager in listOfNotNull(homePager)) {
             val parent = pager.parent as? ViewGroup ?: continue
             if (parent.id != hostIds.feedPagerParent) continue
-            val space = parent.findViewById<View>(hostIds.bottomSpace) ?: continue
+            val space = parent.findViewById<View>(hostIds.bottomSpace)?.takeIf { it.parent === parent } ?: continue
             if (hostIds.homeFeedPager != 0) {
-                if (pager !== homePager || homeBottomSpace(pager, hostIds) !== space || !anchorHomePager(pager, space)) continue
+                if (homeBottomSpace(pager, hostIds) !== space || !anchorHomePager(pager, space)) continue
             } else {
                 val params = pager.layoutParams as? RelativeLayout.LayoutParams ?: continue
                 val above = params.getRule(RelativeLayout.ABOVE)
                 val alignBottom = params.getRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
+                val applied = rules[pager]?.takeIf { it.params === params && it.above == space.id }
+                if (above != space.id && (above != 0 || alignBottom != RelativeLayout.TRUE || applied == null)) continue
                 if (above != 0 || alignBottom == 0) {
-                    rules.putIfAbsent(pager, above to alignBottom)
+                    if (applied == null) rules[pager] = LegacyPagerRules(params, above, alignBottom)
+                    onViewportWrite(pager, false, false, space.id)
                     params.removeRule(RelativeLayout.ABOVE)
                     params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
                     pager.layoutParams = params
@@ -340,22 +344,21 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
     private fun applyPageInset(list: View?, host: View?, bottom: FrameLayout, navigationInset: Int,
         dockRise: Int, pageKind: String? = null) {
         val scrolling = list as? ViewGroup
-        if (pageInset?.let { it.list !== scrolling || it.owner !== host || !it.valid() } == true) restorePageInset()
+        if (pageInset?.let { it.list !== scrolling || it.owner !== host } == true) restorePageInset()
         if (scrolling == null || host == null || !within(scrolling, host) || within(bottom, scrolling)) {
             pageInsetStatus = "no-active-page-list"
             return
         }
         val found = pageInset ?: findPageInset(scrolling, host, bottom, navigationInset)
-            ?: if (pageKind in setOf("朋友", "消息")) reservePageInset(scrolling, host, bottom, navigationInset) else null
+            ?: if (pageKind == "朋友") reservePageInset(scrolling, host, bottom, navigationInset) else null
         if (found == null) return
         pageInset = found
-        found.maintain?.invoke()
         val p = found.padding
         setPadding(scrolling, p.left, p.top, p.right, maxOf(p.bottom, found.reserve + dockRise))
         if (scrolling.clipToPadding) scrolling.clipToPadding = false
     }
 
-    /** Friends/messages can share their host with the native bottom bar. When the
+    /** Friends can share its host with the native bottom bar. When the
      * precise gap rules cannot prove a route, reserve the bar height in the list's
      * scroll padding rather than letting the last row sit under the floating Dock. */
     private fun reservePageInset(list: ViewGroup, host: View, bottom: View, navigationInset: Int): PageInset? {
@@ -365,8 +368,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
         val edge = minOf(barBounds.bottom + navigationInset, rootBounds.bottom)
         val reserve = (edge - barBounds.top).coerceAtLeast(barBounds.height())
         pageInsetStatus = "page-reserve-fallback"
-        return PageInset(list, host, padding, list.clipToPadding, reserve,
-            valid = { ScreenGeometry.bounds(bottom)?.let { inboxViewport(list, host, it) } == null }, release = {})
+        return PageInset(list, host, padding, list.clipToPadding, reserve, release = {})
     }
 
     private fun findPageInset(list: ViewGroup, host: View, bottom: View, navigationInset: Int): PageInset? {
@@ -376,8 +378,6 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
         val clip = list.clipToPadding
         val edge = minOf(barBounds.bottom + navigationInset, ScreenGeometry.bounds(bottom.rootView)?.bottom ?: return null)
         val reserve = (edge - barBounds.top).coerceAtLeast(barBounds.height())
-        findInboxInset(list, host, barBounds, padding, clip, reserve)?.let { return it }
-        if (isInboxList(list, host)) return null
         if (grouponViewport?.owner?.let { within(list, it) } == true && list.javaClass.name == GROUPON_LIST) {
             pageInsetStatus = "groupon-viewport"
             return PageInset(list, host, padding, clip, reserve) {}
@@ -470,46 +470,6 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
         return PageInset(list, host, padding, clip, reserve) { release.asReversed().forEach { it() } }
     }
 
-    private fun findInboxInset(list: ViewGroup, host: View, bar: Rect, padding: Padding, clip: Boolean,
-        reserve: Int): PageInset? {
-        val (viewport, params) = inboxViewport(list, host, bar) ?: return null
-        val originalMargin = params.bottomMargin
-        pageInsetStatus = "inbox-viewport-margin"
-        return PageInset(list, host, padding, clip, reserve, maintain = {
-            val current = viewport.layoutParams as? ViewGroup.MarginLayoutParams
-            if (current === params && current.bottomMargin == originalMargin) {
-                current.bottomMargin = 0
-                viewport.layoutParams = current
-            }
-        }, valid = {
-            viewport.layoutParams === params && viewport.isAttachedToWindow && within(viewport, host) &&
-                (params.bottomMargin == 0 || params.bottomMargin == originalMargin)
-        }) {
-            if (viewport.layoutParams === params && params.bottomMargin == 0) {
-                params.bottomMargin = originalMargin
-                viewport.layoutParams = params
-            }
-        }
-    }
-
-    private fun inboxViewport(list: ViewGroup, host: View, bar: Rect): Pair<FrameLayout, ViewGroup.MarginLayoutParams>? {
-        if (!isInboxList(list, host)) return null
-        val viewport = generateSequence(list.parent as? View) { it.parent as? View }
-            .firstOrNull { it.parent === host } as? FrameLayout ?: return null
-        val params = viewport.layoutParams as? ViewGroup.MarginLayoutParams ?: return null
-        val bounds = ScreenGeometry.bounds(viewport) ?: return null
-        val hostBounds = ScreenGeometry.bounds(host) ?: return null
-        if (params.bottomMargin <= 0 || kotlin.math.abs(params.bottomMargin - bar.height()) > 2 ||
-            kotlin.math.abs(hostBounds.bottom - bounds.bottom - params.bottomMargin) > 2 ||
-            bounds.width() < bar.width() * .95f) return null
-        return viewport to params
-    }
-
-    private fun isInboxList(list: ViewGroup, host: View): Boolean {
-        val inboxHost = HostResources.ids(host.resources).inboxHost413
-        return inboxHost != 0 && host.id == inboxHost && list.javaClass.name == INBOX_LIST
-    }
-
     private fun restorePageInset() {
         pageInsetStatus = "inactive"
         val current = pageInset ?: return
@@ -528,8 +488,6 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
             it.parent === parent && it.javaClass.name == "com.ss.android.ugc.aweme.feed.ui.bottom.BottomSpace"
         }
     }
-
-    fun hasHomeViewport(): Boolean = homeViewport?.pager?.get()?.isAttachedToWindow == true
 
     private fun anchorHomePager(pager: View, spacer: View): Boolean = runCatching {
         val params = pager.layoutParams ?: return false
@@ -556,11 +514,13 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
         val changedRules = viewport.readRule(RelativeLayout.ABOVE) != 0 ||
             viewport.readRule(RelativeLayout.ALIGN_PARENT_BOTTOM) != RelativeLayout.TRUE
         if (changedRules) {
+            onViewportWrite(pager, true, false, spacer.id)
             viewport.writeRule(RelativeLayout.ABOVE, 0)
             viewport.writeRule(RelativeLayout.ALIGN_PARENT_BOTTOM, RelativeLayout.TRUE)
         }
         val marginChanged = params is ViewGroup.MarginLayoutParams && viewport.clearedMargin &&
             params.bottomMargin == viewport.bottomMargin
+        if (!changedRules && (marginChanged || spacer.alpha != 0f)) onViewportWrite(pager, true, false, spacer.id)
         if (marginChanged) params.bottomMargin = 0
         if (changedRules || marginChanged || spacer.alpha != 0f) pager.layoutParams = params
         if (spacer.alpha != 0f) spacer.alpha = 0f
@@ -601,12 +561,12 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
     fun restoreMedia() {
         audit("restoreMedia rules=${rules.size} margins=${margins.size}")
         for ((view, original) in rules) {
-            val params = view.layoutParams as? RelativeLayout.LayoutParams ?: continue
-            if (params.getRule(RelativeLayout.ABOVE) == 0 || params.getRule(RelativeLayout.ALIGN_PARENT_BOTTOM) != original.second) {
-                params.removeRule(RelativeLayout.ABOVE)
-                params.removeRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
-                if (original.first != 0) params.addRule(RelativeLayout.ABOVE, original.first)
-                if (original.second != 0) params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM, original.second)
+            val params = original.params
+            if (view.layoutParams === params && params.getRule(RelativeLayout.ABOVE) == 0 &&
+                params.getRule(RelativeLayout.ALIGN_PARENT_BOTTOM) == RelativeLayout.TRUE) {
+                onViewportWrite(view, false, true, original.above)
+                params.addRule(RelativeLayout.ABOVE, original.above)
+                params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM, original.alignBottom)
                 view.layoutParams = params
             }
         }
@@ -627,6 +587,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
         viewport.spacer.get()?.let { if (it.alpha == 0f) it.alpha = viewport.spacerAlpha }
         val pager = viewport.pager.get()?.takeIf { it.layoutParams === viewport.params } ?: return
         runCatching {
+            onViewportWrite(pager, true, true, viewport.spacer.get()?.id ?: viewport.above)
             if (viewport.readRule(RelativeLayout.ABOVE) == 0 && viewport.readRule(RelativeLayout.ALIGN_PARENT_BOTTOM) == RelativeLayout.TRUE) {
                 viewport.writeRule(RelativeLayout.ABOVE, viewport.above)
                 viewport.writeRule(RelativeLayout.ALIGN_PARENT_BOTTOM, viewport.alignBottom)
@@ -644,12 +605,15 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
         playerControlTranslations.clear()
     }
 
-    fun restore() {
+    fun restoreListViewports() {
         restorePageInset()
         restoreGrouponViewport()
+    }
+
+    fun restore() {
+        restoreListViewports()
         restorePageSpacers()
-        for ((view, fill) in fills) if (view.background == null) view.background = fill
-        for ((view, alpha) in alphas) if (view.alpha == 0f) view.alpha = alpha
+        restoreBottomChrome()
         restoreMedia()
         restorePlayerControls()
         for ((view, margin) in reservedMargins) {
@@ -662,7 +626,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
         for ((view, original) in headerTranslations) view.translationY = original
         headerTranslations.clear()
         paddings.clear(); clipping.clear()
-        fills.clear(); alphas.clear(); reservedMargins.clear()
+        reservedMargins.clear()
     }
 
     private fun within(child: View, parent: View): Boolean {

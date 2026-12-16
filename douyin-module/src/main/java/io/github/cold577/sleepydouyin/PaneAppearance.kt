@@ -4,7 +4,16 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.SystemClock
 import android.widget.TextView
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
+
+internal class NavigationTone(private val top: PaneAppearance) {
+    var bottom by mutableStateOf<PaneAppearance?>(null)
+    val dark = derivedStateOf(structuralEqualityPolicy()) { (bottom ?: top).dark.value }
+}
 
 /** Native text seeds the first frame; the composed local background then owns contrast. */
 internal class PaneAppearance(private val sampleMedia: Boolean = true) {
