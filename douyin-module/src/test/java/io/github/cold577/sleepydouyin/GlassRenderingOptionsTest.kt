@@ -9,17 +9,62 @@ import org.junit.Test
 
 class GlassRenderingOptionsTest {
     @Test fun manualColorsKeepTheirPaletteAcrossChangingBackgrounds() {
+        val dark = GlassColorChoice.from(mapOf("material_mode" to "dark"))
+        val light = GlassColorChoice.from(mapOf("material_mode" to "light"))
+        val auto = GlassColorChoice.from(emptyMap())
         for (backgroundIsDark in listOf(false, true)) {
-            assertTrue(GlassColorMode.Dark.isDark { backgroundIsDark })
-            assertFalse(GlassColorMode.Light.isDark { backgroundIsDark })
-            assertEquals(backgroundIsDark, GlassColorMode.Auto.isDark { backgroundIsDark })
+            assertTrue(dark.isDark { backgroundIsDark })
+            assertFalse(light.isDark { backgroundIsDark })
+            assertEquals(backgroundIsDark, auto.isDark { backgroundIsDark })
         }
-        assertFalse(GlassColorMode.Dark.adaptive)
-        assertFalse(GlassColorMode.Light.adaptive)
-        assertTrue(GlassColorMode.Auto.adaptive)
-        assertEquals(Color.Black.copy(alpha = .68f), GlassColorMode.Dark.fixedTint(.68f))
-        assertEquals(Color(0xFFF8F8F8).copy(alpha = .68f), GlassColorMode.Light.fixedTint(.68f))
-        assertNull(GlassColorMode.Auto.fixedTint(.68f))
+        assertFalse(dark.adaptive)
+        assertFalse(light.adaptive)
+        assertTrue(auto.adaptive)
+        assertEquals(Color.Black.copy(alpha = .68f), dark.backdropTint)
+        assertEquals(Color(0xFFF8F8F8).copy(alpha = .16f), light.backdropTint)
+        assertNull(auto.backdropTint)
+    }
+
+    @Test fun lightGlassCanSampleADarkHostBackground() {
+        val pane = PaneAppearance()
+        val light = GlassColorChoice.from(mapOf("material_mode" to "light"))
+        val dark = GlassColorChoice.from(mapOf("material_mode" to "dark"))
+        assertFalse(light.isDark { pane.dark.value })
+        assertEquals(android.graphics.Color.BLACK, pane.baseColor)
+        pane.dark.value = false
+        assertTrue(dark.isDark { pane.dark.value })
+        assertEquals(android.graphics.Color.WHITE, pane.baseColor)
+    }
+
+    @Test fun sharedNavigationFollowsBottomWhenPresentAndFallsBackToTop() {
+        val top = PaneAppearance(sampleMedia = false)
+        val bottom = PaneAppearance().apply { dark.value = false }
+        val navigation = NavigationTone(top)
+        assertTrue(navigation.dark.value)
+        navigation.bottom = bottom
+        assertFalse(navigation.dark.value)
+        bottom.dark.value = true
+        top.dark.value = false
+        assertTrue(navigation.dark.value)
+        navigation.bottom = null
+        assertFalse(navigation.dark.value)
+    }
+
+    @Test fun customTintIsFixedAndIndependentOfNavigationAccent() {
+        val options = mapOf("material_mode" to "custom", LayoutOptions.GLASS_TINT_COLOR to "#FF8C2A75",
+            "selected_accent" to "true", LayoutOptions.ACCENT_COLOR to "50A0B0")
+        val tint = GlassColorChoice.from(options)
+        assertFalse(tint.adaptive)
+        assertTrue(tint.isDark { false })
+        val picked = Color(0xFF8C2A75)
+        assertEquals(picked, tint.fixedTint(1f))
+        assertEquals(picked, tint.backdropTint?.copy(alpha = 1f))
+        assertTrue(requireNotNull(tint.backdropTint).alpha in .15f.. .41f)
+        assertEquals(Color(0xFF50A0B0), LayoutOptions.hostNavigationAccent(options, dark = true))
+        val pale = GlassColorChoice.from(options + (LayoutOptions.GLASS_TINT_COLOR to "FFFFFF"))
+        assertFalse(pale.isDark { true })
+        assertEquals(Color.White.copy(alpha = .16f), pale.backdropTint)
+        assertEquals("custom", LayoutOptions.normalized("material_mode", "custom"))
     }
 
     @Test fun globalModeUsesTheDisplayRateWithoutA60HzCeiling() {

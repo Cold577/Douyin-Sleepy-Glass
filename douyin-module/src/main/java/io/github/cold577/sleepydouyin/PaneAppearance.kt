@@ -4,7 +4,16 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.SystemClock
 import android.widget.TextView
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
+
+internal class NavigationTone(private val top: PaneAppearance) {
+    var bottom by mutableStateOf<PaneAppearance?>(null)
+    val dark = derivedStateOf(structuralEqualityPolicy()) { (bottom ?: top).dark.value }
+}
 
 /** Native text seeds the first frame; the composed local background then owns contrast. */
 internal class PaneAppearance(private val sampleMedia: Boolean = true) {
@@ -14,13 +23,11 @@ internal class PaneAppearance(private val sampleMedia: Boolean = true) {
     private var hasForeground = false
     private var lastSample = 0L
     private var prioritySample = 0L
-    var colorMode = GlassColorMode.Auto
-    val baseColor: Int get() = if (colorMode.isDark { dark.value }) Color.BLACK else Color.WHITE
+    val baseColor: Int get() = if (dark.value) Color.BLACK else Color.WHITE
     private var ownedForeground = false
 
     fun followForeground(nativeLabels: List<TextView>) {
         ownedForeground = nativeLabels.isNotEmpty()
-        if (!colorMode.adaptive) return
         if (SystemClock.uptimeMillis() - lastSample < 1200 && lastSample != 0L) return
         val values = nativeLabels.filter { Color.alpha(it.currentTextColor) >= 80 }
             .map { Color.luminance(it.currentTextColor) }.sorted()
@@ -28,7 +35,7 @@ internal class PaneAppearance(private val sampleMedia: Boolean = true) {
     }
 
     fun refresh(force: Boolean = false) {
-        if (!colorMode.adaptive || ownedForeground || lastSample != 0L && SystemClock.uptimeMillis() - lastSample < 1200) return
+        if (ownedForeground || lastSample != 0L && SystemClock.uptimeMillis() - lastSample < 1200) return
         val now = SystemClock.uptimeMillis()
         if (!force && now - lastRead < 200) return
         lastRead = now
@@ -39,7 +46,6 @@ internal class PaneAppearance(private val sampleMedia: Boolean = true) {
     }
 
     fun sample(bitmap: Bitmap, priority: Boolean = false, bodyHeightFraction: Float = 1f) {
-        if (!colorMode.adaptive) return
         val now = SystemClock.uptimeMillis()
         // Shared top panes use the channel region as their authoritative sample.
         // Input is LocalBackdrop's final band, including page/letterbox backgrounds.

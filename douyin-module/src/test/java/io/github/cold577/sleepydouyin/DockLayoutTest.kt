@@ -1,5 +1,6 @@
 package io.github.cold577.sleepydouyin
 
+import io.github.neoruaa.glasmio.ui.NavigationBarSurfaceHeight
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -33,9 +34,10 @@ class DockLayoutTest {
     }
 
     @Test
-    fun bottomDockUsesSavedHeightAndOffsetsFromTheSharedGap() {
-        assertEquals(62f, hostBottomDockHeight(emptyMap()), 0f)
+    fun bottomDockUsesSettingsHeightByDefaultAndHonorsSavedGeometry() {
+        assertEquals(NavigationBarSurfaceHeight.value, hostBottomDockHeight(emptyMap()), 0f)
         assertEquals(60f, hostBottomDockHeight(mapOf("bottom_height" to "60")), 0f)
+        assertEquals(45f, hostBottomDockHeight(mapOf("bottom_height" to "40")), 0f)
         assertEquals(76f, hostBottomDockHeight(mapOf("bottom_height" to "100")), 0f)
         assertEquals(8f, bottomDockClearance(emptyMap()), 0f)
         assertEquals(20f, bottomDockClearance(mapOf("bottom_offset" to "12")), 0f)
