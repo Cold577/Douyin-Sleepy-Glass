@@ -30,7 +30,11 @@ internal object DiagnosticExport {
         "topGlass", "bottomGlass", "topGlassEnabled", "bottomGlassEnabled",
         "immersiveNavigationEnabled", "immersiveStatusBarEnabled",
         "metrics", "windowFrameDurations", "topParts", "topDockBinding", "bottomDockBinding", "paneSources",
-        "backgroundLayers", "discovery", "systemNavigation")
+        "backgroundLayers", "discovery", "systemNavigation", "bottomReattachPending", "bottomFailure")
+    private val crashLine = Regex("^(\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}\\.\\d{3})\\s+(\\d+)\\s+\\d+\\s+E\\s+AndroidRuntime\\s*:\\s?(.*)$")
+    private val crashProcess = Regex("^Process: ([\\w.:]+), PID: (\\d+).*$")
+    private val crashType = Regex("^((?:(?:Caused by|Suppressed): )?[\\w$]+(?:\\.[\\w$]+)+)(?::.*)?$")
+    private val crashFrame = Regex("^at [\\w.$<>-]+\\((?:[\\w.$-]+(?::[0-9]+)?|Native Method|Unknown Source)\\)$")
 
     data class Archive(val file: File, val hasRoot: Boolean)
     private data class RootResult(val status: String, val parts: Map<String, String> = emptyMap())
@@ -99,6 +103,7 @@ internal object DiagnosticExport {
                 add("feed-layout.txt", feedLayoutReport(prefs.getString(ModuleSettings.FEED_LAYOUT_REPORT, null)))
                 add("lsposed-module.log", root.parts["module"])
                 add("lsposed-framework.log", root.parts["framework"])
+                add("douyin-crash.log", douyinCrashReport(root.parts["crash"]))
                 add("filtered-logcat.log", root.parts["logcat"])
                 add("framework-state.txt", root.parts["state"])
                 add("render.json", renderReport(root.parts["render"]))
@@ -161,6 +166,33 @@ internal object DiagnosticExport {
     }
 
     private fun scrub(s: String): String = s.replace(url, "[url]").replace(secret, "\$1=[redacted]")
+
+    internal fun douyinCrashReport(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val crashes = mutableListOf<MutableList<String>>()
+        val active = mutableMapOf<String, MutableList<String>>()
+        for (line in raw.lineSequence()) {
+            val (time, pid, message) = crashLine.matchEntire(line)?.destructured ?: continue
+            val text = message.trim()
+            if (text.startsWith("FATAL EXCEPTION:")) active.remove(pid)
+            val process = crashProcess.matchEntire(text)
+            if (process != null) {
+                active.remove(pid)
+                val name = process.groupValues[1]
+                if (process.groupValues[2] == pid && (name == HOST_PACKAGE || name.startsWith("$HOST_PACKAGE:"))) {
+                    val stack = mutableListOf("$time Process: $name, PID: $pid")
+                    active[pid] = stack
+                    crashes += stack
+                }
+                continue
+            }
+            val stack = active[pid] ?: continue
+            if (stack.size >= 41) continue
+            val type = crashType.matchEntire(text)?.groupValues?.get(1)
+            if (type != null) stack += type else if (crashFrame.matches(text)) stack += "    $text"
+        }
+        return crashes.takeLast(2).joinToString("\n\n") { it.joinToString("\n") }.ifBlank { null }
+    }
 
     private fun renderReport(raw: String?): String? = runCatching {
         val source = JSONObject(raw ?: return null)
@@ -252,8 +284,7 @@ internal object DiagnosticExport {
               done
             done
             printf '%s\n' '==SLEEPY:crash=='
-            logcat -d -b crash -t 600 -v threadtime 2>/dev/null |
-                grep -A 40 -B 2 -F 'Process: $HOST_PACKAGE' | tail -n 72 | cut -c 1-512
+            logcat -d -b crash -t 600 -v threadtime 'AndroidRuntime:E' '*:S' 2>/dev/null | tail -n 240 | cut -c 1-512
             printf '%s\n' '==SLEEPY:logcat=='
             logcat -d -b main -t 1200 -v threadtime 'SleepyDouyin:V' 'LSPosed:V' 'LSPosed-Bridge:V' 'LSPosedFramework:V' '*:S' 2>/dev/null |
                 grep -E 'SleepyDouyin|cold577\.sleepyliquid|ss\.android\.ugc\.aweme' | grep -iE 'fatal|exception|error|failed|crash|loaded|attach|source success|source unavailable' | tail -n 72 | cut -c 1-512

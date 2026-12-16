@@ -233,11 +233,13 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     }
 
     fun containsDockTouch(screenX: Float, screenY: Float): Boolean {
-        val carrier = touchCarrier?.takeIf { it.isShown } ?: return false
+        val carrier = touchCarrier?.takeIf { it.isShown && view.isShown } ?: return false
         val screenOrigin = IntArray(2)
         carrier.getLocationOnScreen(screenOrigin)
         return carrier.hitBounds.contains(screenX - screenOrigin[0], screenY - screenOrigin[1])
     }
+
+    fun isDockPlaced(): Boolean = view.isShown && view.isLaidOut && view.width > 0 && view.height > 0
 
     fun bodyBounds(): Rect = RectF(region).let { rect ->
         fitBottomDock(rect)
@@ -311,7 +313,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         if (!shown && name == "bottom" && view.visibility == View.VISIBLE) restoreNativeFills()
         view.visibility = if (shown) View.VISIBLE else View.INVISIBLE
         touchCarrier?.visibility = view.visibility
-        if (fillCommentContainer) return
+        if (fillCommentContainer || !shown && name == "bottom") return
         if (!separate && dock.value != null) region.set(0, 0, container.width, container.height)
         val rect = placementRect.apply { set(region) }
         fitBottomDock(rect)
@@ -431,6 +433,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         }
         if (visible) visibleResets++
         view.visibility = View.INVISIBLE
+        touchCarrier?.visibility = View.INVISIBLE
         restoreNativeFills()
         visible = false
         image.value = null
@@ -445,11 +448,16 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
 
     fun close() {
         if (closed) return
-        reset()
-        closed = true
-        view.disposeComposition()
-        (positionedView.parent as? ViewGroup)?.removeView(positionedView)
-        owner.destroy()
+        try {
+            reset()
+        } finally {
+            closed = true
+            try {
+                view.disposeComposition()
+            } finally {
+                try { (positionedView.parent as? ViewGroup)?.removeView(positionedView) } finally { owner.destroy() }
+            }
+        }
     }
 }
 

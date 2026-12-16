@@ -207,6 +207,21 @@ internal class VideoSampler(private val root: View, private val report: (String)
         renderingModeChanged(wasSuppressed)
     }
 
+    fun isFeedMoving(): Boolean = feedDragging || SystemClock.uptimeMillis() < feedSettlesAt
+
+    fun cancelInputMotion() {
+        val wasSuppressed = renderingSuppressed()
+        playbackBackdropHeld = false
+        feedDragging = false
+        feedSettlesAt = 0L
+        swipeInFeed = false
+        swipeResumeAt = 0L
+        carouselDragging = false
+        carouselSettlesAt = 0L
+        dockBackdropTiming.reset()
+        renderingModeChanged(wasSuppressed)
+    }
+
     private fun renderingSuppressed(): Boolean = alwaysTranslucent ||
         (swipeSaver && swipeInFeed && (feedDragging || SystemClock.uptimeMillis() < swipeResumeAt))
 
@@ -250,7 +265,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
             // identity and intersection. Invalidating the whole epoch here starved
             // both bars during rapid feed changes and while opening the drawer.
             this.panes.filter { it !in panes }.forEach {
-                if (!preserveRemoved) it.reset()
+                if (!preserveRemoved && it.name != "bottom") it.reset()
                 bands.remove(it)?.recycle()
                 publishedSources.remove(it)
                 publishedInputs.remove(it)
@@ -424,7 +439,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
             val frames = media.values.filterNotNull().distinct().associateWith { source ->
                 usableFrame(source)
             }
-            val moving = feedDragging || SystemClock.uptimeMillis() < feedSettlesAt
+            val moving = isFeedMoving()
             for ((pane, bounds) in jobs) {
                 val source = media[pane]
                 val frame = frames[source]
