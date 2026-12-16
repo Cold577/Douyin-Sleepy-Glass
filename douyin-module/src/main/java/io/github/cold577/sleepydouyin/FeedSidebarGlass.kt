@@ -48,6 +48,9 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
     private var presented = true
     private var resumed = true
     private var owner: View? = null
+    private var tracedOwner = 0
+    private var tracedTargets = 0
+    private var tracedShown = false
     private var lastSettings: ModuleSettings.Appearance? = null
     private val hiddenGlyphs = LinkedHashMap<View, Float>()
     private val hiddenControls = LinkedHashMap<View, HiddenControl>()
@@ -231,18 +234,17 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
             closePane()
             return previous != null
         }
-        val selectedControls = selected.map { it.control }
-        if (owner !== item || previous?.container !== container || controls != selectedControls) {
+        if (owner !== item || previous?.container !== container) {
             closePane()
-            controls = selectedControls
             owner = item
             // Ring targets (avatar and music cover) are not replaced glyphs. Draw the
             // sidebar glass above the native children so their annulus is not hidden
             // behind the avatar/cover bitmap. The pane is non-clickable, so host taps
             // still reach the native controls below it.
             pane = GlassPane(container, activity, FEED_SIDEBAR_PANE, insertIndex = container.childCount,
-                separate = true, sampleOwner = item, initialLightweight = settings.flag("render_translucent_only"))
+                separate = true, sampleOwner = item, initialLightweight = true)
         }
+        controls = selected.map { it.control }
         diagnosticSummary = "item=true glass=true candidateViews=${candidates.size} scoped=${native.size} " +
             "visible=${visibleNative.size} roleViews=${glassControls.size} selected=${selected.size} " +
             "missingGlyph=$missingGlyph blockedGlyph=$blockedGlyph container=${container.javaClass.simpleName} " +
@@ -259,7 +261,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
     fun syncPlacement() {
         val current = pane ?: return
         val container = current.container
-        if (!presented || !resumed || !container.isShown || !container.isAttachedToWindow) {
+        if (!presented || !resumed || owner?.isAttachedToWindow != true || !container.isShown || !container.isAttachedToWindow) {
             hidePane()
             return
         }
@@ -349,6 +351,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
         current.placeSidebar(region, buttons)
         current.setPresentationVisible(true)
         val ready = current.view.isShown && current.view.width > 0 && current.view.height > 0
+        tracePresentation(ready)
         diagnosticSummary = "${diagnosticSummary.substringBefore(" placed=")} placed=${buttons.size} ready=$ready " +
             "paneVisibility=${current.view.visibility} paneBounds=${current.bounds()?.toShortString() ?: "-"}"
         val iterator = hiddenGlyphs.iterator()
@@ -388,6 +391,15 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
         syncPlacement()
     }
 
+    private fun tracePresentation(shown: Boolean) {
+        val ownerId = owner?.let(System::identityHashCode) ?: 0
+        if (ownerId == tracedOwner && targets.size == tracedTargets && shown == tracedShown) return
+        tracedOwner = ownerId
+        tracedTargets = targets.size
+        tracedShown = shown
+        HostTrace.record(activity, TraceKind.SIDEBAR_STATE, "-", ownerId, targets.size, shown.traceValue())
+    }
+
     fun close() {
         closePane()
         restoreHiddenControls()
@@ -405,11 +417,13 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
         targets = emptyList()
         nativeIconFrames.clear()
         activeGlyphs.clear()
+        tracePresentation(false)
     }
 
     private fun hidePane() {
         restoreGlyphs()
         pane?.setPresentationVisible(false)
+        tracePresentation(false)
     }
 
     private fun applyHiddenControls(nodes: List<View>, settings: ModuleSettings.Appearance) {
