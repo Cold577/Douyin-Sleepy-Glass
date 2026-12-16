@@ -27,6 +27,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -36,6 +37,8 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.*
@@ -103,8 +106,9 @@ import io.github.neoruaa.glasmio.glass.render.isRuntimeShaderSupported
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.glass.render.LocalGlassAdaptiveLuminanceRange
 import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
-import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.rememberStaticLayerBackdrop
 import com.kyant.shapes.Capsule
 import io.github.neoruaa.glasmio.core.*
 import io.github.neoruaa.glasmio.glass.*
@@ -118,6 +122,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.time.Duration
+import java.time.LocalDateTime
 import kotlin.math.roundToInt
 
 private data class SampleAssets(
@@ -159,6 +165,14 @@ private val topLevelRoutes = listOf("Home", "MaterialTab", "SettingsTab", "About
 private val wallpaperRoutes = setOf("MaterialTab", "Materials")
 
 private fun String.isSampleSearch() = this == "Search" || this == SearchTab
+
+private fun samplePageTitle(route: String): String = when (route) {
+    "Home" -> "Glasmio"
+    "MaterialTab" -> "Materials"
+    "SettingsTab" -> "Settings"
+    SearchTab -> "Search"
+    else -> route
+}
 
 class MainActivity : ComponentActivity() {
     private var appDarkAppearance: Boolean? = null
@@ -256,6 +270,7 @@ class MainActivity : ComponentActivity() {
                                     preferences.hdrEffects, { updatePreferences(preferences.copy(hdrEffects = it)) },
                                     preferences.fpsCounter, { updatePreferences(preferences.copy(fpsCounter = it)) },
                                     preferences.separateNavigationItem, { updatePreferences(preferences.copy(separateNavigationItem = it)) },
+                                    preferences.alwaysExpandNavigationBar, { updatePreferences(preferences.copy(alwaysExpandNavigationBar = it)) },
                                 )
                                 if (preferences.fpsCounter) DemoFpsCounter(
                                     Modifier.align(Alignment.TopEnd).statusBarsPadding()
@@ -278,11 +293,12 @@ private fun sampleTypeface(font: NativeFont): Typeface =
 private class SampleFont(
     override val weight: FontWeight,
     val typeface: Typeface,
-    override val style: FontStyle = FontStyle.Normal,
+    override val style: FontStyle,
+    variations: FontVariation.Settings,
 ) : AndroidFont(
     loadingStrategy = FontLoadingStrategy.Blocking,
     typefaceLoader = SampleFontLoader,
-    variationSettings = FontVariation.Settings(),
+    variationSettings = variations,
 )
 
 private object SampleFontLoader : AndroidFont.TypefaceLoader {
@@ -291,7 +307,7 @@ private object SampleFontLoader : AndroidFont.TypefaceLoader {
 }
 
 /** Compose sees real weight entries; their Typefaces clone the shared native Font data. */
-private fun sampleTypography(baseFont: NativeFont, italicFont: NativeFont?): Typography {
+internal fun sampleTypography(baseFont: NativeFont, italicFont: NativeFont?): Typography {
     val base = glasmioTypography()
     val families = mutableMapOf<Float, FontFamily>()
     val typefaces = mutableMapOf<Triple<Float, Float, FontStyle>, Typeface>()
@@ -311,10 +327,14 @@ private fun sampleTypography(baseFont: NativeFont, italicFont: NativeFont?): Typ
                             else -> axis to 400f
                         }
                     } else axis to 400f
+                    val variations = FontVariation.Settings(*buildList {
+                        add(FontVariation.Setting("wght", weightAxis))
+                        add(FontVariation.Setting("opsz", opticalSize))
+                        if (fontStyle == FontStyle.Italic) add(FontVariation.Setting("YAXS", italicYAxis))
+                    }.toTypedArray())
                     val typeface = typefaces.getOrPut(Triple(weightAxis, opticalSize, fontStyle)) {
                         val source = if (fontStyle == FontStyle.Italic) requireNotNull(italicFont) else baseFont
-                        val axes = "'wght' $weightAxis, 'opsz' $opticalSize" +
-                            if (fontStyle == FontStyle.Italic) ", 'YAXS' $italicYAxis" else ""
+                        val axes = variations.settings.joinToString { "'${it.axisName}' ${it.toVariationValue(null)}" }
                         val variation = NativeFont.Builder(source)
                             .setWeight(weightAxis.roundToInt())
                             .setSlant(if (fontStyle == FontStyle.Italic) NativeFontStyle.FONT_SLANT_ITALIC else NativeFontStyle.FONT_SLANT_UPRIGHT)
@@ -322,7 +342,7 @@ private fun sampleTypography(baseFont: NativeFont, italicFont: NativeFont?): Typ
                             .build()
                         sampleTypeface(variation)
                     }
-                    SampleFont(FontWeight(request), typeface, fontStyle)
+                    SampleFont(FontWeight(request), typeface, fontStyle, variations)
                 }
             })
         }
@@ -363,6 +383,8 @@ private fun SampleNavigation(
     onFpsCounter: (Boolean) -> Unit,
     detachTrailingItem: Boolean,
     onDetachTrailingItem: (Boolean) -> Unit,
+    alwaysExpandNavigationBar: Boolean,
+    onAlwaysExpandNavigationBar: (Boolean) -> Unit,
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val navigationDensity = LocalDensity.current.density
@@ -404,8 +426,11 @@ private fun SampleNavigation(
     val searchTransition = rememberGlasmioSearchTransition(currentRoute.value.isSampleSearch())
     val navigationScrollState = rememberGlasmioNavigationScrollState(
         scrollState = headerEntry(currentKey).pageScroll,
-        enabled = !currentRoute.value.isSampleSearch(),
+        enabled = !alwaysExpandNavigationBar && !currentRoute.value.isSampleSearch(),
     )
+    LaunchedEffect(alwaysExpandNavigationBar, navigationScrollState) {
+        if (alwaysExpandNavigationBar) navigationScrollState.expand()
+    }
     val compactProgress = navigationScrollState.compactProgress
     val currentDark by rememberUpdatedState(dark)
     val currentOnDark by rememberUpdatedState(onDark)
@@ -421,6 +446,8 @@ private fun SampleNavigation(
     val currentOnFpsCounter by rememberUpdatedState(onFpsCounter)
     val currentDetachTrailingItem by rememberUpdatedState(detachTrailingItem)
     val currentOnDetachTrailingItem by rememberUpdatedState(onDetachTrailingItem)
+    val currentAlwaysExpandNavigationBar by rememberUpdatedState(alwaysExpandNavigationBar)
+    val currentOnAlwaysExpandNavigationBar by rememberUpdatedState(onAlwaysExpandNavigationBar)
     val navigate: (String) -> Unit = { route ->
         val stack = tabStacks.getValue(selectedRoot)
         if (stack.last().sampleRouteName() != route) stack.add(sampleEntryKey(route, selectedRoot, level = stack.size))
@@ -462,10 +489,22 @@ private fun SampleNavigation(
         headerEntries.keys.retainAll(tabStacks.values.flatten().toSet() + setOf(frame.fromEntryKey, frame.toEntryKey))
     }
     val bottomBackdrop = rememberSharedGlassBackdrop(navigationBackdrop, navigationBackdrop)
+    val modalBackdrop = rememberDetachedSharedGlassBackdrop(bottomBackdrop) { true }
     val adaptiveNavigation = rememberGlasmioAdaptiveNavigationState()
     val navigationLayout = glasmioNavigationLayout()
     val topTabs = navigationLayout == GlasmioNavigationLayout.TopTabs
     val currentTopTabs by rememberUpdatedState(topTabs)
+    val bottomBarStyle = glasmioNavigationBarStyle()
+    val bottomSafeInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Bottom))
+    val bottomBarInsets = if (bottomBarStyle == GlasmioNavigationBarStyle.Horizontal) {
+        bottomSafeInsets.only(WindowInsetsSides.Bottom)
+    } else bottomSafeInsets
+    val bottomBarMargin = glasmioNavigationBarBottomMargin(bottomBarInsets)
+    val bottomPadding by rememberUpdatedState(
+        if (topTabs) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        else bottomBarInsets.asPaddingValues().calculateBottomPadding() +
+            bottomBarStyle.surfaceHeight + bottomBarMargin,
+    )
     val tabItems = sampleTabItems(selectedRoot)
     val editingValue = rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue("Hello World"))
@@ -480,7 +519,7 @@ private fun SampleNavigation(
             state = adaptiveNavigation,
             contentBackdrop = navigationBackdrop,
             layout = navigationLayout,
-            extendContentUnderSidebar = currentRoute.value != "Materials" && currentRoute.value != "MaterialTab",
+            extendContentUnderSidebar = topTabs && currentRoute.value != "Materials" && currentRoute.value != "MaterialTab",
             sidebar = {
                 SampleSidebar(adaptiveNavigation, tabItems, selectedRoot, ::selectTab, ::selectComponent, { selectTab(SearchTab) })
             },
@@ -498,6 +537,16 @@ private fun SampleNavigation(
             sourceBoundsInWindow = searchSourceBounds,
             results = { padding -> SearchResults(searchQuery.text, padding, navigate) },
         ) {
+            GlasmioNavigationBackMenu(
+                backStack = activeStack,
+                pageTitle = { samplePageTitle(it.sampleRouteName()) },
+                onBackStackChange = { retained ->
+                    if (tabStacks.getValue(selectedRoot) === activeStack) {
+                        activeStack.subList(retained.size, activeStack.size).clear()
+                    }
+                },
+                backdrop = navigationBackdrop,
+            ) { backAction ->
             Box(Modifier.fillMaxSize()) {
                 GlasmioNavigationScaffold(
                     contentBackdrop = navigationBackdrop,
@@ -512,10 +561,10 @@ private fun SampleNavigation(
                             onClick = { currentOnDark(!currentDark) },
                         ) { SfIcon(if (dark) "sun.max" else "moon", null) }
                         GlasmioHeaderSpec(
-                            title = when (route) { "Home" -> "Glasmio"; "MaterialTab" -> "Materials"; "SettingsTab" -> "Settings"; SearchTab -> "Search"; else -> route },
-                            leading = if (route in topLevelRoutes) emptyList() else listOf(GlasmioHeaderGroup("navigation", listOf(
-                                GlasmioHeaderAction("navigation.back", "chevron.backward", "Back", navigateBack) { SfIcon(SfSymbol.ChevronBack, null, mirrored = true) },
-                            ))),
+                            title = samplePageTitle(route),
+                            leading = if (route in topLevelRoutes) emptyList() else listOf(
+                                GlasmioHeaderGroup("navigation", listOf(backAction(key))),
+                            ),
                             trailing = listOf(GlasmioHeaderGroup("primary", entry.actions ?: listOf(appearanceAction))),
                             scrollState = entry.scroll,
                         )
@@ -545,11 +594,10 @@ private fun SampleNavigation(
                                 CompositionLocalProvider(LocalSampleHeaderEntry provides headerEntry(entryKey)) {
                                 val wallpaper = route in wallpaperRoutes
                                 val overlay: @Composable BoxScope.(LayerBackdrop) -> Unit = { source ->
-                                        val navigationInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                                        val bottomPadding = navigationInset + if (!currentTopTabs) NavigationBarSurfaceHeight + 8.dp else 0.dp
-                                        // Reuse GlasmioNavigationScaffold's navigationBackdrop directly for modal blur consumers
-                                        // instead of nesting an extra full-screen LayerBackdrop inside every page.
-                                        CompositionLocalProvider(LocalBlurBackdrop provides navigationBackdrop) {
+                                        // Reuse the shared detached page backdrop for modal blur consumers so
+                                        // cross-window sheets sample a flattened 0.5x texture instead of re-traversing
+                                        // the host window's live glass chrome on every frame.
+                                        CompositionLocalProvider(LocalBlurBackdrop provides modalBackdrop) {
                                             Box(Modifier.fillMaxSize().then(if (currentKey == entryKey)
                                                 Modifier.nestedScroll(navigationScrollState.nestedScrollConnection) else Modifier)) {
                                                 Box(Modifier.fillMaxSize()) {
@@ -560,20 +608,13 @@ private fun SampleNavigation(
                                                     } else if (route == "Menus") {
                                                         MenusDemo(bottomPadding, currentDark, currentOnDark)
                                                     } else {
-                                                        val title = when (route) {
-                                                            "Home" -> "Glasmio"
-                                                            "MaterialTab" -> "Materials"
-                                                            "SettingsTab" -> "Settings"
-                                                            SearchTab -> "Search"
-                                                            "About" -> "About"
-                                                            else -> route
-                                                        }
                                                         SamplePinnedPage(
-                                                            title = title,
+                                                            title = samplePageTitle(route),
                                                             bottomPadding = bottomPadding,
                                                             wallpaper = source.takeIf { wallpaper },
                                                             topPaddingAdjustment = if (currentTopTabs && route.isSampleSearch())
-                                                                GlasmioAdaptiveNavigationDefaults.SearchTopPadding + 56.dp - 72.dp else 0.dp,
+                                                                GlasmioAdaptiveNavigationDefaults.SearchTopPadding +
+                                                                    LocalGlassDimensions.current.iconButtonSize + 8.dp - 72.dp else 0.dp,
                                                             backgroundColor = if (route == "Text Editing") {
                                                                 if (LocalGlassColors.current.isDark) Color.Black else Color.White
                                                             } else LocalGlassColors.current.groupedBackground,
@@ -583,11 +624,14 @@ private fun SampleNavigation(
                                                                 "MaterialTab", "Materials" -> MaterialsDemo(layout, navigate)
                                                                 "Controls" -> ControlsDemo(layout)
                                                                 "Navigation" -> NavigationDemo(layout)
+                                                                "Indicators" -> IndicatorsDemo(layout)
+                                                                "Pickers" -> PickersDemo(layout)
                                                                 "SettingsTab" -> DemoSettings(
                                                                     layout, currentDark, currentOnDark, currentReduceTransparency,
                                                                     currentOnReduceTransparency, currentGlassDiffusion,
                                                                     currentRtl, currentOnRtl,
                                                                     currentDetachTrailingItem, currentOnDetachTrailingItem,
+                                                                    currentAlwaysExpandNavigationBar, currentOnAlwaysExpandNavigationBar,
                                                                     currentHdrEffects, currentOnHdrEffects,
                                                                     currentFpsCounter, currentOnFpsCounter,
                                                                     navigate,
@@ -617,7 +661,9 @@ private fun SampleNavigation(
                                             }
                                         }
                                     }
-                                if (route != "Adaptive Glass" && !wallpaper) {
+                                if (route == "Adaptive Glass") {
+                                    AdaptiveGlassBackdropHost(overlay)
+                                } else if (!wallpaper) {
                                     // Declaring the uniform source lets moving glass keep its result.
                                     GlasmioBackdropHost(
                                         sampledColor = LocalGlassColors.current.groupedBackground,
@@ -627,14 +673,12 @@ private fun SampleNavigation(
                                 } else {
                                     GlasmioBackdropHost(
                                         modifier = Modifier.fillMaxSize(),
-                                        sampledContentClipped = wallpaper,
+                                        sampledContentClipped = true,
                                         sampledContent = { source ->
-                                            if (wallpaper) {
-                                                // The page background replays this image, including in modal captures.
-                                                SampleWallpaper(Modifier.drawWithContent {
-                                                    if (drawContext.graphicsLayer === source.graphicsLayer) drawContent()
-                                                }.graphicsLayer())
-                                            } else AdaptiveGlassBackdrop()
+                                            // The page background replays this image, including in modal captures.
+                                            SampleWallpaper(Modifier.drawWithContent {
+                                                if (drawContext.graphicsLayer === source.graphicsLayer) drawContent()
+                                            }.graphicsLayer())
                                         },
                                         overlayContent = overlay,
                                     )
@@ -686,6 +730,9 @@ private fun SampleNavigation(
                     GlasmioBackdropProvider(bottomBackdrop) {
                         SampleBottomBar(
                             selected = selectedRoot,
+                            style = bottomBarStyle,
+                            windowInsets = bottomBarInsets,
+                            bottomMargin = bottomBarMargin,
                             onSelected = ::selectTab,
                             onReselect = ::selectTab,
                             detachTrailingItem = detachTrailingItem,
@@ -708,6 +755,7 @@ private fun SampleNavigation(
                         )
                     }
                 }
+            }
             }
         }
         }
@@ -750,13 +798,14 @@ private fun SampleSidebar(
         GlasmioSidebarSearchField(query, { query = it }, onSearch = onSearch, placeholder = "Search Components")
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 10.dp)) {
             items(tabs.filter { it.label.contains(query, ignoreCase = true) }, key = { it.key }) { tab ->
-                GlasmioSidebarRow(tab.label, tab.symbol, selected == tab.key, onClick = { onSelected(tab.key) })
+                GlasmioSidebarRow(tab.label, tab.symbol, selected == tab.key, onClick = { onSelected(tab.key) }, badge = tab.badge)
             }
             item {
                 GlasmioSidebarSectionHeader("Components", componentsExpanded, { componentsExpanded = it })
             }
             if (componentsExpanded) {
-                items(listOf("Controls", "Navigation", "Lists", "Menus", "Sheets", "Text Editing", "Text Styles and Dynamic Type", "Messages")
+                items(listOf("Controls", "Navigation", "Lists", "Menus", "Sheets", "Text Editing", "Text Styles and Dynamic Type",
+                    "Messages", "Indicators", "Pickers")
                     .filter { it.contains(query, ignoreCase = true) }) { route ->
                     GlasmioSidebarRow(route, SfSymbol.Layers, onClick = { onComponentSelected(route) })
                 }
@@ -864,10 +913,11 @@ private fun SampleLargeTitle(title: String, collapse: State<Float>) {
 private fun DemoList(layout: SamplePageLayout, content: LazyListScope.() -> Unit) {
     LazyColumn(
         state = layout.listState,
+        flingBehavior = rememberGlasmioFlingBehavior(),
         modifier = Modifier.fillMaxSize().glasmioHorizontalEdgeToEdge()
             .consumeWindowInsets(layout.padding),
         contentPadding = glasmioHorizontalContentPadding(layout.padding),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(IosCardGroupSpacing),
     ) {
         item(key = "sample-large-title") { SampleLargeTitle(layout.title, layout.collapseProgress) }
         content()
@@ -875,8 +925,23 @@ private fun DemoList(layout: SamplePageLayout, content: LazyListScope.() -> Unit
 }
 
 @Composable
+private fun LazyItemScope.ViewportBody(
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Box {
+        // Give short pages room to scroll their title away without capping taller content.
+        Spacer(Modifier.fillParentMaxHeight())
+        Column(verticalArrangement = verticalArrangement, content = content)
+    }
+}
+
+@Composable
 private fun SampleBottomBar(
     selected: String,
+    style: GlasmioNavigationBarStyle,
+    windowInsets: WindowInsets,
+    bottomMargin: Dp,
     onSelected: (String) -> Unit,
     onReselect: (String) -> Unit,
     backdrop: Backdrop,
@@ -888,6 +953,9 @@ private fun SampleBottomBar(
     onItemBoundsChanged: ((String, Rect) -> Unit)? = null,
 ) {
     val items = sampleTabItems(selected)
+    val horizontalMargin = if (style == GlasmioNavigationBarStyle.Horizontal) {
+        GlasmioAdaptiveNavigationDefaults.HorizontalLayoutSideMargin
+    } else GlasmioAdaptiveNavigationDefaults.PortraitLayoutSideMargin
     GlasmioNavigationBarWithTrailingItem(
         items = items,
         trailingItem = GlasmioTabItem(SearchTab, "Search", SfSymbol.Search),
@@ -896,15 +964,15 @@ private fun SampleBottomBar(
         onReselect = onReselect,
         onExpand = onExpand,
         compactProgress = compactProgress,
-        compactSize = CompactBottomControlSize,
+        style = style,
         detachTrailingItem = detachTrailingItem,
         backdrop = backdrop,
         onItemBoundsChanged = onItemBoundsChanged,
         modifier = modifier.fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 8.dp)
+            .padding(horizontal = horizontalMargin)
+            .padding(bottom = bottomMargin)
             .glasmioNavigationScrollHint(scrollHintProgress)
-            .navigationBarsPadding(),
+            .windowInsetsPadding(windowInsets),
     )
 }
 
@@ -951,6 +1019,8 @@ private val catalog = listOf(
     CatalogEntry("Text Styles and Dynamic Type", "textformat.size", "Type and hierarchy", "Typography"),
     CatalogEntry("Text Editing", "character.cursor.ibeam", "Selection and input"),
     CatalogEntry("Messages", "message", "Bubbles and reactions"),
+    CatalogEntry("Indicators", "ellipsis.circle", "Pages, progress, and empty states"),
+    CatalogEntry("Pickers", "calendar", "Wheels, dates, and times"),
 )
 private val catalogComponents = catalog.drop(1)
 
@@ -1025,14 +1095,24 @@ private fun CatalogMaterialPreview(onOpen: () -> Unit) {
 @Composable
 private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, style = IosTypography.headline, modifier = Modifier.padding(horizontal = 4.dp))
+        Text(title, style = IosTypography.headline, color = LocalGlassColors.current.secondaryContent,
+            modifier = Modifier.padding(horizontal = 20.dp))
         content()
+    }
+}
+
+@Composable
+private fun SettingsCardGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column {
+        GlasmioPreferenceGroupTitle(title)
+        GlasmioGroupedList(content = content)
     }
 }
 
 @Composable
 private fun MaterialsDemo(layout: SamplePageLayout, onOpen: (String) -> Unit) {
     var separated by rememberSaveable { mutableStateOf(false) }
+    var glassFusion by rememberSaveable { mutableStateOf(false) }
     var favorite by rememberSaveable { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
     DemoList(layout) {
@@ -1083,23 +1163,21 @@ private fun MaterialsDemo(layout: SamplePageLayout, onOpen: (String) -> Unit) {
             }
         }
         item {
-            val switchBackdrop = rememberLayerBackdrop()
-            val switchMaterialBackdrop = rememberCombinedBackdrop(LocalGlassBackdrop.current, switchBackdrop)
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Box(Modifier.fillMaxWidth()) {
-                    // Sample the cell material without recording the switch into its own lens.
-                    Box(
-                        Modifier.matchParentSize()
-                            .glassBackdropSource(switchBackdrop)
-                            .glasmioGroupedListBackground(),
+                GlasmioGroupedList(modifier = Modifier.glasmioGroupedListClip(), framed = false) {
+                    MaterialsSwitchRow(
+                        title = "Separate Actions",
+                        checked = separated,
+                        onCheckedChange = { separated = it },
+                        showTopSeparator = false,
                     )
-                    GlasmioGroupedList(framed = false) {
-                        GlasmioListRow("Separate Actions", showTopSeparator = false, trailing = {
-                            GlasmioSwitch(separated, { separated = it }, backdrop = switchMaterialBackdrop)
-                        })
-                    }
+                    MaterialsSwitchRow(
+                        title = "Glass Fusion",
+                        checked = glassFusion,
+                        onCheckedChange = { glassFusion = it },
+                    )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlasmioToolbarContactRow(enabled = glassFusion) {
                     GlasmioToolbarActionGroup(style = if (separated) GlasmioToolbarActionStyle.Separated else GlasmioToolbarActionStyle.Merged) {
                         GlasmioIconButton(onClick = {}) { SfIcon("plus", "Add") }
                         GlasmioIconButton(onClick = { favorite = false }) { SfIcon("arrow.counterclockwise", "Reset") }
@@ -1111,10 +1189,18 @@ private fun MaterialsDemo(layout: SamplePageLayout, onOpen: (String) -> Unit) {
                         expanded = menuExpanded,
                         onExpandedChange = { menuExpanded = it },
                         itemCount = 3,
+                        separatorCount = 1,
+                        reserveCheckmarkSpace = true,
                         anchor = { open -> GlasmioIconButton(open) { SfIcon("ellipsis", "Example menu") } },
                     ) { backdrop, close ->
-                        GlasmioMenuItem(if (separated) "Merge Actions" else "Separate Actions",
-                            { separated = !separated; close() }, systemName = if (separated) "checkmark" else null, backdrop = backdrop)
+                        GlasmioMenuItem(
+                            title = "Merge Actions",
+                            onClick = { separated = !separated; close() },
+                            checked = !separated,
+                            systemName = "circle.on.square.merge",
+                            backdrop = backdrop,
+                        )
+                        GlasmioMenuSeparator()
                         GlasmioMenuItem(if (favorite) "Unlike" else "Like", { favorite = !favorite; close() },
                             systemName = if (favorite) "heart.fill" else "heart", backdrop = backdrop)
                         GlasmioMenuItem("Reset", { favorite = false; separated = false; close() },
@@ -1143,22 +1229,35 @@ private fun MaterialsDemo(layout: SamplePageLayout, onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun AdaptiveGlassBackdrop() {
-    val assets = LocalSampleAssets.current
-    Box(Modifier.fillMaxSize()) {
-        listOf(assets.lightWallpaper, assets.darkWallpaper).forEachIndexed { index, wallpaper ->
-            Image(
-                bitmap = wallpaper,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize().drawWithContent {
-                    val middle = (size.height * .5f).roundToInt().toFloat()
-                    clipRect(
-                        top = if (index == 0) 0f else middle,
-                        bottom = if (index == 0) middle else size.height,
-                    ) { this@drawWithContent.drawContent() }
-                },
-                contentScale = ContentScale.Crop,
-            )
+private fun AdaptiveGlassBackdropHost(overlayContent: @Composable BoxScope.(LayerBackdrop) -> Unit) {
+    val backdrop = rememberStaticLayerBackdrop()
+    GlasmioBackdropProvider(backdrop) {
+        Box(Modifier.fillMaxSize()) {
+            // The wallpaper draws identically in both scopes and has one recording owner.
+            Box(
+                Modifier.fillMaxSize()
+                    .layerBackdrop(backdrop, reuseContent = true)
+                    .trackBackdropPosition(backdrop),
+            ) {
+                val assets = LocalSampleAssets.current
+                Box(Modifier.fillMaxSize()) {
+                    listOf(assets.lightWallpaper, assets.darkWallpaper).forEachIndexed { index, wallpaper ->
+                        Image(
+                            bitmap = wallpaper,
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize().drawWithContent {
+                                val middle = (size.height * .5f).roundToInt().toFloat()
+                                clipRect(
+                                    top = if (index == 0) 0f else middle,
+                                    bottom = if (index == 0) middle else size.height,
+                                ) { this@drawWithContent.drawContent() }
+                            },
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
+                }
+            }
+            overlayContent(backdrop)
         }
     }
 }
@@ -1218,10 +1317,37 @@ private fun AdaptiveGlassDemo(bottomPadding: Dp) {
 }
 
 @Composable
+private fun MaterialsSwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    showTopSeparator: Boolean = true,
+) {
+    GlasmioListRow(
+        title = title,
+        modifier = Modifier.glasmioGroupedListRowBackground(),
+        showTopSeparator = showTopSeparator,
+        trailing = { GlasmioSwitch(checked, onCheckedChange) },
+    )
+}
+
+@Composable
 private fun ControlsDemo(layout: SamplePageLayout) {
     var enabled by rememberSaveable { mutableStateOf(true) }
     var checked by rememberSaveable { mutableStateOf(true) }
     var value by rememberSaveable { mutableFloatStateOf(0.45f) }
+    var steppedValue by rememberSaveable { mutableFloatStateOf(0.5f) }
+    var balance by rememberSaveable { mutableFloatStateOf(0f) }
+    val steppedTrack = remember {
+        GlasmioSliderTrackConfiguration(numberOfTicks = 5, allowsTickValuesOnly = true)
+    }
+    val balanceTrack = remember {
+        GlasmioSliderTrackConfiguration(
+            allowsTickValuesOnly = false,
+            neutralValue = 0.5f,
+            ticks = listOf(0.25f, 0.5f, 0.75f).map { GlasmioSliderTrackConfiguration.Tick(position = it) },
+        )
+    }
     var step by rememberSaveable { mutableIntStateOf(3) }
     var text by rememberSaveable { mutableStateOf("") }
     var segment by rememberSaveable { mutableIntStateOf(0) }
@@ -1249,12 +1375,47 @@ private fun ControlsDemo(layout: SamplePageLayout) {
             }
         }
         item {
-            Section("Slider") {
-                GlasmioCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("${(value * 100).toInt()}%", style = IosTypography.headline)
-                        GlasmioSlider(value, { value = it }, Modifier.fillMaxWidth(), enabled = enabled)
-                    }
+            Column {
+                GlasmioCardTitle("Slider")
+                GlasmioGroupedList {
+                    GlasmioListRow(
+                        title = "Continuous · ${(value * 100).roundToInt()}%",
+                        enabled = enabled,
+                        showTopSeparator = false,
+                        adjustment = {
+                            GlasmioSlider(
+                                value, { value = it },
+                                Modifier.fillMaxWidth().semantics { contentDescription = "Continuous slider" },
+                                enabled = enabled,
+                            )
+                        },
+                    )
+                    GlasmioListRow(
+                        title = "Stepped · ${(steppedValue * 100).roundToInt()}%",
+                        enabled = enabled,
+                        adjustment = {
+                            GlasmioSlider(
+                                steppedValue, { steppedValue = it },
+                                Modifier.fillMaxWidth().semantics { contentDescription = "Stepped slider" },
+                                enabled = enabled,
+                                trackConfiguration = steppedTrack,
+                            )
+                        },
+                    )
+                    GlasmioListRow(
+                        title = "Balance · ${(balance * 100).roundToInt()}",
+                        enabled = enabled,
+                        adjustment = {
+                            GlasmioSlider(
+                                balance, { balance = it },
+                                Modifier.fillMaxWidth().semantics { contentDescription = "Balance slider" },
+                                valueRange = -1f..1f,
+                                enabled = enabled,
+                                trackConfiguration = balanceTrack,
+                                sliderStyle = GlasmioSliderStyle.Thumbless,
+                            )
+                        },
+                    )
                 }
             }
         }
@@ -1366,16 +1527,23 @@ private fun ControlsDemo(layout: SamplePageLayout) {
             }
         }
         item {
-            Section("Preference Rows") {
+            Column {
+                GlasmioCardTitle("Preference Rows")
                 GlasmioGroupedList {
-                    GlasmioSwitchPreference(title = { Text("Switch Preference") }, checked = preferenceChecked,
+                    GlasmioSwitchPreference(
+                        title = { Text("Switch Preference") },
+                        switchContentDescription = "Switch Preference",
+                        checked = preferenceChecked,
                         onCheckedChange = { preferenceChecked = it }, isEnabled = enabled, showTopSeparator = false)
                     GlasmioEditTextPreference(title = { Text("Name") }, value = preferenceName,
                         onValueChange = { preferenceName = it }, isEnabled = enabled)
                     GlasmioListPreference(title = { Text("Appearance Choice") }, selectedValue = preferenceChoice,
                         values = listOf("System", "Light", "Dark"), valueText = { it },
                         onValueSelected = { preferenceChoice = it }, isEnabled = enabled)
-                    GlasmioSwitchPreference(title = { Text("Disabled Preference") }, checked = true,
+                    GlasmioSwitchPreference(
+                        title = { Text("Disabled Preference") },
+                        switchContentDescription = "Disabled Preference",
+                        checked = true,
                         onCheckedChange = {}, isEnabled = false)
                 }
             }
@@ -1385,42 +1553,207 @@ private fun ControlsDemo(layout: SamplePageLayout) {
 }
 
 @Composable
+private fun IndicatorsDemo(layout: SamplePageLayout) {
+    val pages = listOf("Photos" to "photo", "Music" to "music.note", "Books" to "book.closed", "Maps" to "map")
+    val pager = rememberPagerState { pages.size }
+    val scope = rememberCoroutineScope()
+    val colors = LocalGlassColors.current
+    var progress by rememberSaveable { mutableFloatStateOf(.35f) }
+    var running by rememberSaveable { mutableStateOf(false) }
+    var loading by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(running) {
+        if (running) {
+            while (progress < 1f) {
+                delay(90)
+                progress = (progress + .025f).coerceAtMost(1f)
+            }
+            running = false
+        }
+    }
+    LaunchedEffect(loading) {
+        if (loading) {
+            delay(1_200)
+            loading = false
+        }
+    }
+    DemoList(layout) {
+        item {
+            GlasmioCardTitle("Page Control")
+            GlasmioGroupedList {
+                HorizontalPager(pager, Modifier.fillMaxWidth()) { page ->
+                    Column(
+                        Modifier.fillMaxWidth().height(118.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                    ) {
+                        SfIcon(pages[page].second, null, size = 32.dp, tint = colors.accent)
+                        Text(pages[page].first, style = IosTypography.headline)
+                    }
+                }
+                Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
+                    GlasmioPageControl(
+                        numberOfPages = pages.size,
+                        currentPage = pager.currentPage,
+                        onPageChange = { page -> scope.launch { pager.scrollToPage(page) } },
+                        modifier = Modifier.semantics { contentDescription = "Preview pages" },
+                        backgroundStyle = GlasmioPageControlBackgroundStyle.Prominent,
+                    )
+                }
+            }
+        }
+        item {
+            GlasmioCardTitle("Progress")
+            GlasmioGroupedList {
+                GlasmioListRow(
+                    title = "Sync · ${(progress * 100).roundToInt()}%",
+                    showTopSeparator = false,
+                    adjustment = {
+                        GlasmioProgressView(
+                            progress,
+                            Modifier.semantics { contentDescription = "Sync progress" },
+                        )
+                    },
+                )
+                GlasmioListRow(
+                    title = if (progress >= 1f) "Sync Again" else "Sync",
+                    enabled = !running,
+                    onClick = {
+                        if (progress >= 1f) progress = 0f
+                        running = true
+                    },
+                    showDisclosure = false,
+                    titleColor = colors.accent,
+                )
+            }
+        }
+        item {
+            GlasmioCardTitle("Unavailable Content")
+            GlasmioGroupedList {
+                val empty = GlasmioContentUnavailableConfiguration.empty(
+                    "No Downloads",
+                    "Downloaded items appear here.",
+                    systemName = "tray",
+                )
+                GlasmioContentUnavailableView(
+                    if (loading) GlasmioContentUnavailableConfiguration.loading("Checking Downloads")
+                    else empty.copy(button = GlasmioContentUnavailableAction("Refresh") { loading = true }),
+                    Modifier.heightIn(min = 208.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickersDemo(layout: SamplePageLayout) {
+    var hours by rememberSaveable { mutableIntStateOf(1) }
+    var minutes by rememberSaveable { mutableIntStateOf(2) }
+    val initialDate = remember { LocalDateTime.now().withMinute(0).withSecond(0).withNano(0) }
+    var date by rememberSaveable { mutableStateOf(initialDate) }
+    var countdown by rememberSaveable { mutableStateOf(Duration.ofMinutes(30)) }
+    DemoList(layout) {
+        item {
+            GlasmioCardTitle("Picker View")
+            GlasmioGroupedList {
+                GlasmioPickerView(
+                    components = listOf(
+                        GlasmioPickerComponent(List(12) { if (it == 1) "1 hour" else "$it hours" }, hours, "Hours"),
+                        GlasmioPickerComponent(List(12) { "${it * 5} min" }, minutes, "Minutes"),
+                    ),
+                    onSelectedRowChange = { component, row ->
+                        if (component == 0) hours = row else minutes = row
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        item {
+            GlasmioCardTitle("Date and Time")
+            GlasmioGroupedList {
+                GlasmioListRow("Date", showTopSeparator = false, trailing = {
+                    GlasmioDatePicker(date, { date = it }, mode = GlasmioDatePickerMode.Date, style = GlasmioDatePickerStyle.Compact)
+                })
+                GlasmioListRow("Time", trailing = {
+                    GlasmioDatePicker(date, { date = it }, mode = GlasmioDatePickerMode.Time, style = GlasmioDatePickerStyle.Compact)
+                })
+            }
+        }
+        item {
+            GlasmioCardTitle("Calendar")
+            GlasmioGroupedList {
+                GlasmioDatePicker(
+                    date, { date = it },
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    mode = GlasmioDatePickerMode.Date,
+                    style = GlasmioDatePickerStyle.Inline,
+                )
+            }
+        }
+        item {
+            GlasmioCardTitle("Countdown")
+            GlasmioGroupedList {
+                GlasmioDatePicker(countdown, { countdown = it }, modifier = Modifier.fillMaxWidth(), minuteInterval = 5)
+            }
+        }
+    }
+}
+
+@Composable
 private fun NavigationDemo(layout: SamplePageLayout) {
     var selected by rememberSaveable { mutableIntStateOf(0) }
     var compact by rememberSaveable { mutableStateOf(false) }
     val compactProgress = animateFloatAsState(
         targetValue = if (compact) 1f else 0f,
-        animationSpec = spring(dampingRatio = .8f, stiffness = 438.64908f),
+        animationSpec = spring(dampingRatio = .8f, stiffness = 438.64908f, visibilityThreshold = .0001f),
         label = "Navigation compact progress",
     )
     var style by rememberSaveable { mutableIntStateOf(0) }
+    var favoriteUpdates by rememberSaveable { mutableIntStateOf(3) }
     DemoList(layout) {
         item {
             GlasmioGroupedList {
-                GlasmioListRow("Compact Tab Bar", showTopSeparator = false, trailing = { GlasmioSwitch(compact, { compact = it }) })
-            }
-        }
-        item {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                GlasmioNavigationBar(
-                    items = listOf(
-                        GlasmioTabItem(0, "Home", SfSymbol.House),
-                        GlasmioTabItem(1, "Favorites", SfSymbol.Heart),
-                        GlasmioTabItem(2, "Search", SfSymbol.Search),
-                    ),
-                    selectedKey = selected,
-                    onSelected = { selected = it },
-                    onExpand = { compact = false },
-                    compactProgress = compactProgress,
-                    compactSize = 48.dp,
+                GlasmioSwitchPreference(
+                    title = { GlasmioListRowText("Compact Tab Bar", modifier = Modifier.fillMaxWidth()) },
+                    checked = compact,
+                    onCheckedChange = { compact = it },
+                    showTopSeparator = false,
                 )
             }
         }
         item {
+            GlasmioNavigationBarWithTrailingItem(
+                items = listOf(
+                    GlasmioTabItem(0, "Home", SfSymbol.House),
+                    GlasmioTabItem(
+                        1, "Favorites", SfSymbol.Heart,
+                        badge = favoriteUpdates.takeIf { it > 0 }?.let {
+                            GlasmioBarButtonItemBadge.badgeWithCount(it, contentDescription = "$it updates")
+                        },
+                    ),
+                ),
+                trailingItem = GlasmioTabItem(2, "Search", SfSymbol.Search),
+                selectedKey = selected,
+                onSelected = {
+                    selected = it
+                    if (it == 1) favoriteUpdates = 0
+                },
+                onExpand = { compact = false },
+                compactProgress = compactProgress,
+                style = GlasmioNavigationBarStyle.Portrait,
+                detachTrailingItem = false,
+                compactSize = 48.dp,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        item {
             Section("Toolbars") {
                 GlasmioPopUpButton(GlasmioTopBarStyle.entries[style], GlasmioTopBarStyle.entries, { style = it.ordinal }, { it.name })
-                GlasmioTopBar("Title", subtitle = "Subtitle", style = GlasmioTopBarStyle.entries[style], actions = {
-                    GlasmioIconButton(onClick = {}) { SfIcon("ellipsis", "More") }
+                GlasmioTopBar("Favorites", style = GlasmioTopBarStyle.entries[style], actions = {
+                    GlasmioIconButton(onClick = { favoriteUpdates++ }) {
+                        GlasmioBadgedBox(GlasmioBarButtonItemBadge.indicatorBadge()) {
+                            SfIcon("bell", "Add a favorite update")
+                        }
+                    }
                 })
             }
         }
@@ -1433,10 +1766,12 @@ private fun ListDemo(bottomPadding: Dp) {
     var grid by rememberSaveable { mutableStateOf(false) }
     var entries by remember { mutableStateOf((1..24).toList()) }
     var refreshing by remember { mutableStateOf(false) }
-    var month by rememberSaveable { mutableStateOf("June 2024") }
-    var time by rememberSaveable { mutableStateOf("9:41 AM") }
-    var swipeRevealed by remember { mutableStateOf(false) }
-    var swipeItemVisible by rememberSaveable { mutableStateOf(true) }
+    var dateAndTime by rememberSaveable { mutableStateOf(LocalDateTime.now().withSecond(0).withNano(0)) }
+    val swipeActionsState = rememberGlasmioSwipeActionsState()
+    var messageRead by rememberSaveable { mutableStateOf(false) }
+    var messageFlagged by rememberSaveable { mutableStateOf(false) }
+    var messageArchived by rememberSaveable { mutableStateOf(false) }
+    var receiptVisible by rememberSaveable { mutableStateOf(true) }
     val colors = LocalGlassColors.current
     val scope = rememberCoroutineScope()
     val refresh: () -> Unit = {
@@ -1446,8 +1781,9 @@ private fun ListDemo(bottomPadding: Dp) {
                 try {
                     delay(1400)
                     entries = entries.drop(1) + entries.first()
-                    swipeRevealed = false
-                    swipeItemVisible = true
+                    swipeActionsState.close()
+                    messageArchived = false
+                    receiptVisible = true
                 } finally {
                     refreshing = false
                 }
@@ -1466,7 +1802,10 @@ private fun ListDemo(bottomPadding: Dp) {
         val layoutSymbol = if (grid) "list.bullet" else "rectangle.grid.2x2"
         listOf(
             GlasmioHeaderAction("list.refresh", "arrow.clockwise", "Refresh", { currentRefresh.value() }, enabled = !refreshing) { SfIcon("arrow.clockwise", null) },
-            GlasmioHeaderAction("list.layout", if (grid) "list.bullet" else "rectangle.grid.2x2", if (grid) "Show list" else "Show grid", { grid = !grid }) {
+            GlasmioHeaderAction("list.layout", layoutSymbol, if (grid) "Show list" else "Show grid", {
+                swipeActionsState.close()
+                grid = !grid
+            }) {
                 SfIcon(layoutSymbol, null)
             },
         )
@@ -1492,6 +1831,7 @@ private fun ListDemo(bottomPadding: Dp) {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(150.dp),
                     state = gridState,
+                    flingBehavior = rememberGlasmioFlingBehavior(),
                     modifier = Modifier.fillMaxSize().glasmioHorizontalEdgeToEdge()
                         .testTag("lists-demo-grid")
                         .consumeWindowInsets(padding),
@@ -1509,12 +1849,72 @@ private fun ListDemo(bottomPadding: Dp) {
             } else {
                 LazyColumn(
                     state = listState,
+                    flingBehavior = rememberGlasmioFlingBehavior(),
                     modifier = Modifier.fillMaxSize().glasmioHorizontalEdgeToEdge()
                         .consumeWindowInsets(padding),
                     contentPadding = glasmioHorizontalContentPadding(padding),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(IosCardGroupSpacing),
                 ) {
                     item(key = "large-title") { SampleLargeTitle("Lists", collapseProgress) }
+                    if (!messageArchived || receiptVisible) item(key = "swipe-actions") {
+                        GlasmioCardTitle("Swipe Actions")
+                        GlasmioGroupedList {
+                            if (!messageArchived) GlasmioListSwipeActions(
+                                state = swipeActionsState,
+                                leadingSwipeActions = GlasmioSwipeActionsConfiguration(
+                                    listOf(
+                                        GlasmioContextualAction(
+                                            contentDescription = if (messageRead) "Mark as Unread" else "Mark as Read",
+                                            systemName = if (messageRead) "envelope.badge" else "envelope.open",
+                                            backgroundColor = colors.accent,
+                                        ) { messageRead = !messageRead },
+                                    ),
+                                ),
+                                trailingSwipeActions = GlasmioSwipeActionsConfiguration(
+                                    listOf(
+                                        GlasmioContextualAction(
+                                            title = if (messageFlagged) "Unflag" else "Flag",
+                                            systemName = "flag.fill",
+                                            backgroundColor = if (colors.isDark) Color(0xFFFFA600) else Color(0xFFFF9500),
+                                        ) { messageFlagged = !messageFlagged },
+                                        GlasmioContextualAction(title = "Archive", systemName = "archivebox") {
+                                            messageArchived = true
+                                        },
+                                    ),
+                                    performsFirstActionWithFullSwipe = false,
+                                ),
+                            ) {
+                                GlasmioListRow(
+                                    "Travel Plans",
+                                    detail = if (messageRead) "Read" else "Unread",
+                                    showTopSeparator = false,
+                                    trailing = if (messageFlagged) {
+                                        { SfIcon("flag.fill", "Flagged", size = 17.dp, tint = colors.accent) }
+                                    } else null,
+                                )
+                            }
+                            if (receiptVisible) {
+                                GlasmioListSwipeActions(
+                                    state = swipeActionsState,
+                                    leadingSwipeActions = GlasmioSwipeActionsConfiguration(
+                                        listOf(GlasmioContextualAction(title = "Archive") { receiptVisible = false }),
+                                        performsFirstActionWithFullSwipe = false,
+                                    ),
+                                    trailingSwipeActions = GlasmioSwipeActionsConfiguration(
+                                        listOf(
+                                            GlasmioContextualAction(
+                                                style = GlasmioContextualActionStyle.Destructive,
+                                                systemName = "trash",
+                                                contentDescription = "Delete",
+                                            ) { receiptVisible = false },
+                                        ),
+                                    ),
+                                ) {
+                                    GlasmioListRow("Receipt", showTopSeparator = !messageArchived)
+                                }
+                            }
+                        }
+                    }
                     item(key = "reorderable") {
                         GlasmioReorderableGroup(reordered, { reordered = it }, "Reorder", "Move up", "Move down") {
                             Text(it, style = IosTypography.body, modifier = Modifier.weight(1f))
@@ -1530,9 +1930,14 @@ private fun ListDemo(bottomPadding: Dp) {
                                 detail = "Detail",
                                 leading = {
                                     Box(
-                                        Modifier.size(30.dp).clip(ContinuousRoundedRectangle(7.dp)).background(colors.accent),
+                                        Modifier
+                                            // The row adds the remaining 8 dp after leading content.
+                                            .padding(end = 8.dp)
+                                            .size(24.dp)
+                                            .clip(ContinuousRoundedRectangle(7.dp))
+                                            .background(colors.accent),
                                         contentAlignment = Alignment.Center,
-                                    ) { SfIcon("house.fill", null, size = 17.dp, tint = Color.White) }
+                                    ) { SfIcon("house.fill", null, size = 16.dp, tint = Color.White) }
                                 },
                                 trailing = {
                                     Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
@@ -1564,11 +1969,11 @@ private fun ListDemo(bottomPadding: Dp) {
                                     )
                                 }
                             })
-                            GlasmioListRow("Date and Time", trailing = {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    GlasmioListValuePill(month, { month = if (month == "June 2024") "July 2024" else "June 2024" })
-                                    GlasmioListValuePill(time, { time = if (time == "9:41 AM") "10:41 AM" else "9:41 AM" })
-                                }
+                            GlasmioListRow("Date", trailing = {
+                                GlasmioDatePicker(dateAndTime, { dateAndTime = it }, mode = GlasmioDatePickerMode.Date, style = GlasmioDatePickerStyle.Compact)
+                            })
+                            GlasmioListRow("Time", trailing = {
+                                GlasmioDatePicker(dateAndTime, { dateAndTime = it }, mode = GlasmioDatePickerMode.Time, style = GlasmioDatePickerStyle.Compact)
                             })
                             GlasmioListRow("A long row title stays inside its layout and truncates cleanly", onClick = {})
                         }
@@ -1581,36 +1986,6 @@ private fun ListDemo(bottomPadding: Dp) {
                             GlasmioListRow("Delete", onClick = {}, showDisclosure = false,
                                 titleColor = colors.destructive, titleAlignment = TextAlign.Center)
                             GlasmioListRow("Unavailable", onClick = {}, enabled = false, showDisclosure = false)
-                        }
-                    }
-                    if (swipeItemVisible) {
-                        item(key = "swipe-actions") {
-                            GlasmioListSwipeActions(
-                                revealed = swipeRevealed,
-                                onRevealedChange = { swipeRevealed = it },
-                                actions = {
-                                    GlasmioListSwipeAction(
-                                        "circle.dashed", { swipeRevealed = false },
-                                        if (colors.isDark) Color(0xFF636366) else Color(0xFFAEAEB2),
-                                        label = "Action",
-                                    )
-                                    GlasmioListSwipeAction(
-                                        "circle.dashed", { swipeRevealed = false },
-                                        if (colors.isDark) Color(0xFF0091FF) else Color(0xFF0088FF),
-                                        label = "Action",
-                                    )
-                                    GlasmioListSwipeAction(
-                                        "circle.dashed", { swipeRevealed = false; swipeItemVisible = false },
-                                        if (colors.isDark) Color(0xFF30D158) else Color(0xFF34C759),
-                                        label = "Action",
-                                    )
-                                },
-                            ) {
-                                GlasmioListRow(
-                                    "Swipe Actions", subtitle = "Subtitle", detail = "Detail",
-                                    showTopSeparator = false, showDisclosure = true,
-                                )
-                            }
                         }
                     }
                     items(entries, key = { it }) { index ->
@@ -1636,6 +2011,8 @@ private fun DemoSettings(
     onRtl: (Boolean) -> Unit,
     detachTrailingItem: Boolean,
     onDetachTrailingItem: (Boolean) -> Unit,
+    alwaysExpandNavigationBar: Boolean,
+    onAlwaysExpandNavigationBar: (Boolean) -> Unit,
     hdrEffects: Boolean,
     onHdrEffects: (Boolean) -> Unit,
     fpsCounter: Boolean,
@@ -1645,50 +2022,67 @@ private fun DemoSettings(
     val shaderEffectsSupported = isRuntimeShaderSupported()
     DemoList(layout) {
         item {
-            // Keep a full viewport below the independently scrolling large title.
-            // Short preference groups must still let the title leave the viewport.
-            Column(Modifier.fillParentMaxHeight(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                Section("Appearance") {
-                    GlasmioGroupedList {
-                        GlasmioSwitchPreference(title = { Text("Dark Appearance") }, checked = dark, onCheckedChange = onDark, showTopSeparator = false)
-                        GlasmioListRow(
-                            "Liquid Glass",
-                            modifier = Modifier.testTag("settings-liquid-glass"),
-                            showTopSeparator = true,
-                            showDisclosure = true,
-                            trailing = {
-                                Text(
-                                    glassDiffusionLabel(glassDiffusion),
-                                    style = IosTypography.body,
-                                    color = LocalGlassColors.current.secondaryContent,
-                                )
-                            },
-                            onClick = { onOpen("Liquid Glass") },
-                        )
-                        GlasmioSwitchPreference(title = { Text("Reduce Transparency") }, checked = reduceTransparency, onCheckedChange = onReduceTransparency, showTopSeparator = true)
-                        GlasmioSwitchPreference(
-                            modifier = Modifier.testTag("settings-hdr-effects"),
-                            title = { Text("HDR Effects") },
-                            checked = shaderEffectsSupported && hdrEffects,
-                            onCheckedChange = onHdrEffects,
-                            isEnabled = shaderEffectsSupported && !reduceTransparency, showTopSeparator = true,
-                        )
-                    }
+            ViewportBody(verticalArrangement = Arrangement.spacedBy(IosCardGroupSpacing)) {
+                SettingsCardGroup("Appearance") {
+                    GlasmioSwitchPreference(
+                        title = { Text("Dark Appearance") },
+                        switchContentDescription = "Dark Appearance",
+                        checked = dark, onCheckedChange = onDark, showTopSeparator = false,
+                    )
+                    GlasmioListRow(
+                        "Liquid Glass",
+                        modifier = Modifier.testTag("settings-liquid-glass"),
+                        showTopSeparator = true,
+                        showDisclosure = true,
+                        trailing = {
+                            Text(
+                                glassDiffusionLabel(glassDiffusion),
+                                style = IosTypography.body,
+                                color = LocalGlassColors.current.secondaryContent,
+                            )
+                        },
+                        onClick = { onOpen("Liquid Glass") },
+                    )
+                    GlasmioSwitchPreference(
+                        title = { Text("Reduce Transparency") },
+                        switchContentDescription = "Reduce Transparency",
+                        checked = reduceTransparency, onCheckedChange = onReduceTransparency, showTopSeparator = true,
+                    )
+                    GlasmioSwitchPreference(
+                        modifier = Modifier.testTag("settings-hdr-effects"),
+                        title = { Text("HDR Effects") },
+                        switchContentDescription = "HDR Effects",
+                        checked = shaderEffectsSupported && hdrEffects,
+                        onCheckedChange = onHdrEffects,
+                        isEnabled = shaderEffectsSupported && !reduceTransparency, showTopSeparator = true,
+                    )
                 }
-                Section("Layout") {
-                    GlasmioGroupedList {
-                        GlasmioSwitchPreference(title = { Text("Right to Left") }, checked = rtl, onCheckedChange = onRtl, showTopSeparator = false)
-                        GlasmioSwitchPreference(title = { Text("Separate Navigation Item") }, checked = detachTrailingItem, onCheckedChange = onDetachTrailingItem, showTopSeparator = true)
-                    }
+                SettingsCardGroup("Layout") {
+                    GlasmioSwitchPreference(
+                        title = { Text("Right to Left") },
+                        switchContentDescription = "Right to Left",
+                        checked = rtl, onCheckedChange = onRtl, showTopSeparator = false,
+                    )
+                    GlasmioSwitchPreference(
+                        title = { Text("Separate Navigation Item") },
+                        switchContentDescription = "Separate Navigation Item",
+                        checked = detachTrailingItem, onCheckedChange = onDetachTrailingItem, showTopSeparator = true,
+                    )
+                    GlasmioSwitchPreference(
+                        title = { Text("Always Expand Navigation Bar") },
+                        switchContentDescription = "Always Expand Navigation Bar",
+                        checked = alwaysExpandNavigationBar,
+                        onCheckedChange = onAlwaysExpandNavigationBar,
+                    )
                 }
-                Section("Diagnostics") {
-                    GlasmioGroupedList {
-                        GlasmioSwitchPreference(
-                            modifier = Modifier.testTag("settings-fps-counter"),
-                            title = { Text("FPS Counter") }, checked = fpsCounter, onCheckedChange = onFpsCounter,
-                            showTopSeparator = false,
-                        )
-                    }
+                SettingsCardGroup("Diagnostics") {
+                    GlasmioSwitchPreference(
+                        modifier = Modifier.testTag("settings-fps-counter"),
+                        title = { Text("FPS Counter") },
+                        switchContentDescription = "FPS Counter",
+                        checked = fpsCounter, onCheckedChange = onFpsCounter,
+                        showTopSeparator = false,
+                    )
                 }
             }
         }
@@ -1699,7 +2093,7 @@ private fun DemoSettings(
 private fun SearchLanding(layout: SamplePageLayout, onOpen: (String) -> Unit) {
     DemoList(layout) {
         item {
-            Column(Modifier.fillParentMaxHeight()) {
+            ViewportBody {
                 GlasmioGroupedList {
                     catalog.filter { it.route != "Search" }.forEachIndexed { index, entry ->
                         GlasmioListRow(entry.title, subtitle = entry.subtitle, systemName = entry.icon,
@@ -1721,6 +2115,7 @@ private fun SearchResults(query: String, padding: PaddingValues, onOpen: (String
         }
     }
     LazyColumn(
+        flingBehavior = rememberGlasmioFlingBehavior(),
         modifier = Modifier.fillMaxSize().glasmioHorizontalEdgeToEdge()
             .consumeWindowInsets(padding),
         contentPadding = glasmioHorizontalContentPadding(padding),
@@ -1728,13 +2123,10 @@ private fun SearchResults(query: String, padding: PaddingValues, onOpen: (String
     ) {
         if (matches.isEmpty()) {
             item {
-                Column(Modifier.fillMaxWidth().padding(vertical = 56.dp, horizontal = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SfIcon(SfSymbol.Search, null, size = 30.dp, tint = LocalGlassColors.current.tertiaryContent)
-                    Text("No Results", style = IosTypography.title2)
-                    Text("Try sliders, menus, or type.", style = IosTypography.subheadline,
-                        color = LocalGlassColors.current.secondaryContent, textAlign = TextAlign.Center)
-                }
+                GlasmioContentUnavailableView(
+                    GlasmioContentUnavailableConfiguration.search("No Results", "Try another search."),
+                    Modifier.padding(vertical = 32.dp),
+                )
             }
         } else {
             item {
@@ -1810,11 +2202,11 @@ private fun MenusDemo(bottomPadding: Dp, dark: Boolean, onDark: (Boolean) -> Uni
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             style = IosTypography.headline,
                         )
-                        GlasmioSwitchPreference(
-                            title = { Text("Dark Mode") },
+                        GlasmioMenuSwitchItem(
+                            title = "Dark Mode",
                             checked = dark,
                             onCheckedChange = onDark,
-                            showTopSeparator = false,
+                            modifier = Modifier.testTag("popover-dark-mode"),
                         )
                     }
                 }
@@ -1823,18 +2215,24 @@ private fun MenusDemo(bottomPadding: Dp, dark: Boolean, onDark: (Boolean) -> Uni
     }
     GlasmioMenu(
         expanded = expanded, onExpandedChange = { expanded = it }, itemCount = 4,
-        menuAnchorState = toolbarAnchor, externalAnchorBounds = toolbarAnchor.bounds,
+        menuAnchorState = toolbarAnchor,
+        expandFromAnchor = Alignment.End,
         anchor = {},
     ) { backdrop, close ->
         GlasmioMenuItem("Favorite", { selection = "Favorite"; close() }, systemName = "heart", backdrop = backdrop)
         GlasmioMenuItem("Duplicate", { selection = "Duplicate"; close() }, systemName = "plus.square.on.square", backdrop = backdrop)
-        GlasmioMenuItem("Unavailable", {}, enabled = false, backdrop = backdrop)
+        GlasmioMenuItem("Unavailable", {}, systemName = "nosign", enabled = false, backdrop = backdrop)
         GlasmioMenuItem("Delete", { selection = "Delete"; close() }, destructive = true, systemName = "trash", backdrop = backdrop)
     }
     if (nestedMenu) {
         GlasmioCascadingMenu(
             anchorBounds = nestedAnchor.bounds,
             menuAnchorState = nestedAnchor,
+            headerActions = listOf(
+                GlasmioCascadingMenuItem("Download", systemName = "arrow.down.circle.fill", onClick = { selection = "Download" }),
+                GlasmioCascadingMenuItem("Favorite", systemName = "star.fill", onClick = { selection = "Favorite" }),
+                GlasmioCascadingMenuItem("Share", systemName = "arrowshape.turn.up.forward.fill", onClick = { selection = "Share" }),
+            ),
             items = listOf(
                 GlasmioCascadingMenuItem("Sort By", systemName = "arrow.up.arrow.down", children = listOf(
                     GlasmioCascadingMenuItem("Name", onClick = { selection = "Name" }),
@@ -1876,6 +2274,7 @@ private fun SheetsDemo(layout: SamplePageLayout) {
     var sheet by rememberSaveable { mutableStateOf(false) }
     var actionSheet by rememberSaveable { mutableStateOf(false) }
     var checked by rememberSaveable { mutableStateOf(true) }
+    var sheetText by rememberSaveable { mutableStateOf("") }
     val sheetListState = rememberLazyListState()
     val sheetEdgeProgress = rememberGlasmioHeaderScrollEdge(sheetListState)
     DemoList(layout) {
@@ -1898,30 +2297,61 @@ private fun SheetsDemo(layout: SamplePageLayout) {
         },
     ) {
         val sheetPadding = LocalGlasmioSheetContentPadding.current
-        Column(Modifier.fillMaxWidth().weight(1f)) {
-        LazyColumn(Modifier.fillMaxWidth().weight(1f), state = sheetListState, contentPadding = PaddingValues(
-            start = 16.dp, top = sheetPadding.calculateTopPadding() + 8.dp, end = 16.dp, bottom = 8.dp,
-        )) {
-            item {
-                GlasmioGroupedList {
-                    GlasmioListRow("Notifications", showTopSeparator = false, trailing = { GlasmioSwitch(checked, { checked = it }) })
-                    GlasmioListRow("Privacy", systemName = "lock", onClick = {})
-                    GlasmioListRow("Appearance", systemName = "circle.lefthalf.filled", onClick = {})
+        val doneHeight = GlasmioButtonDefaults.LargeHeight
+        val footerPadding = 16.dp
+        val bottomInset = sheetPadding.calculateBottomPadding()
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            GlasmioSheetCardList(
+                Modifier.fillMaxSize(),
+                state = sheetListState,
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    top = sheetPadding.calculateTopPadding() + 8.dp,
+                    end = 16.dp,
+                    bottom = bottomInset + doneHeight + footerPadding * 2,
+                ),
+            ) {
+                item {
+                    GlasmioGroupedList {
+                        GlasmioTextField(
+                            value = sheetText,
+                            onValueChange = { sheetText = it },
+                            placeholder = "Enter text",
+                        )
+                    }
                 }
-            }
-            item { Spacer(Modifier.height(24.dp)) }
-            item {
-                GlasmioGroupedList {
-                    repeat(20) { index ->
-                        GlasmioListRow("Item ${index + 1}", subtitle = if (index % 5 == 0) "Subtitle" else null,
-                            showTopSeparator = index > 0, onClick = {})
+                item {
+                    GlasmioGroupedList {
+                        GlasmioSwitchPreference(
+                            title = { GlasmioListRowText("Notifications", modifier = Modifier.fillMaxWidth()) },
+                            checked = checked,
+                            onCheckedChange = { checked = it },
+                            showTopSeparator = false,
+                        )
+                        GlasmioListRow("Privacy", systemName = "lock", onClick = {})
+                        GlasmioListRow("Appearance", systemName = "circle.lefthalf.filled", onClick = {})
+                    }
+                }
+                item {
+                    GlasmioGroupedList {
+                        repeat(20) { index ->
+                            GlasmioListRow("Item ${index + 1}", subtitle = if (index % 5 == 0) "Subtitle" else null,
+                                showTopSeparator = index > 0, onClick = {})
+                        }
                     }
                 }
             }
-        }
-        Box(Modifier.fillMaxWidth().padding(bottom = sheetPadding.calculateBottomPadding()).padding(16.dp)) {
-            GlasmioButton(onClick = { sheet = false }, modifier = Modifier.fillMaxWidth(), emphasis = GlassEmphasis.Prominent, size = GlasmioButtonSize.Large) { Text("Done") }
-        }
+            GlasmioButton(
+                onClick = { sheet = false },
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = bottomInset + footerPadding)
+                    .padding(horizontal = footerPadding)
+                    .fillMaxWidth(),
+                emphasis = GlassEmphasis.Prominent,
+                size = GlasmioButtonSize.Large,
+            ) {
+                Text("Done")
+            }
         }
     }
     GlasmioBottomSheet(visible = actionSheet, fitContent = true, onDismissRequest = { actionSheet = false }) {

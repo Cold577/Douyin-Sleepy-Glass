@@ -67,10 +67,10 @@ android {
 
 dependencies {
     implementation(project(":runtime"))
-    implementation("io.github.neoruaa.glasmio:glasmio-glass:0.1.6")
-    implementation("io.github.neoruaa.glasmio:glasmio-ui:0.1.6")
-    implementation("io.github.neoruaa.glasmio:glasmio-scaffold:0.1.6")
-    implementation("io.github.neoruaa.glasmio:glasmio-preference:0.1.6")
+    implementation("io.github.neoruaa.glasmio:glasmio-glass:0.1.7")
+    implementation("io.github.neoruaa.glasmio:glasmio-ui:0.1.7")
+    implementation("io.github.neoruaa.glasmio:glasmio-scaffold:0.1.7")
+    implementation("io.github.neoruaa.glasmio:glasmio-preference:0.1.7")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.compose.foundation:foundation:1.12.1")
     compileOnly("io.github.libxposed:api:102.0.0")

@@ -32,6 +32,7 @@ class DouyinModule : XposedModule() {
     private val adapters = WeakHashMap<Activity, HostGlassAdapter>()
     private var reportedAttach: Pair<DouyinCompatibility.AttachMode, String>? = null
     private val frameRates = WeakHashMap<View, GlassFrameRate>()
+    private val shareContents = WeakHashMap<Dialog, WeakReference<View>>()
     private data class ChatView(val activity: WeakReference<Activity>, val view: WeakReference<View>)
     private val activeChats = WeakHashMap<Any, ChatView>()
     private val hookedCallbacks = ConcurrentHashMap.newKeySet<Method>()
@@ -95,11 +96,27 @@ class DouyinModule : XposedModule() {
             }
         }.onFailure { log(Log.WARN, TAG, "window frame-rate change observation unavailable", it) }
         runCatching {
+            val bottomSheet = Class.forName(ShareSheetAppearance.BOTTOM_SHEET, false, param.classLoader)
+            hook(bottomSheet.getDeclaredMethod("setContentView", View::class.java)).intercept { chain ->
+                val result = chain.proceed()
+                val dialog = chain.thisObject as? Dialog
+                val content = chain.args[0] as? View
+                if (dialog?.javaClass?.name == ShareSheetAppearance.DIALOG && content != null &&
+                    Looper.myLooper() == Looper.getMainLooper()) shareContents[dialog] = WeakReference(content)
+                result
+            }
+        }.onFailure { log(Log.WARN, TAG, "share sheet content binding unavailable", it) }
+        runCatching {
             hook(Dialog::class.java.getMethod("show")).intercept { chain ->
                 val result = chain.proceed()
                 val dialog = chain.thisObject as? Dialog
                 if (dialog != null && dialog.isShowing && dialog.context.packageName == TARGET) {
                     requestWindowRate(dialog.window, restoreOnDetach = true)
+                    shareContents[dialog]?.get()?.let { content ->
+                        runCatching { ShareSheetAppearance.install(dialog, content) }.onFailure {
+                            log(Log.WARN, TAG, "share sheet appearance unavailable", it)
+                        }
+                    }
                 }
                 result
             }

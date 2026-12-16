@@ -356,7 +356,7 @@ private fun ColumnScope.AboutScreen(onNotices: () -> Unit) {
                 contentDescription = "SleepyLiquid 图标", modifier = Modifier.size(60.dp))
             Text("SleepyLiquid", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = colors.onSurface)
             Text("抖音适配作者  Cold577", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            Text("使用 Glasmio 0.1.4 液态玻璃库。抖音控件识别、背景采样与宿主生命周期适配由 SleepyLiquid 实现。",
+            Text("使用 Glasmio 0.1.7 液态玻璃库。抖音控件识别、背景采样与宿主生命周期适配由 SleepyLiquid 实现。",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             Text("${BuildConfig.VERSION_NAME}  (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -368,7 +368,7 @@ private fun ColumnScope.AboutScreen(onNotices: () -> Unit) {
     SectionHeading("渲染库与致谢")
     SettingsCard {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Glasmio 0.1.4", style = MaterialTheme.typography.titleMedium,
+            Text("Glasmio 0.1.7", style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold, color = colors.onSurface)
             Text("液态玻璃渲染、光学效果和导航组件使用 Glasmio。项目由 NEORUAA 发布，采用 Apache-2.0 许可。",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)

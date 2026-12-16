@@ -98,6 +98,7 @@ internal object LayoutOptions {
         SIDEBAR_ICON_SCALE to DEFAULT_SIDEBAR_ICON_PERCENT.toString(),
         "caption_dim" to "0",
         "comment_finish" to "frosted", "comment_opacity" to "30", "comment_blur" to "9",
+        "share_sheet_appearance" to "true",
         "hide_sidebar_avatar" to "false", "hide_sidebar_follow" to "false",
         "hide_sidebar_like" to "false", "hide_sidebar_comment" to "false",
         "hide_sidebar_collect" to "false", "hide_sidebar_share" to "false",

@@ -556,6 +556,10 @@ internal fun ColumnScope.MaterialSettings(state: ModuleAppState) {
             }
         }
     }
+    SectionHeading("分享面板")
+    SettingsCard {
+        OptionSwitch(state, "分享面板样式", "为支持的抖音分享面板添加浮动圆角与分组底色。", "share_sheet_appearance")
+    }
     SectionHeading("抖音强调色")
     SettingsCard {
         OptionSwitch(state, "使用选中强调色", "只影响抖音的顶底栏、频道抽屉和分组入口。关闭或未设置时使用灰色。", "selected_accent")
