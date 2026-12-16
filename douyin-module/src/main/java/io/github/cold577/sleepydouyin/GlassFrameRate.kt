@@ -13,6 +13,8 @@ import org.json.JSONObject
 import java.lang.reflect.Field
 import java.util.WeakHashMap
 
+internal fun Float?.finiteDiagnosticValue(): Float? = this?.takeIf { it.isFinite() }
+
 /** A request on this window only. The display policy retains the final decision. */
 internal class GlassFrameRate(private val window: Window, private val onDetached: (() -> Unit)? = null) :
     View.OnAttachStateChangeListener {
@@ -182,17 +184,18 @@ internal class GlassFrameRate(private val window: Window, private val onDetached
             val current = display?.mode
             val supported = display?.supportedModes
             return JSONObject()
-                .put("displayHz", display?.refreshRate ?: 0f)
+                .put("displayHz", display?.refreshRate.finiteDiagnosticValue() ?: JSONObject.NULL)
                 .put("displayModeId", current?.modeId ?: -1)
                 .put("displayWidth", current?.physicalWidth ?: 0)
                 .put("displayHeight", current?.physicalHeight ?: 0)
-                .put("supportedMaxHz", supported?.maxOfOrNull { it.refreshRate } ?: 0f)
+                .put("supportedMaxHz", supported?.mapNotNull { it.refreshRate.finiteDiagnosticValue() }?.maxOrNull() ?: JSONObject.NULL)
                 .put("preferredModeId", params.preferredDisplayModeId)
-                .put("preferredHz", params.preferredRefreshRate)
-                .put("minHz", minField?.let { runCatching { it.getFloat(params) }.getOrNull() } ?: JSONObject.NULL)
-                .put("maxHz", maxField?.let { runCatching { it.getFloat(params) }.getOrNull() } ?: JSONObject.NULL)
+                .put("preferredHz", params.preferredRefreshRate.finiteDiagnosticValue() ?: JSONObject.NULL)
+                .put("minHz", readRate(minField, params).finiteDiagnosticValue() ?: JSONObject.NULL)
+                .put("maxHz", readRate(maxField, params).finiteDiagnosticValue() ?: JSONObject.NULL)
                 .put("powerSavingsBalanced", if (Build.VERSION.SDK_INT >= 35) params.isFrameRatePowerSavingsBalanced else JSONObject.NULL)
-                .put("viewRequestedHz", if (Build.VERSION.SDK_INT >= 35) window.decorView.requestedFrameRate else 0f)
+                .put("viewRequestedHz", (if (Build.VERSION.SDK_INT >= 35) window.decorView.requestedFrameRate else null)
+                    .finiteDiagnosticValue() ?: JSONObject.NULL)
         }
     }
 }

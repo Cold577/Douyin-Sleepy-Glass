@@ -31,6 +31,8 @@ internal class HostPresentationGate(private val root: View, private val onRescan
     private val chatBottomId = hostIds.chatBottom
     val hidden: Boolean get() = state.hidden
     val layoutFrozen: Boolean get() = state.layoutFrozen
+    var overlayFlags: Int = 0
+        private set
 
     fun setChatViews(views: List<View>) {
         chatViews = views.map { WeakReference(it) }
@@ -92,6 +94,8 @@ internal class HostPresentationGate(private val root: View, private val onRescan
             val editor = root.findFocus() as? EditText
             editor != null && isVisibleInWindow(editor, 0f) && visibleBounds.bottom > root.height / 2
         } else false
+        overlayFlags = chat.traceValue() or (input.traceValue() shl 1) or
+            (comment.traceValue() shl 2) or (commentExitPending.traceValue() shl 3)
         if (state.update(SystemClock.uptimeMillis(), chat, input, comment, commentExitPending)) {
             onRescan()
         }

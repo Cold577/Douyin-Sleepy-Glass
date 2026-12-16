@@ -12,7 +12,8 @@ import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
 /** Extend the home feed behind the Dock while retaining native rules for restoration. */
-internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
+internal class FeedEdgeLayout(private val audit: (String) -> Unit = {},
+    private val onViewportWrite: (pager: View, mapped: Boolean, restoring: Boolean, anchor: Int) -> Unit = { _, _, _, _ -> }) {
     private val fills = WeakHashMap<View, Drawable>()
     private val pageSpacers = WeakHashMap<View, Drawable>()
     private val alphas = WeakHashMap<View, Float>()
@@ -225,6 +226,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
                 if (above != space.id && (above != 0 || alignBottom != RelativeLayout.TRUE || applied == null)) continue
                 if (above != 0 || alignBottom == 0) {
                     if (applied == null) rules[pager] = LegacyPagerRules(params, above, alignBottom)
+                    onViewportWrite(pager, false, false, space.id)
                     params.removeRule(RelativeLayout.ABOVE)
                     params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
                     pager.layoutParams = params
@@ -487,8 +489,6 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
         }
     }
 
-    fun hasHomeViewport(): Boolean = homeViewport?.pager?.get()?.isAttachedToWindow == true
-
     private fun anchorHomePager(pager: View, spacer: View): Boolean = runCatching {
         val params = pager.layoutParams ?: return false
         var viewport = homeViewport
@@ -514,11 +514,13 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
         val changedRules = viewport.readRule(RelativeLayout.ABOVE) != 0 ||
             viewport.readRule(RelativeLayout.ALIGN_PARENT_BOTTOM) != RelativeLayout.TRUE
         if (changedRules) {
+            onViewportWrite(pager, true, false, spacer.id)
             viewport.writeRule(RelativeLayout.ABOVE, 0)
             viewport.writeRule(RelativeLayout.ALIGN_PARENT_BOTTOM, RelativeLayout.TRUE)
         }
         val marginChanged = params is ViewGroup.MarginLayoutParams && viewport.clearedMargin &&
             params.bottomMargin == viewport.bottomMargin
+        if (!changedRules && (marginChanged || spacer.alpha != 0f)) onViewportWrite(pager, true, false, spacer.id)
         if (marginChanged) params.bottomMargin = 0
         if (changedRules || marginChanged || spacer.alpha != 0f) pager.layoutParams = params
         if (spacer.alpha != 0f) spacer.alpha = 0f
@@ -562,6 +564,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
             val params = original.params
             if (view.layoutParams === params && params.getRule(RelativeLayout.ABOVE) == 0 &&
                 params.getRule(RelativeLayout.ALIGN_PARENT_BOTTOM) == RelativeLayout.TRUE) {
+                onViewportWrite(view, false, true, original.above)
                 params.addRule(RelativeLayout.ABOVE, original.above)
                 params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM, original.alignBottom)
                 view.layoutParams = params
@@ -584,6 +587,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {}) {
         viewport.spacer.get()?.let { if (it.alpha == 0f) it.alpha = viewport.spacerAlpha }
         val pager = viewport.pager.get()?.takeIf { it.layoutParams === viewport.params } ?: return
         runCatching {
+            onViewportWrite(pager, true, true, viewport.spacer.get()?.id ?: viewport.above)
             if (viewport.readRule(RelativeLayout.ABOVE) == 0 && viewport.readRule(RelativeLayout.ALIGN_PARENT_BOTTOM) == RelativeLayout.TRUE) {
                 viewport.writeRule(RelativeLayout.ABOVE, viewport.above)
                 viewport.writeRule(RelativeLayout.ALIGN_PARENT_BOTTOM, viewport.alignBottom)

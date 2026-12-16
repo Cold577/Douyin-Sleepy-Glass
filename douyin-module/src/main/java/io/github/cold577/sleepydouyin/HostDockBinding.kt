@@ -94,7 +94,7 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         else if (quickPresentation?.let { it.label == action.label && it.icon == action.icon && it.enabled == action.enabled } != true) {
             // Keep the presentation callback stable while the native target changes.
             quickPresentation = DockAction(action.label, action.icon, action.enabled) {
-                if (!closed && presenting && pane?.view?.isShown == true) quickAction?.click?.invoke()
+                if (!closed && presenting && pane?.isDockPlaced() == true) quickAction?.click?.invoke()
             }
         }
         if (previous !== quickPresentation) refresh(force = true)
@@ -319,15 +319,20 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
     }
     fun describe(): JSONObject = JSONObject(description.toString())
         .put("panePresented", pane?.view?.visibility == View.VISIBLE)
-        .put("nativeAlpha", native.alpha)
+        .put("nativeAlpha", native.alpha.finiteDiagnosticValue() ?: JSONObject.NULL)
         .put("lastClick", lastClick)
     private fun bottomSelectionChanged(): Boolean {
-        var candidate: String? = null
-        for ((target, label, text) in catalog) {
-            if ((!target.isSelected && !text.isSelected) || target.alpha <= 0f || !target.isShown) continue
-            if (candidate != null) return false
-            candidate = label
+        fun uniqueSelection(activated: Boolean): String? {
+            var candidate: String? = null
+            for ((target, label, text) in catalog) {
+                val marked = if (activated) target.isActivated || text.isActivated else target.isSelected || text.isSelected
+                if (!marked || target.alpha <= 0f || !target.isShown) continue
+                if (candidate != null) return null
+                candidate = label
+            }
+            return candidate
         }
+        val candidate = uniqueSelection(false) ?: uniqueSelection(true)
         return candidate != null && candidate != selectedLabel
     }
 

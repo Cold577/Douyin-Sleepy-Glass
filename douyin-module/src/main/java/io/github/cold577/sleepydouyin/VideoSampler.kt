@@ -265,7 +265,10 @@ internal class VideoSampler(private val root: View, private val report: (String)
             // identity and intersection. Invalidating the whole epoch here starved
             // both bars during rapid feed changes and while opening the drawer.
             this.panes.filter { it !in panes }.forEach {
-                if (!preserveRemoved && it.name != "bottom") it.reset()
+                if (!preserveRemoved) when (it.name) {
+                    "bottom", FEED_SIDEBAR_PANE -> it.showLightweight()
+                    else -> it.reset()
+                }
                 bands.remove(it)?.recycle()
                 publishedSources.remove(it)
                 publishedInputs.remove(it)
@@ -622,7 +625,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
                 val elapsed = (now - metricStart).coerceAtLeast(1)
                 lastMetrics = JSONObject().put("targetHz", targetSamplingHz())
                     .put("updateRateMode", glassUpdateRate.key).put("dockHeld", dockBackdropTiming.held)
-                    .put("displayRefreshHz", root.display?.refreshRate ?: 0f)
+                    .put("displayRefreshHz", root.display?.refreshRate.finiteDiagnosticValue() ?: JSONObject.NULL)
                     .put("displayModeId", root.display?.mode?.modeId ?: -1)
                     .put("windowMs", elapsed)
                     .put("captureTicks", metricCaptureTicks).put("captureHz", metricCaptureTicks * 1000.0 / elapsed)

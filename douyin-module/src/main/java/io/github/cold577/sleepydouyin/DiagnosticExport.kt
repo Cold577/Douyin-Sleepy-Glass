@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,6 +16,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.Properties
+import java.util.TimeZone
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
@@ -25,28 +27,31 @@ internal object DiagnosticExport {
     private val section = Regex("^==SLEEPY:([a-z_]+)==$", RegexOption.MULTILINE)
     private val url = Regex("(?i)(?:https?|wss?)://[^\\s\"<>]+")
     private val secret = Regex("(?i)\\b(token|cookie|authorization|sessionid|password)\\s*[:=]\\s*[^\\s,;\"\\\\]+")
-    private val renderKeys = setOf("version", "message", "time", "hostVersion", "hostCode", "resourceProfile",
+    private val feedGeometry = Regex("[A-Za-z0-9_.$]+ id=[A-Za-z0-9_+.$=<>:-]+ bounds=\\[-?\\d+,-?\\d+\\]\\[-?\\d+,-?\\d+\\] transY=-?\\d+[.,]\\d+ dockOverlap=(?:true|false|null) parent=[A-Za-z0-9_.$-]+")
+    private val renderKeys = setOf("version", "time", "activity", "activityInstance", "hostVersion", "hostCode", "resourceProfile",
         "completedSamples",
         "topGlass", "bottomGlass", "topGlassEnabled", "bottomGlassEnabled",
         "immersiveNavigationEnabled", "immersiveStatusBarEnabled",
         "metrics", "windowFrameDurations", "topParts", "topDockBinding", "bottomDockBinding", "paneSources",
-        "backgroundLayers", "discovery", "systemNavigation", "bottomReattachPending", "bottomFailure")
-    private val crashLine = Regex("^(\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}\\.\\d{3})\\s+(\\d+)\\s+\\d+\\s+E\\s+AndroidRuntime\\s*:\\s?(.*)$")
-    private val crashProcess = Regex("^Process: ([\\w.:]+), PID: (\\d+).*$")
-    private val crashType = Regex("^((?:(?:Caused by|Suppressed): )?[\\w$]+(?:\\.[\\w$]+)+)(?::.*)?$")
-    private val crashFrame = Regex("^at [\\w.$<>-]+\\((?:[\\w.$-]+(?::[0-9]+)?|Native Method|Unknown Source)\\)$")
+        "backgroundLayers", "discovery", "systemNavigation", "bottomReattachPending", "bottomFailure", "frameRate", "sidebar")
 
     data class Archive(val file: File, val hasRoot: Boolean)
     private data class RootResult(val status: String, val parts: Map<String, String> = emptyMap())
 
     /** Called off the UI thread, after an explicit export request. */
     fun create(context: Context): Archive {
-        val root = readRoot()
+        val exportTime = System.currentTimeMillis()
+        val exportUptime = SystemClock.uptimeMillis()
+        val user = android.os.Process.myUid() / 100000
         val pm = context.packageManager
+        val hostUid = runCatching { pm.getApplicationInfo(HOST_PACKAGE, 0).uid }.getOrNull()
+        val root = readRoot(user, hostUid)
         val targets = JSONObject()
         targets.put(HOST_PACKAGE, packageInfo(pm, HOST_PACKAGE, apkIdentity = true))
         val prefs = ModuleSettings.preferences(context)
-        val runtime = JSONObject().put("lastReportTimeMs", prefs.getLong(ModuleSettings.RUNTIME_TIME, 0))
+        val runtimeTime = prefs.getLong(ModuleSettings.RUNTIME_TIME, 0)
+        val runtime = JSONObject().put("lastReportTimeMs", runtimeTime)
+            .put("ageMsAtExport", (exportTime - runtimeTime).takeIf { runtimeTime in 1..exportTime } ?: JSONObject.NULL)
             .put("moduleVersion", prefs.getString(ModuleSettings.RUNTIME_MODULE, null) ?: JSONObject.NULL)
             .put("hostVersion", prefs.getString(ModuleSettings.RUNTIME_HOST_VERSION, null) ?: JSONObject.NULL)
             .put("hostCode", prefs.getLong(ModuleSettings.RUNTIME_HOST_CODE, 0))
@@ -58,12 +63,16 @@ internal object DiagnosticExport {
             runCatching { JSONObject(feed) }.getOrNull()?.let { runtime.put("feed", it) }
         }
         val attach = prefs.getString(ModuleSettings.DIAGNOSTIC_ATTACH, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
-        val report = JSONObject().put("schema", 1).put("exportTimeMs", System.currentTimeMillis())
+        val report = JSONObject().put("schema", 2).put("exportTimeMs", exportTime).put("exportUptimeMs", exportUptime)
+            .put("localUtcOffsetMinutes", TimeZone.getDefault().getOffset(exportTime) / 60_000)
             .put("module", JSONObject().put("package", BuildConfig.APPLICATION_ID)
                 .put("versionName", BuildConfig.VERSION_NAME).put("versionCode", BuildConfig.VERSION_CODE))
             .put("device", JSONObject().put("manufacturer", Build.MANUFACTURER).put("model", Build.MODEL)
                 .put("android", Build.VERSION.RELEASE).put("sdk", Build.VERSION.SDK_INT)
-                .put("securityPatch", Build.VERSION.SECURITY_PATCH).put("abis", JSONArray(Build.SUPPORTED_ABIS.toList())))
+                .put("securityPatch", Build.VERSION.SECURITY_PATCH).put("abis", JSONArray(Build.SUPPORTED_ABIS.toList()))
+                .put("densityDpi", context.resources.displayMetrics.densityDpi)
+                .put("widthPx", context.resources.displayMetrics.widthPixels).put("heightPx", context.resources.displayMetrics.heightPixels)
+                .put("fontScale", context.resources.configuration.fontScale))
             .put("packages", targets).put("lastAttachDecision", attach ?: JSONObject.NULL).put("lastRuntimeReport", runtime)
             .put("switches", JSONObject().put("topGlass", prefs.getBoolean(ModuleSettings.TOP_GLASS, true))
                 .put("bottomGlass", prefs.getBoolean(ModuleSettings.BOTTOM_GLASS, true))
@@ -74,6 +83,13 @@ internal object DiagnosticExport {
                 .put("hideAvatar", prefs.getString("hide_sidebar_avatar", "false") == "true")
                 .put("alwaysTranslucent", prefs.getString("render_translucent_only", "false") == "true")
                 .put("swipeSaver", prefs.getString("render_swipe_saver", "false") == "true")
+                .put("glassUpdateRate", GlassUpdateRate.from(prefs.getString(LayoutOptions.GLASS_UPDATE_RATE, null).orEmpty()).key)
+                .put("bottomStyle", prefs.getString("bottom_style", "both")?.takeIf { it in setOf("both", "icons", "text", "grouped") })
+                .put("bottomHeightDp", prefs.getString("bottom_height", null)?.toIntOrNull())
+                .put("bottomScalePercent", prefs.getString(LayoutOptions.BOTTOM_ICON_SCALE, null)?.toIntOrNull())
+                .put("bottomOffsetDp", prefs.getString("bottom_offset", null)?.toIntOrNull())
+                .put("controlDrop", prefs.getString("control_drop", "false") == "true")
+                .put("materialFinish", prefs.getString("material_finish", "liquid")?.takeIf { it in setOf("liquid", "gaussian") })
                 .put("commentBackground", prefs.getString("comment_background", "true") == "true")
                 .put("commentFinish", prefs.getString("comment_finish", "frosted"))
                 .put("fullscreenDoubleTapAction", prefs.getString("fullscreen_double_tap_action", "like"))
@@ -92,18 +108,28 @@ internal object DiagnosticExport {
         try {
             ZipOutputStream(file.outputStream().buffered()).use { zip ->
                 val sources = JSONObject()
-                fun add(name: String, text: String?) {
-                    if (text.isNullOrBlank()) sources.put(name, "unavailable_or_empty") else {
+                fun add(name: String, text: String?, empty: String = "unavailable_or_empty") {
+                    if (text.isNullOrBlank()) sources.put(name, empty) else {
                         zip.putNextEntry(ZipEntry(name))
                         zip.write(scrub(text).toByteArray(Charsets.UTF_8))
                         zip.closeEntry()
                         sources.put(name, "included")
                     }
                 }
+                fun rootAvailability(section: String): String = when {
+                    section in root.parts -> "no_matching_records"
+                    root.status == "partial" -> "root_output_incomplete"
+                    else -> "root_unavailable"
+                }
                 add("feed-layout.txt", feedLayoutReport(prefs.getString(ModuleSettings.FEED_LAYOUT_REPORT, null)))
                 add("lsposed-module.log", root.parts["module"])
                 add("lsposed-framework.log", root.parts["framework"])
-                add("douyin-crash.log", douyinCrashReport(root.parts["crash"]))
+                add("douyin-timeline.jsonl", HostTraceStore.export(context, root.parts["trace"], System.currentTimeMillis()), "no_recent_module_events")
+                add("douyin-crash.log", douyinCrashReport(root.parts["crash"]), rootAvailability("crash"))
+                add("douyin-native-crash.log", DiagnosticCrashEvidence.native(root.parts["native"], hostUid), rootAvailability("native"))
+                add("douyin-process-events.log", DiagnosticCrashEvidence.events(root.parts["events"], user), rootAvailability("events"))
+                add("douyin-exits.log", DiagnosticCrashEvidence.exits(root.parts["exits"], user), rootAvailability("exits"))
+                add("douyin-anr-main.log", DiagnosticCrashEvidence.anr(root.parts["anr"], root.parts["events"], user), rootAvailability("anr"))
                 add("filtered-logcat.log", root.parts["logcat"])
                 add("framework-state.txt", root.parts["state"])
                 add("render.json", renderReport(root.parts["render"]))
@@ -167,32 +193,7 @@ internal object DiagnosticExport {
 
     private fun scrub(s: String): String = s.replace(url, "[url]").replace(secret, "\$1=[redacted]")
 
-    internal fun douyinCrashReport(raw: String?): String? {
-        if (raw.isNullOrBlank()) return null
-        val crashes = mutableListOf<MutableList<String>>()
-        val active = mutableMapOf<String, MutableList<String>>()
-        for (line in raw.lineSequence()) {
-            val (time, pid, message) = crashLine.matchEntire(line)?.destructured ?: continue
-            val text = message.trim()
-            if (text.startsWith("FATAL EXCEPTION:")) active.remove(pid)
-            val process = crashProcess.matchEntire(text)
-            if (process != null) {
-                active.remove(pid)
-                val name = process.groupValues[1]
-                if (process.groupValues[2] == pid && (name == HOST_PACKAGE || name.startsWith("$HOST_PACKAGE:"))) {
-                    val stack = mutableListOf("$time Process: $name, PID: $pid")
-                    active[pid] = stack
-                    crashes += stack
-                }
-                continue
-            }
-            val stack = active[pid] ?: continue
-            if (stack.size >= 41) continue
-            val type = crashType.matchEntire(text)?.groupValues?.get(1)
-            if (type != null) stack += type else if (crashFrame.matches(text)) stack += "    $text"
-        }
-        return crashes.takeLast(2).joinToString("\n\n") { it.joinToString("\n") }.ifBlank { null }
-    }
+    internal fun douyinCrashReport(raw: String?): String? = DiagnosticCrashEvidence.java(raw)
 
     private fun renderReport(raw: String?): String? = runCatching {
         val source = JSONObject(raw ?: return null)
@@ -202,10 +203,12 @@ internal object DiagnosticExport {
     private fun feedLayoutReport(raw: String?): String? {
         if (raw.isNullOrBlank()) return null
         val lines = raw.lineSequence().toList()
-        val header = lines.firstOrNull()?.substringBefore("; candidates=")?.trim()
+        val header = lines.firstOrNull()?.takeUnless { it.startsWith("sidebar-probe ") }?.substringBefore("; candidates=")?.trim()
         val probeStart = lines.indexOfFirst { it.startsWith("sidebar-probe ") }
         val selected = buildList {
             header?.takeIf { it.isNotBlank() }?.let(::add)
+            val preceding = if (probeStart >= 0) (probeStart - 1).coerceAtLeast(0) else 64
+            addAll(lines.drop(1).take(preceding).filter(feedGeometry::matches))
             if (probeStart >= 0) addAll(lines.drop(probeStart).take(32))
         }
         return selected.joinToString("\n").take(8000).takeIf { it.isNotBlank() }
@@ -247,16 +250,43 @@ internal object DiagnosticExport {
             .put("activity", source.optString("activity")).put("nodes", structure).toString(2)
     }.getOrNull()
 
-    private fun readRoot(): RootResult {
+    private fun readRoot(user: Int, hostUid: Int?): RootResult {
         val su = listOf("/system/bin/su", "/system/xbin/su", "/debug_ramdisk/su").firstOrNull { File(it).canExecute() }
             ?: "su"
         // Android isolates package data by user. Only fixed filenames and package names reach the shell.
-        val user = android.os.Process.myUid() / 100000
+        val traceUid = hostUid ?: -1
         val root = "/data/user/$user/$HOST_PACKAGE/files"
         val script = """
             [ "${'$'}(id -u)" = 0 ] || exit 13
             printf '%s\n' '==SLEEPY:state=='
             printf 'host_pid='; pidof $HOST_PACKAGE || echo unavailable
+            printf '%s\n' '==SLEEPY:crash=='
+            if [ $traceUid -ge 0 ]; then
+              logcat -d -b crash --uid=$traceUid -t 2400 -v threadtime -v epoch 'AndroidRuntime:E' '*:S' 2>/dev/null | tail -n 400 | cut -c 1-640
+            fi
+            printf '%s\n' '==SLEEPY:native=='
+            logcat -d -b crash -t 2400 -v threadtime -v epoch 'DEBUG:V' '*:S' 2>/dev/null | tail -n 480 | cut -c 1-768
+            printf '%s\n' '==SLEEPY:events=='
+            events=${'$'}(logcat -d -b events -t 5000 -v threadtime -v epoch 'am_anr:I' 'am_crash:I' 'am_kill:I' 'am_proc_died:I' 'am_proc_start:I' '*:S' 2>/dev/null |
+                grep -F '$HOST_PACKAGE' | tail -n 120 | cut -c 1-640)
+            printf '%s\n' "${'$'}events"
+            printf '%s\n' '==SLEEPY:trace=='
+            if [ $traceUid -ge 0 ]; then
+              logcat -d -b main --uid=$traceUid -t 10000 -v raw '${HostTrace.TAG}:I' '*:S' 2>/dev/null | tail -n ${TraceCodec.MAX_ROWS} | cut -c 1-384
+            fi
+            printf '%s\n' '==SLEEPY:exits=='
+            dumpsys -t 2 activity exit-info $HOST_PACKAGE 2>/dev/null | head -n 160 | cut -c 1-640
+            printf '%s\n' '==SLEEPY:anr=='
+            if printf '%s\n' "${'$'}events" | grep -q ' am_anr'; then
+              ls -1t /data/anr/anr_* 2>/dev/null | head -n 3 | while IFS= read -r f; do
+                [ -f "${'$'}f" ] || continue
+                header=${'$'}(head -n 16 "${'$'}f" | grep -m 1 '^Cmd line: ')
+                case "${'$'}header" in
+                  'Cmd line: $HOST_PACKAGE'|'Cmd line: $HOST_PACKAGE:'*) head -c 49152 "${'$'}f"; printf '\n';;
+                esac
+              done
+            fi
+            printf '%s\n' '==SLEEPY:framework_state=='
             for dir in /data/adb/lspd/log /data/adb/lspd/log.old; do
               [ ! -d "${'$'}dir" ] || printf 'log_directory=%s\n' "${'$'}dir"
             done
@@ -283,42 +313,44 @@ internal object DiagnosticExport {
                 tail -n 5000 "${'$'}f" | grep -E 'SleepyDouyin|cold577\.sleepyliquid|ss\.android\.ugc\.aweme' | grep -iE 'inject|hook|scope|error|exception|failed|crash' | tail -n 48 | cut -c 1-512
               done
             done
-            printf '%s\n' '==SLEEPY:crash=='
-            logcat -d -b crash -t 600 -v threadtime 'AndroidRuntime:E' '*:S' 2>/dev/null | tail -n 240 | cut -c 1-512
             printf '%s\n' '==SLEEPY:logcat=='
             logcat -d -b main -t 1200 -v threadtime 'SleepyDouyin:V' 'LSPosed:V' 'LSPosed-Bridge:V' 'LSPosedFramework:V' '*:S' 2>/dev/null |
                 grep -E 'SleepyDouyin|cold577\.sleepyliquid|ss\.android\.ugc\.aweme' | grep -iE 'fatal|exception|error|failed|crash|loaded|attach|source success|source unavailable' | tail -n 72 | cut -c 1-512
             printf '%s\n' '==SLEEPY:render=='
-            [ ! -f '$root/sleepy-independent-render.json' ] || head -c 16384 '$root/sleepy-independent-render.json'
+            [ ! -f '$root/sleepy-independent-render.json' ] || head -c 524288 '$root/sleepy-independent-render.json'
             printf '\n%s\n' '==SLEEPY:layout=='
-            [ ! -f '$root/sleepy-independent-contract.json' ] || head -c 262144 '$root/sleepy-independent-contract.json'
+            [ ! -f '$root/sleepy-independent-contract.json' ] || head -c 786432 '$root/sleepy-independent-contract.json'
             printf '\n%s\n' '==SLEEPY:end=='
         """.trimIndent()
         val process = try { ProcessBuilder(su, "-c", script).redirectErrorStream(true).start() }
             catch (_: Exception) { return RootResult("unavailable") }
+        val output = ByteArrayOutputStream()
         val reader = FutureTask {
             process.inputStream.use { stream ->
-                val out = ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
                 while (true) {
                     val n = stream.read(buffer)
                     if (n < 0) break
-                    val kept = minOf(n, (2_500_000 - out.size()).coerceAtLeast(0))
-                    if (kept > 0) out.write(buffer, 0, kept)
+                    val kept = minOf(n, (3_000_000 - output.size()).coerceAtLeast(0))
+                    if (kept > 0) output.write(buffer, 0, kept)
                 }
-                out.toString(Charsets.UTF_8.name())
             }
         }
         Thread(reader, "SleepyExportReader").apply { isDaemon = true }.start()
         return try {
-            if (!process.waitFor(12, TimeUnit.SECONDS)) return RootResult("timed_out")
-            val output = reader.get(2, TimeUnit.SECONDS)
-            val marks = section.findAll(output).toList()
-            if (marks.firstOrNull()?.groupValues?.get(1) != "state") return RootResult("denied_or_unavailable")
-            val parts = marks.zipWithNext().associate { (mark, next) ->
-                mark.groupValues[1] to output.substring(mark.range.last + 1, next.range.first).trim()
+            val ended = process.waitFor(12, TimeUnit.SECONDS)
+            if (!ended) process.destroyForcibly()
+            val read = runCatching { reader.get(2, TimeUnit.SECONDS) }.isSuccess
+            val text = output.toString(Charsets.UTF_8.name())
+            val marks = section.findAll(text).toList()
+            if (marks.firstOrNull()?.groupValues?.get(1) != "state") {
+                return RootResult(if (ended && read) "denied_or_unavailable" else "timed_out")
             }
-            RootResult(if (marks.last().groupValues[1] == "end") "granted" else "partial", parts)
+            val parts = marks.zipWithNext().associate { (mark, next) ->
+                mark.groupValues[1] to text.substring(mark.range.last + 1, next.range.first).trim()
+            }
+            val state = listOfNotNull(parts["state"], parts["framework_state"]).joinToString("\n")
+            RootResult(if (marks.last().groupValues[1] == "end") "granted" else "partial", parts + ("state" to state))
         } catch (_: Exception) {
             RootResult("read_failed")
         } finally {
