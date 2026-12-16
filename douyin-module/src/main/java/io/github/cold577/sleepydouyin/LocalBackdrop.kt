@@ -131,8 +131,8 @@ internal class LocalBackdrop(val layers: List<View>, val contentRoots: Set<View>
             val shown = layer.getGlobalVisibleRect(visible)
             val background = layer.background
             rows.put(JSONObject().put("class", layer.javaClass.name).put("id", layer.id)
-                .put("shown", shown).put("alpha", layer.alpha).put("visibility", layer.visibility)
-                .put("isShown", layer.isShown).put("effectiveAlpha", effectiveAlpha(layer))
+                .put("shown", shown).put("alpha", layer.alpha.finiteDiagnosticValue() ?: JSONObject.NULL).put("visibility", layer.visibility)
+                .put("isShown", layer.isShown).put("effectiveAlpha", effectiveAlpha(layer).finiteDiagnosticValue() ?: JSONObject.NULL)
                 .put("visibleBounds", visible.toShortString())
                 .put("background", background?.javaClass?.name)
                 .put("backgroundBounds", background?.bounds?.toShortString())

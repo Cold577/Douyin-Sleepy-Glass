@@ -33,7 +33,7 @@ internal object DiagnosticExport {
         "topGlass", "bottomGlass", "topGlassEnabled", "bottomGlassEnabled",
         "immersiveNavigationEnabled", "immersiveStatusBarEnabled",
         "metrics", "windowFrameDurations", "topParts", "topDockBinding", "bottomDockBinding", "paneSources",
-        "backgroundLayers", "discovery", "systemNavigation", "bottomReattachPending", "bottomFailure", "frameRate")
+        "backgroundLayers", "discovery", "systemNavigation", "bottomReattachPending", "bottomFailure", "frameRate", "sidebar")
 
     data class Archive(val file: File, val hasRoot: Boolean)
     private data class RootResult(val status: String, val parts: Map<String, String> = emptyMap())
