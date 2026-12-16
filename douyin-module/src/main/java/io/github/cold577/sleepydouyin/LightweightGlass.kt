@@ -30,17 +30,6 @@ internal val LocalLightweightGlass = compositionLocalOf { false }
 internal fun translucentTint(dark: Boolean, opacity: Float) =
     (if (dark) Color(0xFF242424) else Color(0xFFF8F8F8)).copy(alpha = opacity)
 
-internal fun GlassColorMode.fixedTint(opacity: Float): Color? = fixedDark?.let { dark ->
-    (if (dark) Color.Black else Color(0xFFF8F8F8)).copy(alpha = opacity)
-}
-
-internal val GlassColorMode.backdropTint: Color?
-    get() = when (this) {
-        GlassColorMode.Auto -> null
-        GlassColorMode.Light -> fixedTint(.16f)
-        GlassColorMode.Dark -> fixedTint(.68f)
-    }
-
 internal fun DrawScope.drawModuleGlassCoating(style: LiquidGlassStyle, shape: () -> Shape) {
     val rimAlpha = style.rim.coerceIn(0.0, 1.0).toFloat()
     val hairlineAlpha = style.hairline.coerceIn(0.0, 1.0).toFloat()
@@ -118,11 +107,11 @@ internal fun ModuleGlasmioSurface(
 ) {
     val lightweight = LocalLightweightGlass.current
     val dark = LocalModuleDark.current
-    val colorMode = GlassColorMode.from(LayoutOptions.value(LocalGlassOptions.current, "material_mode"))
+    val color = GlassColorChoice.from(LocalGlassOptions.current)
     val flatTint = translucentTint(dark, .28f)
     val opticalModifier = modifier.then(if (layerBlock != null) Modifier.graphicsLayer(layerBlock) else Modifier)
     if (lightweight) {
-        val fill = colorMode.fixedTint(.50f) ?: lightweightTint ?: flatTint
+        val fill = color.fixedTint(.50f) ?: lightweightTint ?: flatTint
         val outline = shape()
         val rim = lightweightRimAlpha.coerceIn(0f, 1f)
         Box(

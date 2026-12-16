@@ -30,9 +30,16 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     private val presentation = HostPresentationGate(root) { scheduleScan(0) }
     private val handler = Handler(Looper.getMainLooper())
     private val sampler = VideoSampler(root, ::saveStatus, resolver, ::watchSources)
-    private val edgeLayout = FeedEdgeLayout { mutation -> if (touchHeld) traceInteraction(mutation) }
+    private val edgeLayout = FeedEdgeLayout(
+        audit = { mutation -> if (touchHeld) traceInteraction(mutation) },
+        onViewportWrite = { pager, mapped, restoring, anchor ->
+            HostTrace.record(activity, TraceKind.FEED_VIEWPORT, "-", System.identityHashCode(pager),
+                mapped.traceValue(), restoring.traceValue(), pager.height, anchor)
+        },
+    )
     private val feedSuggestions = FeedSuggestionVisibility()
     private val feedEntries = FeedEntryVisibility(hostIds)
+    private val shootSamePlacement = FeedShootSamePlacement(root, hostIds.feedForeground)
     private val captionDim = FeedCaptionDim(hostIds)
     private val feedSidebar = FeedSidebarGlass(activity, hostIds, nativeCollectState)
     private val commentAppearance = FeedCommentAppearance(activity, hostIds.commentHeader, hostIds.commentSheet)
@@ -42,6 +49,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     private val diagnostics = RenderDiagnostics(activity.filesDir)
     private val frameMetrics = HostFrameMetrics(activity.window)
     private var appearance = HostAppearanceReader.last ?: ModuleSettings.Appearance()
+    private var glassColor = GlassColorChoice.from(appearance.options)
     private var settingsReady = HostAppearanceReader.last != null
     private var settingsEpoch = 0
     private var settingsLoadPending = false
@@ -59,8 +67,14 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             if (closed || !active) return@load
             if (epoch != settingsEpoch) { loadSettings(); return@load }
             if (value != null) {
+                val bottomChanged = appearance.bottomGlass != value.bottomGlass
                 appearance = value
+                glassColor = GlassColorChoice.from(value.options)
                 settingsReady = true
+                if (bottomChanged) {
+                    failedBottomHost = null
+                    beginDockRecovery(DockTraceTrigger.SETTING)
+                }
                 scheduleScan(0)
             } else {
                 handler.postDelayed(retrySettings, 5000)
@@ -80,9 +94,42 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     private var reportedBottomLayout: Boolean? = null
     private var lastFeedLayoutReportAt = 0L
     private var lastFeedLayoutReport = ""
+    private val topAppearance = PaneAppearance(sampleMedia = false)
+    private val navigationTone = NavigationTone(topAppearance)
+    private val navigationDark = navigationTone.dark
     private var bottom: GlassPane? = null
+        set(value) {
+            field = value
+            navigationTone.bottom = value?.appearance
+        }
     private var bottomBinding: HostDockBinding? = null
-    private var bottomUsesLayout = false
+    private data class BottomHost(val bar: FrameLayout, val container: FrameLayout, val controls: ViewGroup, val layoutOnly: Boolean)
+    private data class DockAnchor(val host: BottomHost, val body: Rect, val controls: Rect, val tabs: List<Pair<View, String>>)
+    private data class DockSearch(val anchor: DockAnchor?, val example: FrameLayout?, val bars: Int, val valid: Int,
+        val reason: DockTraceProbe, val tabs: Int)
+    private data class DockProbe(val state: DockTraceProbe, val bars: Int, val valid: Int, val owner: Int,
+        val tabs: Int, val top: Int, val width: Int, val height: Int, val retryStopped: Boolean)
+    private var mountedBottomHost: BottomHost? = null
+    private var lastBoundAnchor: DockAnchor? = null
+    private var failedBottomHost: BottomHost? = null
+    private var bottomFailure: String? = null
+    private val bottomVisibleBounds = Rect()
+    private val dockReattach = DockReattachState<DockAnchor>()
+    private val probeBarLocation = IntArray(2)
+    private var dockWasCovered = false
+    private var lastOverlayState = -1
+    private var lastDockProbe: DockProbe? = null
+    private var lastDockProbeAt = 0L
+    private var lastDockState = -1
+    private var lastDockReadiness = -1
+    private var dockDrawn = false
+    private var snapshotErrorReported = false
+    private var lastDiscoveryWait = -1
+    private var lastFeedPager = 0
+    private var lastFeedPage = 0
+    private var lastFeedSwipeAt = 0L
+    private var lastSourceSignalAt = 0L
+    private var feedSwipeDirection = 0
     private var channelBinding: HostDockBinding? = null
     private var actionScene: View? = null
     private data class CommentScene(
@@ -95,10 +142,9 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         val liveFeedPage: View?,
     )
     private var commentScene: CommentScene? = null
-    // All three top parts follow host channel chrome, never their individual media crops.
-    private val topAppearance = PaneAppearance(sampleMedia = false)
     private val topPanes = linkedMapOf<String, GlassPane>()
     private val top: GlassPane? get() = topPanes.values.firstOrNull()
+    private var activityResumed = false
     private var active = false
     private var closed = false
     private var layoutObserver: ViewTreeObserver? = null
@@ -129,37 +175,34 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     private val settleScan = Runnable { scheduleScan(0) }
     private val scan = Runnable {
         scanDue = Long.MAX_VALUE
-        if (dockTouch) scanDeferredForDock = true
+        if (dockTouch && !dockReattach.pending) scanDeferredForDock = true
         else if (active) {
             if (SystemClock.uptimeMillis() < dockScanNotBefore) scheduleScan(0)
-            else if (sampler.isCarouselMoving()) scheduleScan(150) else {
+            else if (sampler.isCarouselMoving() && !dockReattach.pending) scheduleScan(150) else {
                 val start = SystemClock.elapsedRealtimeNanos()
                 lastScanAt = SystemClock.uptimeMillis()
-                runCatching { discover() }.onFailure { saveStatus("discover failed: $it") }
+                runCatching { discover() }.onFailure {
+                    HostTrace.error(activity, TraceKind.DISCOVERY_ERROR, it)
+                    saveStatus("discover failed: $it")
+                }
                 val cost = SystemClock.elapsedRealtimeNanos() - start
                 scanCount++; scanCostNs += cost; scanMaxNs = maxOf(scanMaxNs, cost)
             }
         }
     }
     private val layoutListener = ViewTreeObserver.OnGlobalLayoutListener {
-        if (!bottomLayoutOnly) {
-            presentation.onHostLayout()
-            updatePresentation()
-        }
-        scheduleScan(180)
+        presentation.onHostLayout()
+        updatePresentation()
+        val recovering = dockReattach.pending && !presentation.hidden && root.hasWindowFocus()
+        scheduleScan(if (recovering) (24L - (SystemClock.uptimeMillis() - lastScanAt)).coerceAtLeast(0L) else 180)
     }
     private val drawListener = ViewTreeObserver.OnPreDrawListener {
-        if (bottomLayoutOnly) {
-            presentation.refreshChatVisibility()
-            bottom?.setPresentationVisible(!presentation.hidden)
-        } else {
+        if (!bottomLayoutOnly) {
             feedEntries.refresh()
             captionDim.refresh()
             feedSidebar.refreshHiddenControls()
             commentAppearance.syncPresentation()
             updateCommentStatus()
-            presentation.refreshChatVisibility()
-            updatePresentation()
             if (appearance.diagnostics && touchHeld && SystemClock.uptimeMillis() - lastInteractionFrame >= 80) {
                 lastInteractionFrame = SystemClock.uptimeMillis()
                 val geometry = interactionGeometry()
@@ -169,17 +212,14 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 }
             }
         }
-        val previousDestination = bottomBinding?.selectedDestination()
+        presentation.refreshVisibility()
+        updatePresentation()
         val previousChannel = channelBinding?.selectedChannel
-        bottomBinding?.refresh()
+        refreshBottomPresentation()
+        traceDockPresentation()
         channelBinding?.refresh()
-        // Douyin can restore the native bar alpha mid-transition; re-assert the
-        // hidden state in the same frame.
-        bottomBinding?.syncNativePresentation()
         channelBinding?.syncNativePresentation()
-        if (previousDestination != bottomBinding?.selectedDestination()) settleDockSwitchNow()
-        else if (previousChannel != channelBinding?.selectedChannel) scheduleScan(0)
-        bottom?.syncPlacement()
+        if (previousChannel != channelBinding?.selectedChannel) scheduleScan(0)
         if (!bottomLayoutOnly) {
             if (topPanes.isNotEmpty()) topLayout.updateForeground(topIsDark())
             topPanes.values.forEach { it.syncPlacement() }
@@ -187,15 +227,13 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             feedSidebar.syncPlacement()
             // The three top panes share one native container. Clear it once per draw.
             top?.refreshNativeFills()
-            bottom?.refreshNativeFills()
             watchSources()
             if (!presentation.hidden || commentAppearance.pane?.samplesCommentBackdrop == true) sampler.onHostDraw()
-        } else if (bottom != null && bottomBinding?.native?.isAttachedToWindow != true) {
-            scheduleScan(0)
         }
         true
     }
     private var stationaryFeedTouch = false
+    private var heldThroughFocusLoss = false
     private var holdingPlayback = false
     private var actionTouchStart: View? = null
     private var actionTouchX = 0f
@@ -223,7 +261,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             sampler.holdPlaybackBackdrop(true)
         }
     }
-    private val reconcileFocus = Runnable { if (!root.hasWindowFocus() && !stationaryFeedTouch) pause() }
+    private val reconcileFocus = Runnable { if (!root.hasWindowFocus() && !stationaryFeedTouch) suspendWindow() }
     private val focusListener = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
         onWindowFocus(focused)
     }
@@ -264,20 +302,35 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         if (!bottomLayoutOnly) sampler.deferDockSampling()
     }
 
-    private fun topIsDark(): Boolean = GlassColorMode.from(appearance.option("material_mode")).isDark { topAppearance.dark.value }
+    private fun topIsDark(): Boolean = glassColor.isDark { navigationDark.value }
 
     private fun updateCommentStatus() {
         systemNavigation.setCommentStatus(appearance.flag("comment_background") && commentAppearance.isVisible)
     }
 
     private fun updatePresentation() {
-        val shown = !presentation.hidden
+        val shown = !presentation.hidden && (root.hasWindowFocus() || stationaryFeedTouch)
+        val flags = presentation.overlayFlags
+        val overlayState = flags or (presentation.hidden.traceValue() shl 4)
+        if (overlayState != lastOverlayState) {
+            lastOverlayState = overlayState
+            HostTrace.record(activity, TraceKind.OVERLAY, "-", flags and 1, (flags shr 1) and 1,
+                (flags shr 2) and 1, (flags shr 3) and 1, presentation.hidden.traceValue())
+        }
+        if (dockWasCovered != presentation.hidden) {
+            dockWasCovered = presentation.hidden
+            resetInterruptedMotion()
+            if (!presentation.hidden) failedBottomHost = null
+            beginDockRecovery(if (presentation.hidden) DockTraceTrigger.COVERED else DockTraceTrigger.UNCOVERED)
+            if (!presentation.hidden) scheduleScan(0)
+        }
+        if (bottomLayoutOnly) return
         topPanes.values.forEach { it.setPresentationVisible(shown) }
-        bottom?.setPresentationVisible(shown)
         feedSidebar.setPresentationVisible(shown)
         if (shown) {
             sampler.resume()
         } else {
+            shootSamePlacement.restore()
             drawer.close(immediate = true)
             // Keep the sampler alive only for the in-process comment sheet pane;
             // chat/input overlays without a Sleepy pane still pause it.
@@ -285,18 +338,68 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         }
     }
 
-    override fun setChatVisible(visible: Boolean) {
-        presentation.setChatVisible(visible)
+    override fun setChatViews(views: List<View>) {
+        presentation.setChatViews(views)
         if (active && !closed) {
-            if (bottomLayoutOnly) bottom?.setPresentationVisible(!presentation.hidden) else updatePresentation()
-            if (!visible) scheduleScan(0)
+            updatePresentation()
         }
     }
 
     override fun onWindowFocus(focused: Boolean) {
+        if (closed || !activityResumed) return
         handler.removeCallbacks(reconcileFocus)
-        if (focused) { resume(); sampler.request() }
-        else if (!stationaryFeedTouch) pause()
+        if (focused) {
+            if (heldThroughFocusLoss) {
+                resetInterruptedMotion()
+                beginDockRecovery(DockTraceTrigger.FOCUS_RETURN)
+            }
+            resumeWindow()
+            if (!active || closed) return
+            presentation.onHostLayout()
+            updatePresentation()
+            scheduleScan(0)
+            sampler.request()
+        } else if (stationaryFeedTouch) heldThroughFocusLoss = true else suspendWindow()
+    }
+
+    private fun beginDockRecovery(trigger: DockTraceTrigger? = null) {
+        if (trigger != null) {
+            lastDockProbe = null
+            HostTrace.record(activity, TraceKind.DOCK_RESET, trigger.name, appearance.bottomGlass.traceValue())
+        }
+        if (appearance.bottomGlass) dockReattach.reset(SystemClock.uptimeMillis()) else dockReattach.clear()
+        bottom?.setPresentationVisible(false)
+        dockDrawn = false
+        bottomBinding?.syncNativePresentation()
+        edgeLayout.restoreBottomChrome()
+        traceDockPresentation()
+    }
+
+    private fun resetInterruptedMotion() {
+        if (feedSwipeDirection != 0) finishTraceSwipe(cancelled = true)
+        stationaryFeedTouch = false
+        heldThroughFocusLoss = false
+        holdingPlayback = false
+        touchHeld = false
+        dockTouch = false
+        commentTouch = false
+        carouselGesture = false
+        gestureEligible = false
+        horizontalGesture = false
+        verticalGesture = false
+        verticalFromFeed = false
+        actionTouchStart = null
+        armedActionControl = null
+        doubleTapActionControl = null
+        pendingActionControl = null
+        pendingActionAt = 0L
+        dockScanNotBefore = 0L
+        scanDeferredForDock = false
+        handler.removeCallbacks(holdPlayback)
+        handler.removeCallbacks(settleScan)
+        topLayout.cancelPress()
+        resetFullScreenDoubleTap()
+        sampler.cancelInputMotion()
     }
 
     private fun endPlaybackHold() {
@@ -315,76 +418,70 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     }
 
     override fun resume() {
+        if (closed) return
+        activityResumed = true
+        if (root.hasWindowFocus()) resumeWindow()
+    }
+
+    private fun resumeWindow() {
         if (closed || active) return
         if (touchHeld) traceInteraction("resume focus=${root.hasWindowFocus()}")
         active = true
-        lastRuntimeReportAt = 0L
-        reportedBottomLayout = null
-        ++settingsEpoch
-        HostAppearanceReader.observe(settingsObserver)
-        loadSettings()
-        if (!bottomLayoutOnly) {
-            presentation.onHostLayout()
-            sampler.resume()
-            updatePresentation()
-            frameMetrics.resume()
-        }
-        topPanes.values.forEach { it.resumePane() }
-        bottom?.resumePane()
-        feedSidebar.resumePane()
         if (layoutObserver?.isAlive != true) {
             layoutObserver = root.viewTreeObserver.also {
                 it.addOnGlobalLayoutListener(layoutListener)
                 it.addOnPreDrawListener(drawListener)
             }
         }
-        scheduleScan(if (bottom == null) 200 else 0)
+        failedBottomHost = null
+        beginDockRecovery(DockTraceTrigger.RESUME)
+        lastRuntimeReportAt = 0L
+        reportedBottomLayout = null
+        ++settingsEpoch
+        HostAppearanceReader.observe(settingsObserver)
+        loadSettings()
+        presentation.onHostLayout()
+        bottom?.resumePane()
+        feedSidebar.setPresentationVisible(!presentation.hidden && root.hasWindowFocus())
+        feedSidebar.resumePane()
+        topPanes.values.forEach { it.resumePane() }
+        scheduleScan(0)
+        if (!bottomLayoutOnly) {
+            runCatching { frameMetrics.resume() }.onFailure { HostTrace.error(activity, TraceKind.SNAPSHOT_ERROR, it) }
+        }
+        updatePresentation()
     }
 
     override fun pause() {
+        activityResumed = false
+        suspendWindow()
+    }
+
+    private fun suspendWindow() {
         if (!active) return
         if (touchHeld) traceInteraction("pause focus=${root.hasWindowFocus()}")
         active = false
-        stationaryFeedTouch = false
-        holdingPlayback = false
-        touchHeld = false
-        actionTouchStart = null
-        armedActionControl = null
-        doubleTapActionControl = null
-        pendingActionControl = null
-        pendingActionAt = 0L
-        resetFullScreenDoubleTap()
-        handler.removeCallbacks(holdPlayback)
         handler.removeCallbacks(reconcileFocus)
-        sampler.holdPlaybackBackdrop(false)
-        commentAppearance.close()
-        dockTouch = false
-        sampler.dockGesture(false)
-        commentTouch = false
         HostAppearanceReader.unobserve(settingsObserver)
         handler.removeCallbacks(retrySettings)
-        topLayout.cancelPress()
-        drawer.close(immediate = true)
         handler.removeCallbacks(scan)
-        handler.removeCallbacks(settleScan)
         scanDue = Long.MAX_VALUE
-        dockScanNotBefore = 0L
-        scanDeferredForDock = false
-        sampler.pause()
-        frameMetrics.pause()
-        systemNavigation.setCommentStatus(false)
-        // A comment/speed overlay can take focus during the native media animation.
-        // Keep the established viewport: restoring pager rules or window insets here
-        // changes the animation's coordinate space halfway through. Restore only
-        // when the feature is disabled or this adapter is destroyed.
-        topPanes.values.forEach { it.suspendPane() }
-        bottom?.suspendPane()
-        feedSidebar.suspendPane()
         layoutObserver?.takeIf { it.isAlive }?.let {
             it.removeOnGlobalLayoutListener(layoutListener)
             it.removeOnPreDrawListener(drawListener)
         }
         layoutObserver = null
+        resetInterruptedMotion()
+        beginDockRecovery(DockTraceTrigger.PAUSE)
+        bottom?.suspendPane()
+        feedSidebar.suspendPane()
+        topPanes.values.forEach { it.suspendPane() }
+        sampler.pause()
+        shootSamePlacement.restore()
+        drawer.close(immediate = true)
+        commentAppearance.close()
+        systemNavigation.setCommentStatus(false)
+        runCatching { frameMetrics.pause() }.onFailure { HostTrace.error(activity, TraceKind.SNAPSHOT_ERROR, it) }
     }
 
     override fun close() {
@@ -399,17 +496,16 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         feedSuggestions.restore()
         feedEntries.restore()
         captionDim.restore()
+        shootSamePlacement.restore()
         feedSidebar.close()
         commentAppearance.close()
         edgeLayout.restore()
         systemNavigation.restore()
         topLayout.restore()
         channelBinding?.close(); channelBinding = null
-        bottomBinding?.close(); bottomBinding = null
         topPanes.values.forEach { it.close() }
         topPanes.clear()
-        bottom?.close()
-        bottom = null
+        releaseBottomHost()
         diagnostics.close()
         frameMetrics.close()
     }
@@ -418,6 +514,13 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         if (bottomLayoutOnly) return
         if (Looper.myLooper() != Looper.getMainLooper()) { handler.post { pulse(changed) }; return }
         if (active) {
+            if (changed && lastFeedPage != 0 && !presentation.hidden) {
+                val now = SystemClock.uptimeMillis()
+                if (now - lastSourceSignalAt >= 500L) {
+                    lastSourceSignalAt = now
+                    HostTrace.record(activity, TraceKind.SOURCE_SIGNAL, "-", lastFeedPage, sinceFeedSwipe(now), sampler.isFeedMoving().traceValue())
+                }
+            }
             if (changed) sampler.sourceChanged()
             if (changed || sampler.needsSourceDiscovery()) scheduleScan(0)
             sampler.pulse()
@@ -427,10 +530,19 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     override fun stopBurst() { sampler.stopBurst() }
 
     override fun touch(event: MotionEvent): Boolean {
+        if (!active || closed || presentation.hidden) return false
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && (touchHeld || dockTouch || carouselGesture)) resetInterruptedMotion()
         if (bottomLayoutOnly) {
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> dockTouch = bottom?.containsDockTouch(event.rawX, event.rawY) == true
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> finishDockTouch()
+                MotionEvent.ACTION_DOWN -> {
+                    touchHeld = true
+                    dockTouch = bottom?.containsDockTouch(event.rawX, event.rawY) == true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    touchHeld = false
+                    finishDockTouch()
+                    if (dockReattach.pending) scheduleScan(0)
+                }
             }
             return false
         }
@@ -459,11 +571,12 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 horizontalGesture = false
                 val topEdge = top?.bounds()?.bottom ?: 0
                 val bottomEdge = bottom?.bounds()?.top ?: root.height
-                gestureEligible = !dockTouch && !commentTouch && sampler.isPhotoPage() && touchY > topEdge && touchY < bottomEdge
-                verticalFromFeed = !presentation.hidden && bottomBinding?.isHomeDestination() != false &&
+                gestureEligible = !dockReattach.pending && !dockTouch && !commentTouch && sampler.isPhotoPage() &&
+                    touchY > topEdge && touchY < bottomEdge
+                verticalFromFeed = !dockReattach.pending && bottomBinding?.isHomeDestination() != false &&
                     sampler.hasFeedMedia() && touchY > topEdge && touchY < bottomEdge &&
                     bottom?.containsDockTouch(touchX, touchY) != true
-                stationaryFeedTouch = !dockTouch && !commentTouch && !sampler.isPhotoPage() && !presentation.hidden &&
+                stationaryFeedTouch = !dockReattach.pending && !dockTouch && !commentTouch && !sampler.isPhotoPage() &&
                     bottomBinding?.isHomeDestination() == true && touchY > topEdge && touchY < bottomEdge
                 if (stationaryFeedTouch) handler.postDelayed(holdPlayback,
                     (ViewConfiguration.getLongPressTimeout().toLong() - 32L).coerceAtLeast(0L))
@@ -480,6 +593,11 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 if (!dockTouch && !horizontalGesture && !verticalGesture && dy > dx * 1.3f && dy > directionThreshold) {
                     verticalGesture = true
                     if (!commentTouch && verticalFromFeed) {
+                        if (lastFeedPage != 0) {
+                            feedSwipeDirection = if (event.rawY < touchY) -1 else 1
+                            lastFeedSwipeAt = SystemClock.uptimeMillis()
+                            HostTrace.record(activity, TraceKind.FEED_SWIPE, "-", 1, feedSwipeDirection)
+                        }
                         sampler.feedMotion(true, inFeed = true)
                         scheduleScan((50 - (SystemClock.uptimeMillis() - lastScanAt)).coerceAtLeast(0))
                     }
@@ -495,6 +613,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             MotionEvent.ACTION_POINTER_DOWN -> endPlaybackHold()
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 endPlaybackHold()
+                if (feedSwipeDirection != 0) finishTraceSwipe(event.actionMasked == MotionEvent.ACTION_CANCEL)
                 if (appearance.diagnostics) traceInteraction("release action=${event.actionMasked} geometry=${interactionGeometry()}")
                 if (appearance.diagnostics && SystemClock.uptimeMillis() - interactionStarted > 450) runCatching {
                     File(activity.filesDir, "sleepy-longpress-layout.json").writeText(JSONObject()
@@ -513,9 +632,30 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 }
                 carouselGesture = false; gestureEligible = false
                 verticalGesture = false
+                if (dockReattach.pending) scheduleScan(0)
             }
         }
         return consumed
+    }
+
+    private fun finishTraceSwipe(cancelled: Boolean) {
+        lastFeedSwipeAt = SystemClock.uptimeMillis()
+        HostTrace.record(activity, TraceKind.FEED_SWIPE, "-", if (cancelled) 3 else 2, feedSwipeDirection)
+        feedSwipeDirection = 0
+    }
+
+    private fun sinceFeedSwipe(now: Long): Int = if (lastFeedSwipeAt == 0L) -1
+        else (now - lastFeedSwipeAt).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+
+    private fun traceFeedCenter(pager: ViewGroup?, page: View?) {
+        val pagerId = pager?.let(System::identityHashCode) ?: 0
+        val pageId = page?.let(System::identityHashCode) ?: 0
+        if (pagerId == lastFeedPager && pageId == lastFeedPage) return
+        HostTrace.record(activity, TraceKind.FEED_CENTER, "-", pagerId, lastFeedPage, pageId,
+            pager?.scrollY ?: 0, pager?.height ?: 0, sinceFeedSwipe(SystemClock.uptimeMillis()),
+            sampler.isFeedMoving().traceValue())
+        lastFeedPager = pagerId
+        lastFeedPage = pageId
     }
 
     private fun finishDockTouch() {
@@ -634,7 +774,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
 
     private fun fullScreenTapEligible(x: Float, y: Float): Boolean {
         val scene = actionScene?.takeIf { it.isAttachedToWindow && it.isShown } ?: return false
-        if (presentation.hidden || bottomBinding?.isHomeDestination() != true) return false
+        if (presentation.hidden || dockReattach.pending || bottomBinding?.isHomeDestination() != true) return false
         if (scene.width <= 0 || scene.height <= 0) return false
         if (commentAppearance.contains(x, y) || bottom?.containsDockTouch(x, y) == true) return false
         if (feedSidebar.controlAt(x, y) != null) return false
@@ -700,7 +840,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     override fun consumeActionClick(view: View): Boolean {
         if (bottomLayoutOnly) return false
         if (NativeFeedActions.isForwardingClick()) return false
-        if (!active || closed || !appearance.flag("double_tap_like_confirmation")) {
+        if (!active || closed || presentation.hidden || dockReattach.pending || !appearance.flag("double_tap_like_confirmation")) {
             pendingActionControl = null
             pendingActionAt = 0L
             return false
@@ -758,7 +898,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
 
     private fun scheduleScan(delay: Long) {
         if (!active) return
-        if (dockTouch) {
+        if (dockTouch && !dockReattach.pending) {
             scanDeferredForDock = true
             return
         }
@@ -773,22 +913,9 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
 
     private fun discoverBottomLayout(nodes: List<View>) {
         presentation.update(nodes)
-        val bar = if (appearance.bottomGlass) findBottomBar(nodes) else null
-        val minimumWidth = (root.width * .65f).toInt()
-        val layout = bar?.let { HostDockBinding.findBottomLayout(it, minimumWidth, root.height / 4) }
-        if (bottom?.container !== layout?.container || bottomBinding?.native !== layout?.controls) {
-            bottomBinding?.close()
-            bottom?.close()
-            bottom = layout?.let {
-                GlassPane(it.container, activity, "bottom", initialLightweight = true, preserveNativeFills = true)
-            }
-            bottomBinding = bottom?.let { pane ->
-                HostDockBinding(requireNotNull(layout).controls, pane, false) { settleDockSwitchNow() }
-            }
-        }
-        bottomBinding?.update(appearance, force = true)
-        bottom?.setPresentationVisible(!presentation.hidden)
-        val mounted = bottomBinding?.presenting == true
+        updatePresentation()
+        if (!presentation.hidden) updateBottomHost(nodes)
+        val mounted = bottom?.isDockPlaced() == true
         if (reportedBottomLayout != mounted) {
             reportedBottomLayout = mounted
             HostAppearanceReader.reportRuntime(activity, false, mounted, framework, 0L, null) { outcome ->
@@ -797,17 +924,268 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         }
     }
 
-    private fun findBottomBar(nodes: List<View>): FrameLayout? = nodes.filterIsInstance<FrameLayout>().firstOrNull {
-        it.javaClass.name == BOTTOM || it.javaClass.simpleName == BOTTOM.substringAfterLast('.')
+    private fun isBottomBar(view: FrameLayout): Boolean =
+        view.javaClass.name == BOTTOM || view.javaClass.simpleName == BOTTOM.substringAfterLast('.')
+
+    private fun hasBottomBarGeometry(bar: FrameLayout): Boolean = bar.isAttachedToWindow && bar.rootView === root &&
+        bar.width >= root.width * .65f && bar.height in 1..root.height / 4
+
+    private fun nativeBottomBars(nodes: List<View>) = nodes.asSequence().filterIsInstance<FrameLayout>()
+        .filter { isBottomBar(it) && hasBottomBarGeometry(it) }
+
+    private fun BottomHost.isAttachedOwner(): Boolean {
+        if (!bar.isAttachedToWindow || bar.rootView !== root || !controls.isAttachedToWindow) return false
+        var owner: View? = controls.parent as? View
+        while (owner != null && owner !== container && owner !== bar) owner = owner.parent as? View
+        if (owner !== container) return false
+        while (owner != null && owner !== bar) owner = owner.parent as? View
+        return owner === bar
+    }
+
+    private inline fun resolveDockAnchor(host: BottomHost, rejected: (DockTraceProbe, Int) -> Unit): DockAnchor? {
+        if (!host.isAttachedOwner() || !host.controls.isShown) {
+            rejected(DockTraceProbe.NO_VALID_OWNER, 0)
+            return null
+        }
+        val body = ScreenGeometry.bounds(host.container)
+        val controls = ScreenGeometry.bounds(host.controls)
+        if (body == null || controls == null || controls.width() < root.width * .55f || !Rect.intersects(body, controls)) {
+            rejected(DockTraceProbe.OWNER_GEOMETRY, 0)
+            return null
+        }
+        val tabs = HostDockBinding.readBottomTabs(host.controls, hostIds.bottomLabel).map { it.first to it.second }
+        if (!HostDockBinding.isDistinctBottomCatalog(tabs.map { it.second })) {
+            rejected(DockTraceProbe.UNTRUSTED_TABS, tabs.size)
+            return null
+        }
+        return DockAnchor(host, body, controls, tabs)
+    }
+
+    private fun resolveBottomHost(nodes: List<View>): DockSearch {
+        var bars = 0
+        var example: FrameLayout? = null
+        var seenTabs = 0
+        var reason = DockTraceProbe.NO_BAR
+        fun rejected(cause: DockTraceProbe, tabs: Int) {
+            if (cause.ordinal >= reason.ordinal) reason = cause
+            seenTabs = maxOf(seenTabs, tabs)
+        }
+        val candidates = nodes.asSequence().filterIsInstance<FrameLayout>().filter(::isBottomBar).mapNotNull { bar ->
+            bars++
+            if (example == null) example = bar
+            if (!hasBottomBarGeometry(bar)) {
+                rejected(DockTraceProbe.BAR_GEOMETRY, 0)
+                return@mapNotNull null
+            }
+            val mappedContainer = if (bottomLayoutOnly || hostIds.bottomContainer == 0) null
+                else bar.findViewById<View>(hostIds.bottomContainer) as? FrameLayout
+            val mappedControls = if (hostIds.bottomControls == 0) null
+                else mappedContainer?.findViewById<View>(hostIds.bottomControls) as? ViewGroup
+            if (mappedContainer != null && mappedControls != null && mappedControls !== mappedContainer) {
+                val mapped = BottomHost(bar, mappedContainer, mappedControls, layoutOnly = false)
+                resolveDockAnchor(mapped, ::rejected)?.let { return@mapNotNull it }
+            }
+            val layout = HostDockBinding.findBottomLayout(bar, (root.width * .65f).toInt(), root.height / 4)
+            if (layout == null) {
+                rejected(DockTraceProbe.NO_VALID_OWNER, 0)
+                return@mapNotNull null
+            }
+            resolveDockAnchor(BottomHost(bar, layout.container, layout.controls, layoutOnly = true), ::rejected)
+        }.toList()
+        return DockSearch(candidates.singleOrNull(), example, bars, candidates.size,
+            if (candidates.size > 1) DockTraceProbe.AMBIGUOUS else reason, seenTabs)
+    }
+
+    private fun traceDockProbe(search: DockSearch, state: DockTraceProbe, retryStopped: Boolean = false) {
+        val anchor = search.anchor
+        val now = SystemClock.uptimeMillis()
+        if (state == lastDockProbe?.state && retryStopped == lastDockProbe?.retryStopped && now - lastDockProbeAt < 200L) return
+        val bar = search.example.takeIf { anchor == null }?.also { it.getLocationOnScreen(probeBarLocation) }
+        val probe = DockProbe(state, search.bars, search.valid,
+            anchor?.host?.controls?.let(System::identityHashCode) ?: 0, anchor?.tabs?.size ?: search.tabs,
+            anchor?.body?.top ?: if (bar == null) 0 else probeBarLocation[1],
+            anchor?.body?.width() ?: bar?.width ?: 0, anchor?.body?.height() ?: bar?.height ?: 0, retryStopped)
+        if (probe == lastDockProbe) return
+        lastDockProbe = probe
+        lastDockProbeAt = now
+        HostTrace.record(activity, TraceKind.DOCK_PROBE, state.name, probe.bars, probe.valid, probe.owner,
+            probe.tabs, probe.top, probe.width, probe.height, probe.retryStopped.traceValue())
+    }
+
+    private fun traceDockPresentation() {
+        val host = mountedBottomHost
+        val placed = bottom?.isDockPlaced() == true
+        val nativeAlpha = (host?.controls?.alpha ?: 0f) > 0f
+        val pending = dockReattach.pending
+        val selected = when (bottomBinding?.selectedDestination()) {
+            "首页" -> 1; "朋友" -> 2; "商城" -> 3; "消息" -> 4; "我" -> 5; "团购" -> 6; else -> 0
+        }
+        val layoutOnly = host?.layoutOnly == true
+        val readiness = bottom?.dockReadiness() ?: 0
+        if (readiness != lastDockReadiness) {
+            lastDockReadiness = readiness
+            HostTrace.record(activity, TraceKind.DOCK_SURFACE, "-", readiness)
+        }
+        val state = placed.traceValue() or (nativeAlpha.traceValue() shl 1) or (pending.traceValue() shl 2) or
+            (layoutOnly.traceValue() shl 3) or (selected shl 4)
+        if (state == lastDockState) return
+        lastDockState = state
+        HostTrace.record(activity, TraceKind.DOCK_STATE, "-", placed.traceValue(), nativeAlpha.traceValue(),
+            pending.traceValue(), selected, layoutOnly.traceValue())
+    }
+
+    private fun releaseBottomHost() {
+        val pane = bottom
+        val binding = bottomBinding
+        bottomBinding = null
+        bottom = null
+        mountedBottomHost = null
+        lastBoundAnchor = null
+        dockDrawn = false
+        try {
+            try { binding?.close() } finally { pane?.close() }
+        } catch (error: RuntimeException) {
+            recordBottomFailure("release", error)
+        }
+    }
+
+    private fun recordBottomFailure(operation: String, error: RuntimeException) {
+        val kind = when (operation) {
+            "attach" -> TraceKind.DOCK_ATTACH_ERROR
+            "refresh" -> TraceKind.DOCK_REFRESH_ERROR
+            else -> TraceKind.DOCK_RELEASE_ERROR
+        }
+        HostTrace.error(activity, kind, error)
+        bottomFailure = "$operation: ${error.javaClass.name} at ${error.stackTrace.firstOrNull()}"
+        report("bottom $bottomFailure")
+    }
+
+    private fun refreshBottomPresentation() {
+        val host = mountedBottomHost ?: return
+        if (!appearance.bottomGlass || presentation.hidden || dockReattach.pending || host == failedBottomHost) return
+        if (!host.isAttachedOwner() || !host.controls.isShown || !host.bar.getGlobalVisibleRect(bottomVisibleBounds)) {
+            beginDockRecovery(DockTraceTrigger.LOST_OWNER)
+            scheduleScan(0)
+            return
+        }
+        val binding = bottomBinding ?: return
+        try {
+            val previous = binding.selectedDestination()
+            val wasPresenting = binding.presenting
+            binding.refresh()
+            if (!binding.presenting) {
+                if (wasPresenting) {
+                    beginDockRecovery(DockTraceTrigger.INCOMPLETE_TABS)
+                    scheduleScan(0)
+                }
+                return
+            }
+            val pane = bottom ?: return
+            pane.resumePane()
+            pane.syncPlacement()
+            pane.refreshNativeFills()
+            binding.syncNativePresentation()
+            val drawn = pane.isDockPlaced()
+            if (drawn && !dockDrawn) scheduleScan(0)
+            dockDrawn = drawn
+            if (previous != binding.selectedDestination()) settleDockSwitchNow()
+        } catch (error: RuntimeException) {
+            failedBottomHost = host
+            recordBottomFailure("refresh", error)
+            beginDockRecovery(DockTraceTrigger.FAILED)
+            scheduleScan(0)
+        }
+    }
+
+    private fun updateBottomHost(nodes: List<View>): BottomHost? {
+        if (!appearance.bottomGlass) {
+            beginDockRecovery()
+            releaseBottomHost()
+            failedBottomHost = null
+            return null
+        }
+        if (mountedBottomHost?.let { !it.isAttachedOwner() || it == failedBottomHost } == true) {
+            if (!dockReattach.pending) beginDockRecovery(DockTraceTrigger.LOST_OWNER)
+            releaseBottomHost()
+        }
+        val search = resolveBottomHost(nodes)
+        val anchor = search.anchor
+        val host = anchor?.host
+        if (!dockReattach.pending && host != mountedBottomHost) beginDockRecovery(DockTraceTrigger.REPLACED)
+        if (host != null && host == failedBottomHost) {
+            traceDockProbe(search, DockTraceProbe.QUARANTINED, retryStopped = true)
+            return null
+        }
+        val reattaching = dockReattach.pending
+        if (dockReattach.pending) {
+            val now = SystemClock.uptimeMillis()
+            val motion = touchHeld || sampler.isFeedMoving() || sampler.isCarouselMoving()
+            val prior = lastBoundAnchor
+            val retained = anchor != null && prior != null && anchor.host == prior.host && anchor.tabs == prior.tabs
+            if (!dockReattach.confirm(anchor.takeUnless { motion }, now, retainedOwner = retained)) {
+                val delay = dockReattach.nextCheckDelay(now)
+                val state = when {
+                    anchor == null -> search.reason
+                    motion -> DockTraceProbe.MOTION
+                    else -> DockTraceProbe.STABILIZING
+                }
+                traceDockProbe(search, state, retryStopped = delay == null)
+                delay?.let(::scheduleScan)
+                return null
+            }
+            traceDockProbe(search, DockTraceProbe.CONFIRMED)
+        }
+        if (host == null) return null
+        try {
+            if (host != mountedBottomHost) {
+                releaseBottomHost()
+                val pane = GlassPane(host.container, activity, "bottom", initialLightweight = true,
+                    preserveNativeFills = host.layoutOnly, navigationDark = navigationDark)
+                bottom = pane
+                pane.setPresentationVisible(false)
+                val backdrop = if (host.layoutOnly) null else host.container.findViewById<View>(hostIds.bottomBackdrop)
+                bottomBinding = HostDockBinding(host.controls, pane, false, backdrop) { settleDockSwitchNow() }
+                mountedBottomHost = host
+            }
+            val binding = requireNotNull(bottomBinding)
+            bottom?.resumePane()
+            binding.update(appearance, force = true)
+            if (!binding.presenting) {
+                bottom?.setPresentationVisible(false)
+                edgeLayout.restoreBottomChrome()
+                traceDockPresentation()
+                return host
+            }
+            if (reattaching) bottom?.showLightweight()
+            bottom?.setPresentationVisible(true)
+            binding.syncNativePresentation()
+            lastBoundAnchor = anchor
+            traceDockPresentation()
+            return host
+        } catch (error: RuntimeException) {
+            failedBottomHost = host
+            recordBottomFailure("attach", error)
+            beginDockRecovery(DockTraceTrigger.FAILED)
+            releaseBottomHost()
+            return null
+        }
     }
 
     private fun discover() {
         // Keep the existing pane and pixels through the native long-press layout transition.
-        if (holdingPlayback) return
+        if (holdingPlayback && !dockReattach.pending) return
         if (!settingsReady || !root.hasWindowFocus() || activity.isDestroyed) {
+            val focused = root.hasWindowFocus()
+            val destroyed = activity.isDestroyed
+            val state = settingsReady.traceValue() or (focused.traceValue() shl 1) or (destroyed.traceValue() shl 2)
+            if (state != lastDiscoveryWait) {
+                lastDiscoveryWait = state
+                HostTrace.record(activity, TraceKind.DISCOVERY_WAIT, "-", settingsReady.traceValue(), focused.traceValue(), destroyed.traceValue())
+            }
             traceStartup("discover_wait settings=$settingsReady focused=${root.hasWindowFocus()} destroyed=${activity.isDestroyed}")
             return
         }
+        lastDiscoveryWait = -1
         traceStartup("discover_entered")
         val nodes = ArrayList<View>()
         val sourceNodes = ArrayList<View>()
@@ -834,6 +1212,9 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         }
         presentation.update(nodes)
         commentAppearance.update(nodes, appearance)
+        updatePresentation()
+        val previousBottom = bottom
+        val currentBottom = if (presentation.hidden) null else updateBottomHost(nodes)
         val systemBarsEnabled = appearance.immersiveNavigation || appearance.immersiveStatusBar
         if (systemBarsEnabled) systemNavigation.apply(
             null,
@@ -854,7 +1235,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             captionDim.update(nodes, appearance.number("caption_dim", 0, 70))
         }
         if (!appearance.flag("top_drawer") || !appearance.topGlass) drawer.close()
-        updatePresentation()
         if (presentation.hidden) {
             traceStartup("discover_hidden_by_presentation")
             drawer.close()
@@ -888,24 +1268,14 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             scheduleScan(500)
             return
         }
-        val freezeLayout = presentation.layoutFrozen || touchHeld
-        val bottomBar = findBottomBar(nodes)
+        val freezeLayout = presentation.layoutFrozen || touchHeld || sampler.isFeedMoving() || sampler.isCarouselMoving()
+        val freezeBottomLayout = freezeLayout || (appearance.bottomGlass && (currentBottom == null || bottom?.isDockPlaced() != true))
+        val bottomBar = currentBottom?.bar ?: nativeBottomBars(nodes).singleOrNull()
+        val bottomContainer = currentBottom?.container
         updateCommentStatus()
-        // APK 41.0.0: a9= contains cfd (native backdrop) then cu9 (native controls).
-        // Mount above cfd so host background updates cannot cover our material.
-        val mappedBottomContainer = bottomBar?.findViewById<FrameLayout>(hostIds.bottomContainer)
-        val mappedBottomControls = mappedBottomContainer?.findViewById<View>(hostIds.bottomControls)
-        val bottomLayout = if (mappedBottomControls == null && appearance.bottomGlass) {
-            bottomBar?.let { HostDockBinding.findBottomLayout(it, (root.width * .65f).toInt(), root.height / 4) }
-        } else null
-        val retainedBottom = bottom?.container?.takeIf { bottomBar == null && it.isAttachedToWindow }
-        val bottomContainer = bottomLayout?.container ?: mappedBottomContainer ?: retainedBottom
-        val bottomControls = bottomLayout?.controls ?: mappedBottomControls
-            ?: retainedBottom?.let { owner -> bottomBinding?.native?.takeIf { it.isAttachedToWindow && it.rootView === owner.rootView } }
-        val usesLayout = bottomLayout != null || retainedBottom != null && bottomUsesLayout
         // Speed press temporarily fades native bars. Retain their attached owners;
         // an invisible animation frame is not a page removal or a settings change.
-        val destinationBeforeScan = bottomBinding?.selectedDestination()
+        val destinationBeforeScan = bottomBinding?.selectedDestination().takeIf { currentBottom != null }
         fun isHomeTitle(view: View): Boolean =
             view.javaClass.name == TITLE || view.javaClass.simpleName == TITLE.substringAfterLast('.')
         val retainedTitle = top?.container?.takeIf { it.isAttachedToWindow }?.let { container ->
@@ -927,20 +1297,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             within(candidate, title) && candidate.width > root.width * 0.8 && candidate.height < root.height / 4 &&
                 nodes.filterIsInstance<TextView>().count { it.text.toString() in DouyinModule.NAV_LABELS && within(it, candidate) } >= 3
         })
-        var paneChanged = false
-        val bottomControlBranch = generateSequence(bottomControls) { it.parent as? View }
-            .firstOrNull { it.parent === bottomContainer }
-        val glassBottomContainer = bottomContainer?.takeIf { appearance.bottomGlass && it.height > 0 && bottomControlBranch != null }
-        if (bottom?.container !== glassBottomContainer || bottomUsesLayout != usesLayout) {
-            bottomBinding?.close(); bottomBinding = null
-            bottom?.close()
-            if (!appearance.bottomGlass || !edgeLayout.hasHomeViewport()) edgeLayout.restore()
-            bottomUsesLayout = usesLayout
-            bottom = glassBottomContainer?.let {
-                GlassPane(it, activity, "bottom", it.indexOfChild(bottomControlBranch), preserveNativeFills = usesLayout)
-            }
-            paneChanged = true
-        }
+        var paneChanged = previousBottom !== bottom
         val glassTopContainer = topContainer.takeIf { appearance.topGlass }
         if (top?.container !== glassTopContainer) {
             channelBinding?.close(); channelBinding = null
@@ -960,7 +1317,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 val pane = topPanes.getOrPut(name) {
                     paneChanged = true
                     GlassPane(topContainer, activity, name, separate = true, appearance = topAppearance,
-                        nativePress = topLayout.motion(name))
+                        nativePress = topLayout.motion(name), navigationDark = navigationDark)
                 }
                 pane.place(region)
                 pane.setAppearance(appearance)
@@ -976,14 +1333,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             }
             pane.appearance.refresh(force = true)
         }
-        bottom?.let { pane -> bottomControls?.let { native ->
-            if (bottomBinding?.native !== native) {
-                bottomBinding?.close()
-                val backdrop = if (usesLayout) null else pane.container.findViewById<View>(hostIds.bottomBackdrop)
-                bottomBinding = HostDockBinding(native, pane, false, backdrop) { settleDockSwitchNow() }
-            }
-            bottomBinding?.update(appearance, force = true)
-        } }
         val channelHost = topLayout.channelsHost?.takeIf { title != null && within(it, title) }
             ?: title?.findViewById<View>(hostIds.topChannels)
         val channelPane = topPanes["top-channels"]
@@ -1004,7 +1353,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                         left += (8 * density).toInt()
                         right = left + (40 * density).toInt()
                     }
-                    drawer.toggle(anchor, channelBinding?.drawerItems().orEmpty(), appearance, topAppearance)
+                    drawer.toggle(anchor, channelBinding?.drawerItems().orEmpty(), appearance, topAppearance, navigationDark)
                 }) { scheduleScan(0); sampler.pulse() }
             }
         }
@@ -1025,7 +1374,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         val destination = destinations.firstOrNull { bottomBar != null && it.parent === bottomBar.parent }
             ?: destinations.firstOrNull { it.id == hostIds.dockDestination413 }
             ?: destinations.firstOrNull { it.id == hostIds.dockDestination }
-        val selectedDestination = bottomBinding?.selectedDestination()
+        val selectedDestination = bottomBinding?.selectedDestination().takeIf { currentBottom != null }
         val homeContent = selectedDestination == null || selectedDestination == "首页"
         fun grouponFragment(view: View): View? = generateSequence(view.parent as? View) { it.parent as? View }
             .take(3).firstOrNull { it.id == hostIds.grouponFragment413 }
@@ -1097,6 +1446,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 pager.width > root.width * .55f && pager.height > root.height * .5f
         }
         val feedPage = feedPager?.let(::centeredFeedPage)
+        traceFeedCenter(feedPager, feedPage)
         fun inActiveItem(view: View): Boolean = feedPager == null || feedPage == null ||
             !within(view, feedPager) || view === feedPager || within(view, feedPage)
         val sceneNodes = visibleScene.filter(::inActiveItem)
@@ -1125,20 +1475,31 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         }.maxByOrNull { image -> Rect().let { image.getGlobalVisibleRect(it); it.width().toLong() * it.height() } }
         val content = photo ?: texture ?: surface
         val liveFeedPage = feedPage.takeIf { surface?.javaClass?.name == SceneMediaReader.LIVE }
-        val dock = bottom?.takeIf { bottomBinding?.presenting == true }
+        val dock = bottom?.takeIf { currentBottom != null && bottomBinding?.presenting == true && it.isDockPlaced() }
+        val confirmedHomeFeed = selectedDestination == "首页" && !groupon && feedPage != null && visibleAtScreenCenter(feedPager)
+        if (!freezeBottomLayout) {
+            if (homeContent && !groupon && dock != null) shootSamePlacement.update(sceneNodes)
+            else shootSamePlacement.restore()
+        }
+        val nativeInsetsOnly = pageKind == "消息" || currentBottom?.layoutOnly == true || selectedDestination == null
+        if (nativeInsetsOnly) dock?.showLightweight()
         if (dock != null && bottomBar != null && bottomContainer != null) {
+            if (!freezeBottomLayout && !currentBottom.layoutOnly) edgeLayout.applyBottomChrome(nodes, bottomBar, bottomContainer)
+            if (!freezeBottomLayout && nativeInsetsOnly) edgeLayout.restoreListViewports()
+        }
+        if (dock != null && bottomBar != null && !nativeInsetsOnly) {
             val dockTop = dock.bodyBounds().top
-            val feedViewport = homeContent && !groupon && (!friendsChannel || pageList == null)
+            val feedViewport = confirmedHomeFeed && (!friendsChannel || pageList == null)
             val seekInset = edgeLayout.seekForegroundInset(nodes, bottomBar)
             val barTop = IntArray(2).also(bottomBar::getLocationOnScreen)[1]
-            if (!freezeLayout) edgeLayout.apply(nodes, bottomBar, bottomContainer, systemNavigation.bottomInset,
+            if (!freezeBottomLayout) edgeLayout.apply(nodes, bottomBar, systemNavigation.bottomInset,
                 appearance.flag("control_drop"), seekInset, (barTop - dockTop).coerceAtLeast(0), feedPager, feedViewport,
                 pageList, sceneHost ?: pageBranch, pageKind)
-            if (homeContent && !groupon) edgeLayout.applySeekBar(nodes, bottomBar, dockTop)
-        } else if (!freezeLayout && (!appearance.bottomGlass || !homeContent || !edgeLayout.hasHomeViewport())) {
+            if (confirmedHomeFeed && !freezeBottomLayout) edgeLayout.applySeekBar(nodes, bottomBar, dockTop)
+        } else if (!appearance.bottomGlass && !freezeBottomLayout) {
             edgeLayout.restore()
         }
-        if (!freezeLayout) edgeLayout.applyPageSpacer(nodes, bottomBar.takeIf { dock != null }, sceneHost, pageKind,
+        if (!freezeBottomLayout) edgeLayout.applyPageSpacer(nodes, bottomBar.takeIf { dock != null && !nativeInsetsOnly }, sceneHost, pageKind,
             systemNavigation.bottomInset)
         if (presentation.layoutFrozen) scheduleScan(160)
         val activeTopPanes = topPanes.values.toList()
@@ -1257,9 +1618,10 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 append(" bottomBar=").append(bottomBar?.javaClass?.simpleName ?: "-")
                 append(" bottomContainer=").append(bottomContainer?.javaClass?.simpleName ?: "-")
                     .append('/').append(resourceName(bottomContainer))
-                append(" bottomControls=").append(bottomControls?.javaClass?.simpleName ?: "-")
-                    .append('/').append(resourceName(bottomControls))
-                append(" bottomDirect=").append(bottomControls?.parent === bottomContainer)
+                append(" bottomControls=").append(currentBottom?.controls?.javaClass?.simpleName ?: "-")
+                    .append('/').append(resourceName(currentBottom?.controls))
+                append(" bottomDirect=").append(currentBottom?.controls?.parent === bottomContainer)
+                append(" bottomReattachPending=").append(dockReattach.pending)
                 append(" bottomMounted=").append(bottom != null)
                 append(" bottomBinding=").append(bottomBinding?.describe()?.toString() ?: "null")
                 append(" commentAppearance={").append(commentAppearance.diagnosticSummary).append('}')
@@ -1294,7 +1656,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 ModuleSettings.reportFeedLayout(activity, layoutReport)
             }
         }
-        val currentPanes = activeTopPanes + listOfNotNull(bottom, drawer.pane,
+        val currentPanes = activeTopPanes + listOfNotNull(dock?.takeUnless { nativeInsetsOnly }, drawer.pane,
             feedSidebar.pane?.takeIf { it.requiresBackdrop }, commentAppearance.pane)
         val paneBounds = currentPanes.associateWith { it.bounds() }
         fun outsideBars(node: View): Boolean = (title == null || !within(node, title)) &&
@@ -1373,6 +1735,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 .put("paneFrames", paneFrames ?: sampler.frameStatus())
                 .put("topBinding", channelBinding?.describe()?.optString("state") ?: JSONObject.NULL)
                 .put("bottomBinding", bottomBinding?.describe()?.optString("state") ?: JSONObject.NULL)
+                .put("bottomReattachPending", dockReattach.pending)
             feedPager?.let { pager ->
                 val space = edgeLayout.homeBottomSpace(pager, hostIds)
                 val viewport = Rect()
@@ -1420,6 +1783,17 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     }
 
     private fun saveStatus(message: String) {
+        try {
+            writeStatus(message)
+        } catch (error: RuntimeException) {
+            if (!snapshotErrorReported) {
+                snapshotErrorReported = true
+                HostTrace.error(activity, TraceKind.SNAPSHOT_ERROR, error)
+            }
+        }
+    }
+
+    private fun writeStatus(message: String) {
         report(message)
         val value = JSONObject().put("version", BuildConfig.VERSION_NAME).put("message", message)
             .put("activity", activity.javaClass.name)
@@ -1437,6 +1811,9 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             .put("windowFrameDurations", frameMetrics.describe())
             .put("topDockBinding", channelBinding?.describe())
             .put("bottomDockBinding", bottomBinding?.describe())
+            .put("bottomReattachPending", dockReattach.pending)
+            .put("bottomFailure", bottomFailure)
+            .put("sidebar", feedSidebar.diagnosticSummary)
             .put("systemNavigation", systemNavigation.describe())
             .put("paneSources", sampler.describeSources())
             .put("topParts", org.json.JSONArray(topPanes.values.map { pane -> paneStatus(pane)

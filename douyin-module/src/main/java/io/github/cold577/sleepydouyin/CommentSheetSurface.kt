@@ -42,8 +42,8 @@ internal fun CommentSheetSurface(backdrop: Backdrop, options: Map<String, String
     val view = LocalView.current
     val density = LocalDensity.current
     val finish = CommentFinish.from(options)
-    val colorMode = GlassColorMode.from(LayoutOptions.value(options, "material_mode"))
-    fun sheetTint(alpha: Float) = colorMode.fixedTint(alpha) ?: translucentTint(dark, alpha)
+    val color = remember(options) { GlassColorChoice.from(options) }
+    fun sheetTint(alpha: Float) = color.fixedTint(alpha) ?: translucentTint(dark, alpha)
     val opacity = LayoutOptions.number(options, "comment_opacity", 0, 100) / 100f
     val windowHeight = with(density) { view.rootView.height.toDp() }
     val windowWidth = with(density) { view.rootView.width.toDp() }
