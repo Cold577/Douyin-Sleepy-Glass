@@ -51,7 +51,7 @@ internal val LocalSettingsOverlayBackdrop = staticCompositionLocalOf<Backdrop?> 
 @Composable
 internal fun SleepyDialog(title: String, onDismiss: () -> Unit, confirmLabel: String, onConfirm: () -> Unit,
     dismissLabel: String? = null, confirmColor: Color = MaterialTheme.colorScheme.primary,
-    text: String? = null, content: (@Composable ColumnScope.() -> Unit)? = null) {
+    text: String? = null, confirmEnabled: Boolean = true, content: (@Composable ColumnScope.() -> Unit)? = null) {
     val source = LocalSettingsOverlayBackdrop.current ?: LocalSettingsBackdrop.current
     var visible by remember { mutableStateOf(true) }
     var closing by remember { mutableStateOf(false) }
@@ -66,7 +66,8 @@ internal fun SleepyDialog(title: String, onDismiss: () -> Unit, confirmLabel: St
     val buttons = buildList {
         if (dismissLabel != null) add(GlasmioAlertButtonSpec(dismissLabel, { close(onDismiss) }, GlasmioAlertButtonRole.Cancel))
         add(GlasmioAlertButtonSpec(confirmLabel, { close(onConfirm) },
-            if (destructive) GlasmioAlertButtonRole.Destructive else GlasmioAlertButtonRole.Default))
+            if (destructive) GlasmioAlertButtonRole.Destructive else GlasmioAlertButtonRole.Default,
+            enabled = confirmEnabled))
     }
     GlasmioAlertDialog(
         onDismissRequest = { close(onDismiss) },

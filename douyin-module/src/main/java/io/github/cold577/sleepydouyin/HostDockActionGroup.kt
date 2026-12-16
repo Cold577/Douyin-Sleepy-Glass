@@ -46,6 +46,7 @@ internal fun HostDockActionGroup(actions: List<HostDockAccessory>, height: Float
     if (actions.isEmpty()) return
     val colors = MaterialTheme.colorScheme
     val options = LocalGlassOptions.current
+    val selectedTint = LayoutOptions.hostNavigationAccent(options, LocalModuleDark.current)
     val density = LocalDensity.current
     val bodyHeight = height
     val cellWidth = bodyHeight
@@ -89,8 +90,7 @@ internal fun HostDockActionGroup(actions: List<HostDockAccessory>, height: Float
                 actions.forEachIndexed { index, action ->
                     key(action.item.label, index) {
                         val interaction = presses[index].first
-                        val tint = (if (action.selected && LayoutOptions.value(options, "selected_accent") == "true")
-                            LayoutOptions.accent(options) else colors.onSurface).let {
+                        val tint = (if (action.selected) selectedTint else colors.onSurface).let {
                             it.copy(alpha = if (action.enabled) 1f else .55f)
                         }
                         Box(Modifier.weight(1f).fillMaxHeight()
@@ -140,13 +140,14 @@ internal fun HostDockActionGroup(actions: List<HostDockAccessory>, height: Float
 internal fun HostDrawerButton(open: () -> Unit, size: Float, backdrop: Backdrop, tint: Color) {
     val target = Modifier.size(size.dp).semantics { contentDescription = "全部频道" }
     if (LocalLightweightGlass.current) {
+        val color = GlassColorChoice.from(LocalGlassOptions.current)
         val interaction = remember { MutableInteractionSource() }
         val press = rememberHostDockPress(interaction, enabled = true, longSideDp = size)
         Box(target.clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = open)
             .graphicsLayer {
                 scaleX = glasmioPlatterPressScale(size, size, press.progress)
                 scaleY = scaleX
-            }.background(translucentTint(LocalModuleDark.current, .28f), CircleShape),
+            }.background(color.fixedTint(.50f) ?: translucentTint(LocalModuleDark.current, .28f), CircleShape),
             contentAlignment = Alignment.Center) { ModuleIcon(10, tint, Modifier.size(16.dp)) }
     } else GlasmioIconButton(onClick = open, modifier = target, backdrop = backdrop,
         nativeNavigationFlex = true, size = size.dp) { ModuleIcon(10, tint, Modifier.size(16.dp)) }

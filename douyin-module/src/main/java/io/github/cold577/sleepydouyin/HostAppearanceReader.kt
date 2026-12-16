@@ -35,4 +35,13 @@ internal object HostAppearanceReader {
             main.post { accept(value ?: last) }
         }
     }
+
+    fun reportRuntime(context: Context, top: Boolean, bottom: Boolean, framework: String, completed: Long,
+        feed: String?, onReported: (String) -> Unit) {
+        val app = context.applicationContext
+        worker.execute {
+            val outcome = ModuleSettings.reportRuntime(app, top, bottom, framework, completed, feed)
+            main.post { onReported(outcome) }
+        }
+    }
 }

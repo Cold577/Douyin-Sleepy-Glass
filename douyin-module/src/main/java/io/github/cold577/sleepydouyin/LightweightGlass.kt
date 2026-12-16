@@ -107,10 +107,11 @@ internal fun ModuleGlasmioSurface(
 ) {
     val lightweight = LocalLightweightGlass.current
     val dark = LocalModuleDark.current
+    val color = GlassColorChoice.from(LocalGlassOptions.current)
     val flatTint = translucentTint(dark, .28f)
     val opticalModifier = modifier.then(if (layerBlock != null) Modifier.graphicsLayer(layerBlock) else Modifier)
     if (lightweight) {
-        val fill = lightweightTint ?: flatTint
+        val fill = color.fixedTint(.50f) ?: lightweightTint ?: flatTint
         val outline = shape()
         val rim = lightweightRimAlpha.coerceIn(0f, 1f)
         Box(

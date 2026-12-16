@@ -129,14 +129,11 @@ private fun NumberAccessory(state: ModuleAppState, key: String, min: Int, max: I
 }
 
 @Composable
-private fun ColumnScope.SettingsHome(state: ModuleAppState, dark: Boolean, setDark: (Boolean) -> Unit,
-    navigate: (String) -> Unit) {
+private fun ColumnScope.SettingsHome(state: ModuleAppState, navigate: (String) -> Unit) {
     SettingsSection("外观材质") {
-        SettingSwitch("深色外观", null, dark, onChange = setDark)
-        SettingsDivider()
         OptionSwitch(state, "始终半透明", null, "render_translucent_only")
         SettingsDivider()
-        SettingsLink("玻璃与颜色", "液态材质、颜色模式、模糊、折射与省电") { navigate("material") }
+        SettingsLink("玻璃与颜色", "抖音玻璃底色、强调色、模糊和折射") { navigate("material") }
     }
     SettingsSection("界面布局") {
         OptionSwitch(state, "显示频道抽屉", "只控制抽屉入口。频道数量设置只影响顶栏展示。", "top_drawer")
@@ -216,8 +213,7 @@ private fun SettingsSection(title: String, content: @Composable ColumnScope.() -
 }
 
 @Composable
-internal fun ColumnScope.CustomizationSettings(state: ModuleAppState, route: String, dark: Boolean,
-    setDark: (Boolean) -> Unit, navigate: (String) -> Unit) {
+internal fun ColumnScope.CustomizationSettings(state: ModuleAppState, route: String, navigate: (String) -> Unit) {
     when (route) {
         "material" -> MaterialSettings(state)
         "layout" -> LayoutSettings(state, navigate)
@@ -230,7 +226,7 @@ internal fun ColumnScope.CustomizationSettings(state: ModuleAppState, route: Str
         "entries" -> EntrySettings(state)
         "labels" -> LabelSettings(state)
         "top_order", "drawer_order" -> OrderSettings(state, route)
-        else -> SettingsHome(state, dark, setDark, navigate)
+        else -> SettingsHome(state, navigate)
     }
 }
 
@@ -480,6 +476,13 @@ private fun ColumnScope.ContentSettings(state: ModuleAppState, navigate: (String
 internal fun ColumnScope.MaterialSettings(state: ModuleAppState) {
     SectionHeading("渲染与功耗")
     SettingsCard {
+        OptionChoices(state, "玻璃更新频率", LayoutOptions.GLASS_UPDATE_RATE, listOf(
+            GlassUpdateRate.Display.key to "跟随全局", GlassUpdateRate.Hz60.key to "60 Hz",
+            GlassUpdateRate.Hz90.key to "90 Hz", GlassUpdateRate.Hz120.key to "120 Hz"))
+        Text("控制抖音内玻璃的背景更新节奏，按住和拖动底栏时也生效。实际更新取决于屏幕、片源和取帧耗时。",
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SettingsDivider()
         val translucent = state.option("render_translucent_only") == "true"
         SettingSwitch("上下滑动时省电", "切换视频、图文或直播时临时用半透明；松手后恢复。横滑 Dock 不受影响。",
             state.option("render_swipe_saver") == "true", enabled = !translucent) {
@@ -505,10 +508,12 @@ internal fun ColumnScope.MaterialSettings(state: ModuleAppState) {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         SettingsDivider()
-        OptionChoices(state, "颜色模式", "material_mode", listOf("auto" to "自动（推荐）", "light" to "浅色", "dark" to "深色"))
-        Text("自动（推荐）：跟随页面明暗；文字始终按玻璃下的局部背景保持对比。浅色、深色固定玻璃外观。",
+        OptionChoices(state, "颜色模式", "material_mode", listOf("auto" to "自动", "light" to "浅色", "dark" to "深色", "custom" to "自定义"))
+        Text("只影响抖音。自动模式下，顶栏、底栏和频道抽屉统一跟随页面明暗；浅色、深色和自定义固定玻璃底色。",
             Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SettingsDivider()
+        GlassTintSettings(state)
         SettingsDivider()
         OptionNumber(state, "模糊半径", "material_blur", -1, 30, unit = "dp", description = "−1 使用所选材质的默认半径", slider = true)
         if (finish != "gaussian") {
@@ -536,7 +541,7 @@ internal fun ColumnScope.MaterialSettings(state: ModuleAppState) {
             Text(when (finish) {
                 "translucent" -> "保留页面背景并叠加半透明底色。"
                 "opaque" -> "使用不透明底色，遮住评论区后方页面。"
-                "frosted" -> "持续采样评论区后方画面并应用磨砂，最高 60Hz。"
+                "frosted" -> "按玻璃更新频率采样评论区后方画面并应用磨砂。"
                 else -> "液态效果的观感仍需优化，使用时可能产生延迟和发热。"
             }, Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -551,9 +556,9 @@ internal fun ColumnScope.MaterialSettings(state: ModuleAppState) {
             }
         }
     }
-    SectionHeading("强调色")
+    SectionHeading("抖音强调色")
     SettingsCard {
-        OptionSwitch(state, "使用选中强调色", "统一用于顶底栏、频道抽屉和分组入口", "selected_accent")
+        OptionSwitch(state, "使用选中强调色", "只影响抖音的顶底栏、频道抽屉和分组入口。关闭或未设置时使用灰色。", "selected_accent")
         if (state.option("selected_accent") == "true") {
             SettingsDivider()
             AccentColorSettings(state)
@@ -609,7 +614,8 @@ private fun ColumnScope.BottomSettings(state: ModuleAppState) {
         OptionNumber(state, "底栏元素缩放", LayoutOptions.BOTTOM_ICON_SCALE, 60, 100, 5, unit = "%",
             description = "图标与文字整体缩放，含发布和快捷按钮，不影响顶栏，默认 ${LayoutOptions.DEFAULT_BOTTOM_ICON_PERCENT}%。", slider = true)
         SettingsDivider()
-        OptionNumber(state, "底栏高度", "bottom_height", 45, 76, description = "向上加厚，保持视频视口尺寸", slider = true)
+        OptionNumber(state, "底栏高度", "bottom_height", 45, 76,
+            description = "默认与模块设置底栏等高；较矮时图文等比缩小，不拉伸。", slider = true)
         SettingsDivider()
         OptionNumber(state, "底栏下边距", "bottom_offset", -15, 45, description = "正值向上抬高，负值向下", slider = true)
     }
@@ -643,17 +649,17 @@ private fun ColumnScope.BottomSettings(state: ModuleAppState) {
 private fun ColumnScope.SidebarSettings(state: ModuleAppState, openMaterial: () -> Unit) {
     SectionHeading("液态组件")
     SettingsCard {
-        OptionSwitch(state, "右侧组件玻璃", "四个操作图标使用 Glasmio 液态玻璃材质，头像和音乐封面可单独设置；始终半透明开启时保留半透明轮廓。", "sidebar_glass")
+        OptionSwitch(state, "右侧组件玻璃", "点赞、评论、收藏和分享使用半透明图标；头像和音乐封面的玻璃边框可单独设置。", "sidebar_glass")
         SettingsDivider()
         OptionNumber(state, "图标大小", LayoutOptions.SIDEBAR_ICON_SCALE, 70, 130, 5, unit = "%",
-            description = "点赞、评论、收藏和分享图标共用一个尺寸，默认 ${LayoutOptions.DEFAULT_SIDEBAR_ICON_PERCENT}%。半透明轮廓跟随各控件图标。", slider = true)
+            description = "四个操作图标共用一个尺寸，默认 ${LayoutOptions.DEFAULT_SIDEBAR_ICON_PERCENT}%。靠近计数时会限制大小。", slider = true)
         SettingsDivider()
         val material = if (state.option("render_translucent_only") == "true") "始终半透明" else when (state.option("material_finish")) {
             "frosted" -> "磨砂玻璃"
             "gaussian" -> "高斯模糊"
             else -> "液态玻璃"
         }
-        SettingsLink("玻璃材质", "当前：$material · 与顶栏、底栏共用", openMaterial)
+        SettingsLink("玻璃材质", "当前：$material · 用于头像和音乐边框", openMaterial)
     }
     SectionHeading("操作确认")
     SettingsCard {

@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.RelativeLayout
+import android.widget.TextView
 import androidx.compose.ui.unit.IntRect
 import kotlin.math.roundToInt
 
@@ -21,6 +22,8 @@ internal const val FEED_SIDEBAR_PANE = "feed-sidebar"
 
 internal class FeedSidebarGlass(private val activity: Activity, private val ids: HostResourceIds, private val nativeCollectState: (View) -> Boolean?) {
     private data class Target(val control: View, val glyph: View, val icon: SidebarIcon)
+    private data class ActionPlacement(val row: RectF, val centerX: Float, val centerY: Float,
+        val labelTop: Float?, val capacity: Float)
     private data class HiddenControl(val view: View, val option: String, var visibility: Int)
 
     private val roles = mapOf(
@@ -45,6 +48,9 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
     private var presented = true
     private var resumed = true
     private var owner: View? = null
+    private var tracedOwner = 0
+    private var tracedTargets = 0
+    private var tracedShown = false
     private var lastSettings: ModuleSettings.Appearance? = null
     private val hiddenGlyphs = LinkedHashMap<View, Float>()
     private val hiddenControls = LinkedHashMap<View, HiddenControl>()
@@ -60,6 +66,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
     private val inverse = Matrix()
     private val targetMatrix = Matrix()
     private val targetBox = RectF()
+    private val targetPoint = FloatArray(2)
     private val visible = Rect()
     private val region = Rect()
     var pane: GlassPane? = null
@@ -227,18 +234,17 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
             closePane()
             return previous != null
         }
-        val selectedControls = selected.map { it.control }
-        if (owner !== item || previous?.container !== container || controls != selectedControls) {
+        if (owner !== item || previous?.container !== container) {
             closePane()
-            controls = selectedControls
             owner = item
             // Ring targets (avatar and music cover) are not replaced glyphs. Draw the
             // sidebar glass above the native children so their annulus is not hidden
             // behind the avatar/cover bitmap. The pane is non-clickable, so host taps
             // still reach the native controls below it.
             pane = GlassPane(container, activity, FEED_SIDEBAR_PANE, insertIndex = container.childCount,
-                separate = true, sampleOwner = item, initialLightweight = settings.flag("render_translucent_only"))
+                separate = true, sampleOwner = item, initialLightweight = true)
         }
+        controls = selected.map { it.control }
         diagnosticSummary = "item=true glass=true candidateViews=${candidates.size} scoped=${native.size} " +
             "visible=${visibleNative.size} roleViews=${glassControls.size} selected=${selected.size} " +
             "missingGlyph=$missingGlyph blockedGlyph=$blockedGlyph container=${container.javaClass.simpleName} " +
@@ -255,7 +261,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
     fun syncPlacement() {
         val current = pane ?: return
         val container = current.container
-        if (!presented || !resumed || !container.isShown || !container.isAttachedToWindow) {
+        if (!presented || !resumed || owner?.isAttachedToWindow != true || !container.isShown || !container.isAttachedToWindow) {
             hidePane()
             return
         }
@@ -283,20 +289,15 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
             IntRect(targetBox.left.roundToInt(), targetBox.top.roundToInt(),
                 targetBox.right.roundToInt(), targetBox.bottom.roundToInt())
         }
-        // Douyin sizes the collect glyph differently from the digg glyph. Share the
-        // largest native glyph side across all four action icons, then apply one user scale.
-        val iconScale = LayoutOptions.number(lastSettings?.options.orEmpty(), LayoutOptions.SIDEBAR_ICON_SCALE, 70, 130) / 100f
-        val actionSide = run {
-            var sharedSide = Float.MAX_VALUE
-            for ((control, glyph, icon) in targets) {
-                if (!icon.isActionGlyph) continue
-                if (!glyph.isShown || glyph.width <= 0 || glyph.height <= 0 || !glyph.isInside(control) ||
-                    !control.isInside(container) || !glyph.getGlobalVisibleRect(visible)) continue
-                if (icon.replacesGlyph && !glyph.canReplaceIn(control)) continue
-                sharedSide = maxOf(sharedSide, nativeGlyphSide(glyph, density))
-            }
-            if (sharedSide == Float.MAX_VALUE) 0f else sharedSide * iconScale
+        val iconScale = LayoutOptions.number(lastSettings?.options.orEmpty(), LayoutOptions.SIDEBAR_ICON_SCALE, 70, 130)
+        val actionPlacements = HashMap<View, ActionPlacement>(4)
+        for ((control, glyph, icon) in targets) {
+            if (!icon.isActionGlyph || !glyph.isShown || glyph.width <= 0 || glyph.height <= 0 ||
+                !glyph.isInside(control) || !control.isInside(container) || !glyph.getGlobalVisibleRect(visible) ||
+                !glyph.canReplaceIn(control)) continue
+            actionPlacement(control, glyph, container, density)?.let { actionPlacements[glyph] = it }
         }
+        val actionSide = SidebarActionGeometry.side(density, iconScale, actionPlacements.values.minOfOrNull { it.capacity })
         for ((control, glyph, icon) in targets) {
             if (!glyph.isShown || glyph.width <= 0 || glyph.height <= 0 || !glyph.isInside(control) ||
                 !control.isInside(container) || !glyph.getGlobalVisibleRect(visible)) continue
@@ -310,31 +311,36 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
                 IntRect(targetBox.left.roundToInt(), targetBox.top.roundToInt(),
                     targetBox.right.roundToInt(), targetBox.bottom.roundToInt())
             } else null
-            val side = when (icon) {
+            val bounds = if (icon.isActionGlyph) {
+                val placement = actionPlacements[glyph] ?: continue
+                SidebarActionGeometry.boundsForRow(placement.row.left, placement.row.top,
+                    placement.row.width(), placement.row.height(), placement.labelTop,
+                    placement.centerX, placement.centerY, actionSide, density) ?: continue
+            } else {
+                val side = when (icon) {
                 // The avatar ring sits outside the bitmap. Its center is cut back to
                 // the exact native bounds, so the portrait remains independent.
                 SidebarIcon.Avatar -> maxOf(glyph.width, glyph.height) + 12f * density
                 SidebarIcon.Music -> minOf(glyph.width, glyph.height) + 1f * density
-                else -> if (icon.isActionGlyph && actionSide > 0f) actionSide
-                    else minOf(glyph.width, glyph.height) + 1f * density
+                    else -> minOf(glyph.width, glyph.height) + 1f * density
+                }
+                val insetX = (glyph.width - side) / 2f
+                val insetY = (glyph.height - side) / 2f
+                targetBox.set(insetX, insetY, insetX + side, insetY + side)
+                targetMatrix.mapRect(targetBox)
+                if (targetBox.width() < 12f * density || targetBox.height() < 12f * density) continue
+                IntRect(targetBox.left.roundToInt(), targetBox.top.roundToInt(),
+                    targetBox.right.roundToInt(), targetBox.bottom.roundToInt())
             }
-            val insetX = (glyph.width - side) / 2f
-            val insetY = (glyph.height - side) / 2f
-            targetBox.set(insetX, insetY, insetX + side, insetY + side)
-            targetMatrix.mapRect(targetBox)
-            val minSide = 12f * density * if (icon.isActionGlyph) iconScale else 1f
-            if (targetBox.width() < minSide || targetBox.height() < minSide) continue
-            val bounds = IntRect(targetBox.left.roundToInt(), targetBox.top.roundToInt(),
-                targetBox.right.roundToInt(), targetBox.bottom.roundToInt())
             val native = if (icon == SidebarIcon.Like || icon == SidebarIcon.Collect) {
                 nativeActionFrame(control, glyph, icon)
             } else ActionFrame()
             buttons.add(SidebarIconBounds(icon, bounds, native.accent,
                 foregroundBounds = if (icon == SidebarIcon.Avatar) followBounds else null,
                 avatarOpeningBounds = avatarOpening,
-                mask = if (icon.isActionGlyph) nativeGlyphMask(icon, glyph, native.showNative) else null))
+                showNative = native.showNative))
             region.union(bounds.left, bounds.top, bounds.right, bounds.bottom)
-            if (icon.replacesGlyph && !native.showNative) activeGlyphs.add(glyph)
+            if (buttons.last().replacesNative) activeGlyphs.add(glyph)
         }
         if (buttons.any { it.icon == SidebarIcon.Avatar } && followBounds != null) {
             // Keep the carrier large enough for the cutout, while the cutout itself
@@ -345,17 +351,21 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
         current.placeSidebar(region, buttons)
         current.setPresentationVisible(true)
         val ready = current.view.isShown && current.view.width > 0 && current.view.height > 0
+        tracePresentation(ready)
         diagnosticSummary = "${diagnosticSummary.substringBefore(" placed=")} placed=${buttons.size} ready=$ready " +
             "paneVisibility=${current.view.visibility} paneBounds=${current.bounds()?.toShortString() ?: "-"}"
         val iterator = hiddenGlyphs.iterator()
         while (iterator.hasNext()) {
             val (glyph, alpha) = iterator.next()
-            if (glyph !in activeGlyphs || !ready) {
+            val icon = targets.firstOrNull { it.glyph === glyph }?.icon
+            if (glyph !in activeGlyphs || !ready || icon == null || !current.hasDrawnSidebarIcon(icon)) {
                 if (glyph.transitionAlpha == 0f) glyph.transitionAlpha = alpha
                 iterator.remove()
             }
         }
         if (ready) for (glyph in activeGlyphs) {
+            val icon = targets.firstOrNull { it.glyph === glyph }?.icon ?: continue
+            if (!current.hasDrawnSidebarIcon(icon)) continue
             if (glyph.transitionAlpha > 0f) {
                 hiddenGlyphs[glyph] = glyph.transitionAlpha
                 glyph.transitionAlpha = 0f
@@ -381,6 +391,15 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
         syncPlacement()
     }
 
+    private fun tracePresentation(shown: Boolean) {
+        val ownerId = owner?.let(System::identityHashCode) ?: 0
+        if (ownerId == tracedOwner && targets.size == tracedTargets && shown == tracedShown) return
+        tracedOwner = ownerId
+        tracedTargets = targets.size
+        tracedShown = shown
+        HostTrace.record(activity, TraceKind.SIDEBAR_STATE, "-", ownerId, targets.size, shown.traceValue())
+    }
+
     fun close() {
         closePane()
         restoreHiddenControls()
@@ -397,13 +416,14 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
         followButton = null
         targets = emptyList()
         nativeIconFrames.clear()
-        nativeMasks.clear()
         activeGlyphs.clear()
+        tracePresentation(false)
     }
 
     private fun hidePane() {
         restoreGlyphs()
         pane?.setPresentationVisible(false)
+        tracePresentation(false)
     }
 
     private fun applyHiddenControls(nodes: List<View>, settings: ModuleSettings.Appearance) {
@@ -505,68 +525,62 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
 
     private data class ActionFrame(val accent: Int = 0, val showNative: Boolean = false)
 
-    private class NativeMask(val drawable: Drawable, val state: Drawable?, val progress: Int,
-        val mask: SidebarGlyphMask?)
-
-    private val nativeMasks = java.util.WeakHashMap<View, NativeMask>()
-
-    private fun nativeGlyphMask(icon: SidebarIcon, glyph: View, freeze: Boolean): SidebarGlyphMask? {
-        val image = glyph as? ImageView ?: return null
-        val drawable = image.drawable ?: return null
-        val before = nativeMasks[image]
-        if (freeze && before != null) return before.mask
-        val (_, getProgress) = animationMethods.getOrPut(image.javaClass) {
-            val methods = image.javaClass.methods
-            methods.firstOrNull { it.name == "isAnimating" && it.parameterCount == 0 } to
-                methods.firstOrNull { it.name == "getProgress" && it.parameterCount == 0 }
+    private fun actionPlacement(control: View, glyph: View, container: View, density: Float): ActionPlacement? {
+        targetMatrix.reset()
+        glyph.transformMatrixToGlobal(targetMatrix)
+        targetMatrix.postConcat(inverse)
+        targetPoint[0] = glyph.width / 2f
+        targetPoint[1] = glyph.height / 2f
+        targetMatrix.mapPoints(targetPoint)
+        val centerX = targetPoint[0]
+        val centerY = targetPoint[1]
+        var row = control
+        var labelTop: Float? = null
+        for (candidate in generateSequence(control) { it.parent as? View }.take(3)) {
+            if (candidate === container || candidate.width > container.rootView.width / 3 ||
+                candidate.height > 120f * density || targets.any { it.control !== control && it.control.isInside(candidate) }) break
+            if (candidate === control.parent && control.top == 0 && candidate.width == control.width &&
+                candidate.height > control.height) row = candidate
+            val top = countTop(candidate, glyph, centerX) ?: continue
+            row = candidate
+            labelTop = top
+            break
         }
-        val progress = getProgress?.let { runCatching { (it.invoke(image) as? Number)?.toFloat() }.getOrNull() }
-        val step = progress?.let { (it * 40).toInt() } ?: -1
-        val state: Drawable? = drawable.current
-        if (before != null && before.drawable === drawable && before.state === state && before.progress == step) {
-            return before.mask
-        }
-        val mask = captureGlyphMask(icon, drawable)
-        nativeMasks[image] = NativeMask(drawable, state, step, mask)
-        return mask
+        targetMatrix.reset()
+        row.transformMatrixToGlobal(targetMatrix)
+        targetMatrix.postConcat(inverse)
+        val rowBounds = RectF(0f, 0f, row.width.toFloat(), row.height.toFloat())
+        targetMatrix.mapRect(rowBounds)
+        val capacity = SidebarActionGeometry.capacity(rowBounds.width(), rowBounds.height(), rowBounds.top,
+            labelTop, density) ?: return null
+        return ActionPlacement(rowBounds, centerX, centerY, labelTop, capacity)
     }
 
-    private fun captureGlyphMask(icon: SidebarIcon, drawable: Drawable): SidebarGlyphMask? = runCatching {
-        val bounds = drawable.copyBounds()
-        if (bounds.isEmpty) return@runCatching null
-        val longest = maxOf(bounds.width(), bounds.height())
-        val side = longest.coerceIn(48, 192)
-        val scale = side.toFloat() / longest
-        val body = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(body)
-        canvas.translate((side - bounds.width() * scale) / 2f, (side - bounds.height() * scale) / 2f)
-        canvas.scale(scale, scale)
-        canvas.translate(-bounds.left.toFloat(), -bounds.top.toFloat())
-        drawable.draw(canvas)
-        val pixels = IntArray(side * side)
-        body.getPixels(pixels, 0, side, 0, 0, side, side)
-        val alpha = IntArray(pixels.size) { ((Color.alpha(pixels[it]) - 64) * 255 / 191).coerceIn(0, 255) }
-        val covered = alpha.count { it > 127 }
-        if (covered < pixels.size / 25 || covered > pixels.size * 9 / 10) return@runCatching null
-        val radius = (side / 32).coerceAtLeast(1)
-        val rim = IntArray(alpha.size) { index ->
-            var inner = alpha[index]
-            for (dy in -1..1) for (dx in -1..1) {
-                val x = index % side + dx * radius
-                val y = index / side + dy * radius
-                inner = minOf(inner, if (x in 0 until side && y in 0 until side) alpha[y * side + x] else 0)
+    private fun countTop(control: View, glyph: View, centerX: Float): Float? {
+        var nearest: Float? = null
+        targetMatrix.reset()
+        control.transformMatrixToGlobal(targetMatrix)
+        targetMatrix.postConcat(inverse)
+        targetBox.set(0f, 0f, control.width.toFloat(), control.height.toFloat())
+        targetMatrix.mapRect(targetBox)
+        val minimumTop = targetBox.top + targetBox.height() * .3f
+        fun visit(view: View) {
+            if (view === glyph || !view.isShown || view.width <= 0 || view.height <= 0) return
+            if (view is TextView && view.text.isNotBlank()) {
+                targetMatrix.reset()
+                view.transformMatrixToGlobal(targetMatrix)
+                targetMatrix.postConcat(inverse)
+                targetBox.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
+                targetMatrix.mapRect(targetBox)
+                val tolerance = 12f * control.resources.displayMetrics.density
+                if (targetBox.top > minimumTop && centerX >= targetBox.left - tolerance && centerX <= targetBox.right + tolerance) {
+                    nearest = nearest?.let { minOf(it, targetBox.top) } ?: targetBox.top
+                }
             }
-            Color.argb(alpha[index] - inner, 255, 255, 255)
+            if (view is ViewGroup) for (index in 0 until view.childCount) visit(view.getChildAt(index))
         }
-        body.setPixels(IntArray(alpha.size) { Color.argb(alpha[it], 255, 255, 255) }, 0, side, 0, 0, side, side)
-        SidebarGlyphMask(icon, body, Bitmap.createBitmap(rim, side, side, Bitmap.Config.ARGB_8888))
-    }.getOrNull()
-
-    /** Visible size of the native glyph before applying the user's common scale. */
-    private fun nativeGlyphSide(glyph: View, density: Float): Float {
-        val bounds = (glyph as? ImageView)?.drawable?.copyBounds()
-        if (bounds != null && !bounds.isEmpty) return minOf(bounds.width(), bounds.height()).toFloat()
-        return minOf(glyph.width, glyph.height) + 1f * density
+        visit(control)
+        return nearest
     }
 
     private fun nativeActionFrame(control: View, glyph: View, icon: SidebarIcon): ActionFrame {

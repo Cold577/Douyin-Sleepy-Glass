@@ -71,6 +71,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -133,7 +134,6 @@ val CompactBottomControlSize = 44.dp
 val NavigationBarSurfaceHeight = 58.dp
 
 private val ExpandedNavigationIconSize = 28.dp
-private val ExpandedNavigationItemHeight = 50.dp
 private val ExpandedNavigationItemMinWidth = 75.dp
 private val NavigationItemIconClearance = 4.dp
 
@@ -233,6 +233,19 @@ private fun Modifier.navigationContentPadding(vertical: () -> Dp): Modifier = la
     val inset = vertical().roundToPx().coerceIn(0, constraints.maxHeight / 2)
     val placeable = measurable.measure(constraints.offset(vertical = -2 * inset))
     layout(placeable.width, constraints.maxHeight) { placeable.placeRelative(0, inset) }
+}
+
+internal fun Modifier.fitNavigationContentHeight(): Modifier = layout { measurable, constraints ->
+    val content = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+    val height = constraints.constrainHeight(content.height)
+    val top = (height - content.height) / 2
+    layout(content.width, height) {
+        if (content.height <= height) content.placeRelative(0, top)
+        else content.placeRelativeWithLayer(0, top) {
+            scaleX = height.toFloat() / content.height
+            scaleY = scaleX
+        }
+    }
 }
 
 private fun morphSurfaceWidthPx(
@@ -381,11 +394,12 @@ fun <T> GlasmioNavigationBar(
     ) {
         val density = LocalDensity.current
         val fullWidthPx = constraints.maxWidth.toFloat()
+        val expandedHeightPx = constraints.maxHeight.toFloat()
+        val expandedHeight = with(density) { expandedHeightPx.toDp() }
         val compactWidthPx = with(density) { compactSize.toPx() }
-        val compactInsetPx = with(density) { (NavigationBarSurfaceHeight - compactSize).toPx() / 2f }
-        val expandedHeightPx = with(density) { NavigationBarSurfaceHeight.toPx() }
+        val compactInsetPx = (expandedHeightPx - compactWidthPx) / 2f
         val surfaceGeometry = remember(
-            compactProgress, fullWidthPx, compactWidthPx, expandedHeightPx, compactInsetPx, density, compactSize,
+            compactProgress, fullWidthPx, compactWidthPx, expandedHeightPx, compactInsetPx,
         ) {
             derivedStateOf {
                 val progress = compactProgress.value
@@ -393,9 +407,7 @@ fun <T> GlasmioNavigationBar(
                 NavigationSurfaceGeometry(
                     layoutSize = Size(
                         lerp(fullWidthPx, compactWidthPx, layoutProgress),
-                        with(density) {
-                            androidx.compose.ui.unit.lerp(NavigationBarSurfaceHeight, compactSize, layoutProgress).toPx()
-                        },
+                        lerp(expandedHeightPx, compactWidthPx, layoutProgress),
                     ),
                     visualSize = Size(
                         lerp(fullWidthPx, compactWidthPx, progress).coerceAtLeast(1f),
@@ -440,7 +452,8 @@ fun <T> GlasmioNavigationBar(
         val expandedTabWidthPx = expandedTabs.widthPx
         val labelMaxWidth = expandedTabs.labelMaxWidth(tabItems.size, density)
         val compactInnerWidthPx = (compactWidthPx - paddingPx * 2f).coerceAtLeast(1f)
-        val indicatorHeightPx = with(density) { ExpandedNavigationItemHeight.toPx() }
+        val indicatorHeight = (expandedHeight - 8.dp).coerceAtLeast(1.dp)
+        val indicatorHeightPx = with(density) { indicatorHeight.toPx() }
         val currentExpandedTabs = rememberUpdatedState(expandedTabs)
         val currentFullWidthPx = rememberUpdatedState(fullWidthPx)
         val currentPaddingPx = rememberUpdatedState(paddingPx)
@@ -536,7 +549,7 @@ fun <T> GlasmioNavigationBar(
             derivedStateOf { compactIndicatorVisibility(compactState.value) }
         }
         val indicatorSizeModifier = remember(
-            compactState, selectionMotion, compactInnerWidthPx, compactWidthPx, compactSize,
+            compactState, selectionMotion, compactInnerWidthPx, compactWidthPx, compactSize, indicatorHeight,
         ) {
             Modifier.layout { measurable, constraints ->
                 val progress = compactState.value
@@ -544,7 +557,7 @@ fun <T> GlasmioNavigationBar(
                 val width = constraints.constrainWidth((if (settled) compactWidthPx else
                     lerp(selectionMotion.widthPx, compactInnerWidthPx, progress)).roundToInt())
                 val height = constraints.constrainHeight((if (settled) compactSize else
-                    androidx.compose.ui.unit.lerp(ExpandedNavigationItemHeight, compactSize - 8.dp, progress)).roundToPx())
+                    androidx.compose.ui.unit.lerp(indicatorHeight, compactSize - 8.dp, progress)).roundToPx())
                 val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(width, height))
                 layout(width, height) { placeable.placeRelative(0, 0) }
             }
@@ -604,7 +617,7 @@ fun <T> GlasmioNavigationBar(
         }
         val pressProgressState = selectionMotion.pressProgressState
         val expandedWidth = fullWidthPx / density.density
-        val platterLength = if (compactMode) compactSize.value else maxOf(expandedWidth, NavigationBarSurfaceHeight.value)
+        val platterLength = if (compactMode) compactSize.value else maxOf(expandedWidth, expandedHeight.value)
         val flexSpringProgress = if (platterLength < 120f) 0f else ((platterLength - 44f) / 116f).coerceIn(0f, 1f)
         val puffPressSpring = remember(flexSpringProgress) {
             val response = .262 + (.314 - .262) * flexSpringProgress
@@ -653,22 +666,20 @@ fun <T> GlasmioNavigationBar(
         val lensSourceAccentModifier = remember(lensSourceAccentFilter) {
             Modifier.graphicsLayer(colorFilter = lensSourceAccentFilter)
         }
-        val visibleTabContentScale = remember {
-            { 1f }
-        }
-        val lensSourceTabContentScale = remember(selectionPressProgressState, compactState) {
+        val visibleTabContentScale = LocalLiquidTabScale.current
+        val lensSourceTabContentScale = remember(selectionPressProgressState, visibleTabContentScale) {
             {
-                lerp(1f, 1.16f, selectionPressProgressState.value)
+                visibleTabContentScale() * lerp(1f, 1.16f, selectionPressProgressState.value)
             }
         }
         val selectedContentLateScaleProvider: () -> Float = remember {
             { 1f }
         }
-        val panelPressScale = remember(platterPuff, compactProgress, expandedWidth, compactSize) {
+        val panelPressScale = remember(platterPuff, compactProgress, expandedWidth, expandedHeight, compactSize) {
             derivedStateOf {
                 navigationPlatterPressScale(
                     expandedWidth = expandedWidth,
-                    expandedHeight = NavigationBarSurfaceHeight.value,
+                    expandedHeight = expandedHeight.value,
                     compactSize = compactSize.value,
                     compactProgress = compactProgress.value,
                     pressProgress = platterPuff.value,
@@ -775,15 +786,15 @@ fun <T> GlasmioNavigationBar(
                 if (drawContext.graphicsLayer === tabsBackdrop.graphicsLayer) drawContent()
             }
         }
-        val hiddenSourceSizeModifier = remember(compactState, fullWidthPx, compactWidthPx, compactSize, density) {
+        val hiddenSourceSizeModifier = remember(compactState, fullWidthPx, compactWidthPx, expandedHeightPx) {
             Modifier.layout { measurable, constraints ->
                 val progress = compactState.value
                 val width = constraints.constrainWidth(
                     morphSurfaceWidthPx(fullWidthPx, compactWidthPx, progress).roundToInt(),
                 )
                 val height = constraints.constrainHeight(lerp(
-                    NavigationBarSurfaceHeight.toPx(),
-                    compactSize.toPx(),
+                    expandedHeightPx,
+                    compactWidthPx,
                     progress,
                 ).roundToInt())
                 val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(width, height))
@@ -1220,7 +1231,8 @@ private fun <T> FullTabContent(
                                     val contentScale = scale()
                                     scaleX = contentScale
                                     scaleY = contentScale
-                                },
+                                }
+                                .fitNavigationContentHeight(),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
@@ -1483,7 +1495,8 @@ internal fun <T> BoxScope.MorphingSelectedNavigationItem(
         Column(
             modifier = Modifier
                 .then(selectedTabWidthModifier)
-                .fillMaxHeight(),
+                .fillMaxHeight()
+                .fitNavigationContentHeight(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {

@@ -16,10 +16,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.*
@@ -32,8 +32,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -64,12 +66,17 @@ import com.lingion.sleepy.ui.component.liquidglass.*
 import kotlin.math.roundToInt
 
 /** The extra room around the glass is for rendering, not for starting gestures. */
-private class DockTouchCarrier(context: Context) : FrameLayout(context) {
+private class DockTouchCarrier(context: Context, private val keepGesture: Boolean, private val acceptsDown: () -> Boolean) : FrameLayout(context) {
     val hitBounds = RectF()
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN && !hitBounds.contains(event.x, event.y)) return false
-        return super.dispatchTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && (!acceptsDown() || !hitBounds.contains(event.x, event.y))) return false
+        val handled = super.dispatchTouchEvent(event)
+        if (keepGesture) when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> if (handled) parent?.requestDisallowInterceptTouchEvent(true)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> parent?.requestDisallowInterceptTouchEvent(false)
+        }
+        return handled
     }
 }
 
@@ -117,7 +124,8 @@ private class PaneContext(activity: Activity) : ContextWrapper(activity) {
 internal class GlassPane(val container: FrameLayout, activity: Activity, val name: String, insertIndex: Int = 0,
     private val separate: Boolean = false, val appearance: PaneAppearance = PaneAppearance(),
     private val nativePress: HostDockPress? = null, private val sampleOwner: View? = null,
-    initialLightweight: Boolean = false, private val fillCommentContainer: Boolean = name == "comment-sheet") {
+    initialLightweight: Boolean = false, private val fillCommentContainer: Boolean = name == "comment-sheet",
+    private val preserveNativeFills: Boolean = false, private val navigationDark: State<Boolean>? = null) {
     private val owner = PaneOwner()
     private val image = mutableStateOf<ImageBitmap?>(null)
     private val lightweight = mutableStateOf(initialLightweight)
@@ -130,11 +138,15 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     private val commentDark = mutableStateOf(false)
     private val drawer = mutableStateOf<List<ChannelAction>?>(null)
     private val sidebarButtons = mutableStateOf<List<SidebarIconBounds>>(emptyList())
+    private val drawnSidebarIcons = HashMap<SidebarIcon, SidebarIconBounds>(4)
+    val requiresBackdrop: Boolean
+        get() = name != FEED_SIDEBAR_PANE || sidebarButtons.value.any { !it.icon.isActionGlyph }
     private val backgrounds = LinkedHashMap<View, Drawable>()
     private var visible = false
     private var closed = false
     private var resumed = true
     private var presentationVisible = true
+    private var dockDrawn = false
     // Side glyphs share the host's coordinates. Only interactive
     // Docks need a window-level carrier for their expanding lens and shadow.
     private val renderHost = if (name == "top-menu" || name == "top-search" || name == "channel-drawer" || name == "comment-sheet" || name.startsWith("profile-top-") ||
@@ -166,9 +178,12 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         clipToPadding = false
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         visibility = View.INVISIBLE
-        setContent { PaneMaterial(image, appearance.dark, separate, dock, settings, drawer, sidebarButtons, name, nativePress, lightweight.value, commentDark.value) }
+        setContent { PaneMaterial(image, navigationDark ?: appearance.dark, navigationDark != null,
+            separate, dock, settings, drawer, sidebarButtons, name, nativePress,
+            lightweight.value, commentDark.value, ::sidebarIconDrawn, ::dockContentDrawn) }
     }
-    private val touchCarrier = if (name == "bottom" || name == "top-channels") DockTouchCarrier(activity).apply {
+    private val touchCarrier = if (name == "bottom" || name == "top-channels") DockTouchCarrier(activity, name == "bottom",
+        acceptsDown = { name != "bottom" || isDockPlaced() }).apply {
         tag = "sleepy-independent-pane-$name-carrier"
         addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
     } else null
@@ -177,6 +192,10 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     init {
         try {
             owner.resume()
+            if (name == "bottom") view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(view: View) = Unit
+                override fun onViewDetachedFromWindow(view: View) { dockDrawn = false }
+            })
             // The native bar wraps its children. Render in the window's fixed-size host so
             // optical overflow cannot enlarge its measurement or be cut by its ancestors.
             check(container.height > 0) { "Wait for the native bar to be measured" }
@@ -186,8 +205,7 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
             ) else FrameLayout.LayoutParams(container.width, container.height)
             renderHost.addView(positionedView, index, size)
             syncPlacement()
-            // Home host owns the pane lifetime, independently of a player's first frame.
-            accept(if (name == "comment-sheet") null else Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).apply {
+            accept(if (name == "comment-sheet" || name == "bottom" || name == FEED_SIDEBAR_PANE) null else Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).apply {
                 eraseColor(appearance.baseColor)
             })
         } catch (failure: Throwable) {
@@ -220,10 +238,30 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     }
 
     fun containsDockTouch(screenX: Float, screenY: Float): Boolean {
-        val carrier = touchCarrier?.takeIf { it.isShown } ?: return false
+        if (name == "bottom" && !isDockPlaced()) return false
+        val carrier = touchCarrier?.takeIf { it.isShown && view.isShown } ?: return false
         val screenOrigin = IntArray(2)
         carrier.getLocationOnScreen(screenOrigin)
         return carrier.hitBounds.contains(screenX - screenOrigin[0], screenY - screenOrigin[1])
+    }
+
+    fun isDockPlaced(): Boolean = dockDrawn && view.isShown && view.isLaidOut && view.width > 0 && view.height > 0
+
+    private fun dockContentDrawn() {
+        if (closed || dockDrawn || !view.isShown || dock.value == null) return
+        dockDrawn = true
+        renderHost.postInvalidateOnAnimation()
+    }
+
+    fun dockReadiness(): Int = when {
+        closed -> 0
+        !resumed -> 1
+        !presentationVisible -> 2
+        dock.value == null -> 3
+        !view.isShown -> 4
+        !view.isLaidOut || view.width <= 0 || view.height <= 0 -> 5
+        !dockDrawn -> 6
+        else -> 7
     }
 
     fun bodyBounds(): Rect = RectF(region).let { rect ->
@@ -268,24 +306,44 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
         val next = buttons.map { it.relativeTo(origin) }
         // The host scan runs several times per second. Do not invalidate Compose
         // when the native controls and their global geometry have not moved.
-        if (sidebarButtons.value == next && region == bounds) return
-        sidebarButtons.value = next
-        place(bounds)
+        if (sidebarButtons.value != next || region != bounds) {
+            drawnSidebarIcons.entries.removeAll { it.value !in next }
+            sidebarButtons.value = next
+            region = Rect(bounds)
+        }
+        syncPlacement()
     }
+
+    private fun sidebarIconDrawn(button: SidebarIconBounds) {
+        if (closed || sidebarButtons.value.none { it == button }) return
+        if (drawnSidebarIcons.put(button.icon, button) != button) {
+            container.postInvalidateOnAnimation()
+        }
+    }
+
+    fun hasDrawnSidebarIcon(icon: SidebarIcon): Boolean = drawnSidebarIcons[icon]?.let { drawn ->
+        drawn.replacesNative && sidebarButtons.value.any { it == drawn }
+    } == true
 
     /** Anchor geometry and optical recording bounds are deliberately separate. */
     fun syncPlacement() {
         if (closed) return
-        val hasContent = (name != "bottom" && name != "top-channels") || dock.value != null
-        var shown = hasContent && presentationVisible && resumed && visible && container.isShown && container.getGlobalVisibleRect(visiblePixels)
+        val hasContent = when (name) {
+            "bottom" -> dock.value != null
+            FEED_SIDEBAR_PANE -> sidebarButtons.value.isNotEmpty()
+            "top-channels" -> visible && dock.value != null
+            else -> visible
+        }
+        var shown = hasContent && presentationVisible && resumed && container.isShown && container.getGlobalVisibleRect(visiblePixels)
         var ancestor: View? = container
         while (shown && ancestor != null) {
             if (ancestor.alpha <= 0f && !(name == "top-channels" && ancestor === container)) shown = false
             ancestor = ancestor.parent as? View
         }
+        if (!shown && name == "bottom" && view.visibility == View.VISIBLE) restoreNativeFills()
         view.visibility = if (shown) View.VISIBLE else View.INVISIBLE
         touchCarrier?.visibility = view.visibility
-        if (fillCommentContainer) return
+        if (fillCommentContainer || !shown && name == "bottom") return
         if (!separate && dock.value != null) region.set(0, 0, container.width, container.height)
         val rect = placementRect.apply { set(region) }
         fitBottomDock(rect)
@@ -317,7 +375,10 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     fun setDock(spec: PaneDockSpec?) {
         if (closed || dock.value == spec) return
         dock.value = spec
-        if (spec == null && name == "bottom") restoreNativeFills()
+        if (spec == null && name == "bottom") {
+            dockDrawn = false
+            restoreNativeFills()
+        }
         view.importantForAccessibility = if (spec == null) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             else View.IMPORTANT_FOR_ACCESSIBILITY_YES
         if (!separate) {
@@ -327,7 +388,8 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     }
 
     fun refreshNativeFills() {
-        if (name == "bottom" && dock.value == null) return
+        if (preserveNativeFills) return
+        if (name == "bottom" && !isDockPlaced()) return
         // Article controls replace their exact mask leaves. The surrounding page keeps its own background.
         if (name.startsWith("article-glass") || name.startsWith("profile-top-") || name.startsWith("top-") ||
             name == FEED_SIDEBAR_PANE || name == "comment-sheet") return
@@ -389,20 +451,32 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     }
 
     fun suspendPane() {
-        if (closed) return
+        if (closed || !resumed) return
         resumed = false
         syncPlacement()
         owner.pause()
     }
-    fun resumePane() { if (!closed) { resumed = true; owner.resume(); syncPlacement() } }
+    fun resumePane() {
+        if (closed || resumed) return
+        owner.resume()
+        resumed = true
+        syncPlacement()
+    }
 
     fun reset() {
         if (closed) return
+        if (name == FEED_SIDEBAR_PANE && !requiresBackdrop) {
+            clearBackdrop()
+            return
+        }
         if (visible) visibleResets++
+        dockDrawn = false
         view.visibility = View.INVISIBLE
+        touchCarrier?.visibility = View.INVISIBLE
         restoreNativeFills()
         visible = false
         image.value = null
+        drawnSidebarIcons.clear()
         lastBitmap = null // Published bitmaps are released by Compose/GC, never recycled while GPU may use them.
     }
 
@@ -413,67 +487,71 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
 
     fun close() {
         if (closed) return
-        reset()
-        closed = true
-        view.disposeComposition()
-        (positionedView.parent as? ViewGroup)?.removeView(positionedView)
-        owner.destroy()
+        try {
+            reset()
+        } finally {
+            closed = true
+            try {
+                view.disposeComposition()
+            } finally {
+                try { (positionedView.parent as? ViewGroup)?.removeView(positionedView) } finally { owner.destroy() }
+            }
+        }
     }
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.SidebarNativeGlyph(mask: SidebarGlyphMask, accent: Int,
-    backdrop: io.github.neoruaa.glasmio.glass.render.Backdrop, lightweightTint: Color) {
-    val body = remember(mask) { mask.body.asImageBitmap() }
-    val rim = remember(mask) { mask.rim.asImageBitmap() }
-    val glyphShape = remember(mask) { SidebarIconShape(mask.icon) }
-    Box(Modifier.matchParentSize()
-        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
-            drawImage(body, dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1),
-                size.height.roundToInt().coerceAtLeast(1)), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
-        }) {
-        ModuleGlasmioSurface(modifier = Modifier.matchParentSize(), backdrop = backdrop,
-            shape = { glyphShape },
-            material = NavigationGlassMaterial.RegularSmall, lightweightTint = lightweightTint,
-            navigationSurfaceColor = if (accent == 0) null else Color(accent).copy(alpha = .52f))
-    }
-    Canvas(Modifier.matchParentSize()) {
-        val target = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1))
-        val filter = androidx.compose.ui.graphics.ColorFilter.tint(if (accent == 0) Color.White else Color(accent))
-        drawImage(body, dstSize = target, alpha = .22f, colorFilter = filter)
-        drawImage(rim, dstSize = target, alpha = .72f, colorFilter = filter)
-    }
+private fun androidx.compose.foundation.layout.BoxScope.SidebarVectorGlyph(icon: SidebarIcon, accent: Int, onDrawn: () -> Unit) {
+    val shape = remember(icon) { SidebarIconShape(icon) }
+    Box(Modifier.matchParentSize().drawWithCache {
+        val inset = .4.dp.toPx()
+        val path = Path()
+        path.addPath(
+            shape.contourPath(
+                androidx.compose.ui.geometry.Size((size.width - inset * 2).coerceAtLeast(0f),
+                    (size.height - inset * 2).coerceAtLeast(0f)), density
+            ),
+            androidx.compose.ui.geometry.Offset(inset, inset),
+        )
+        val tint = if (accent == 0) Color(0xFF30363D) else Color(accent)
+        val fill = Brush.verticalGradient(listOf(tint.copy(alpha = .49f), tint.copy(alpha = .43f)), endY = size.height)
+        val rim = Brush.verticalGradient(listOf(Color.White.copy(alpha = .62f), Color.White.copy(alpha = .33f)), endY = size.height)
+        val width = .55.dp.toPx()
+        onDrawBehind {
+            drawPath(path, fill)
+            drawPath(path, rim, style = Stroke(width))
+            onDrawn()
+        }
+    })
 }
 
 @Composable
-private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separate: Boolean,
+private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, sharedNavigationTone: Boolean, separate: Boolean,
     dock: State<PaneDockSpec?>, settings: State<ModuleSettings.Appearance>,
     drawer: State<List<ChannelAction>?>, sidebarButtons: State<List<SidebarIconBounds>>, name: String,
-    nativePress: HostDockPress?, lightweight: Boolean, commentDark: Boolean) {
+    nativePress: HostDockPress?, lightweight: Boolean, commentDark: Boolean, sidebarIconDrawn: (SidebarIconBounds) -> Unit,
+    dockDrawn: () -> Unit) {
     val signal = remember { BackdropContentSignal() }
-    // Custom recording draws source pixels into the backdrop ONLY; the empty leaf is transparent.
+    val options = settings.value.options
+    val color = remember(options) { GlassColorChoice.from(options) }
+    val tint = rememberUpdatedState(color.backdropTint)
     val record: ContentDrawScope.() -> Unit = remember(image) {
         {
             image.value?.let { frame ->
                 drawImage(frame, dstSize = IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1)))
             }
+            tint.value?.let { drawRect(it) }
         }
     }
     val backdrop = rememberLayerBackdrop(onDraw = record)
     val sampled = remember(backdrop) { backdrop.withContentSignal(signal) }
-    val options = settings.value.options
-    val isDark = when {
-        name == "comment-sheet" -> commentDark
-        settings.value.option("material_mode") == "dark" -> true
-        settings.value.option("material_mode") == "light" -> false
-        name == "bottom" || name == "channel-drawer" -> dark.value
-        else -> true
+    val isDark = color.isDark {
+        when {
+            name == "comment-sheet" -> commentDark
+            sharedNavigationTone || name == "bottom" || name == "channel-drawer" -> dark.value
+            else -> true
+        }
     }
-    // Preserve Glasmio's semantic accent and content roles. Glass surfaces adapt
-    // the ordinary foreground to their local backdrop while the selected accent
-    // remains the native blue unless the user explicitly overrides it.
     val colors = remember(isDark) { glasmioColorScheme(isDark) }
     val material = remember(isDark, options, separate, name) {
         (when {
@@ -483,31 +561,33 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
         }).configured(options)
     }
     val platterShape = remember { DockPlatterShape() }
-    val flatTint = translucentTint(isDark, .28f)
+    val flatTint = color.fixedTint(.50f) ?: translucentTint(isDark, .28f)
     GlasmioTheme(
         isDark = isDark,
         colorScheme = colors,
         appearance = GlassAppearance(
             reduceTransparency = lightweight,
             liquidGlassEnabled = !lightweight,
-            adaptiveColorScheme = name != "comment-sheet",
+            adaptiveColorScheme = color.adaptive && !sharedNavigationTone && name != "comment-sheet",
         ),
     ) {
+        CompositionLocalProvider(LocalGlassOptions provides options, LocalModuleDark provides isDark,
+            LocalLightweightGlass provides lightweight) {
         Box(Modifier.fillMaxSize()) {
-        if (!lightweight && (name != "comment-sheet" || CommentFinish.from(options).samplesBackdrop)) {
+        val samplesBackdrop = when (name) {
+            FEED_SIDEBAR_PANE -> sidebarButtons.value.any { !it.icon.isActionGlyph }
+            "comment-sheet" -> CommentFinish.from(options).samplesBackdrop
+            else -> true
+        }
+        if (!lightweight && samplesBackdrop) {
             Box(Modifier.fillMaxSize().graphicsLayer().notifyBackdropDraw(signal).layerBackdrop(backdrop))
         }
         val spec = dock.value
         if (name == FEED_SIDEBAR_PANE) {
-            // The sidebar pane owns its own material locals. Without them the compact
-            // icon surfaces fall back to Glasmio's opaque reduceTransparency fill.
-            CompositionLocalProvider(
-                LocalModuleDark provides isDark,
-                LocalLightweightGlass provides lightweight,
-            ) {
                 val density = LocalDensity.current
                 val lightweightTint = Color.White.copy(alpha = if (isDark) .24f else .30f)
-                sidebarButtons.value.forEach { (icon, button, accent, foreground, avatarOpening, mask) ->
+                sidebarButtons.value.forEach { sidebarButton ->
+                    val (icon, button, accent, foreground, avatarOpening, showNative) = sidebarButton
                     key(icon) {
                         val cutoutPath = remember(foreground, avatarOpening, button.topLeft) {
                             val cutouts = listOfNotNull(foreground, avatarOpening)
@@ -527,24 +607,22 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                                     clipPath(cutoutPath, ClipOp.Difference) { this@drawWithContent.drawContent() }
                             }
                         ) {
-                            // A thin ring reads from its refracted edge alone. A solid glyph needs
-                            // the control-lens body and its shadow, otherwise the shape disappears
-                            // into the feed behind it and the icon looks unrendered.
-                            // Every glyph here is a compact surface, so all take RegularSmall: the
-                            // pane is measured to the union of the buttons with no optical room, and
-                            // Medium's 24dp/0.6 shadow cannot fit, which read as a dark band on the
-                            // edge of each icon.
-                            if (mask != null) SidebarNativeGlyph(mask, accent, sampled, lightweightTint)
+                            if (icon.isActionGlyph && !showNative) {
+                                SidebarVectorGlyph(icon, accent) { sidebarIconDrawn(sidebarButton) }
+                            } else if (!icon.isActionGlyph) {
+                                val shape = remember(icon) { NavigationGlassOutlineShape(SidebarIconShape(icon)) }
+                                ModuleGlasmioSurface(Modifier.matchParentSize(), sampled, { shape },
+                                    NavigationGlassMaterial.RegularSmall, lightweightTint = lightweightTint,
+                                    lightweightRimAlpha = .52f)
+                            }
                         }
                     }
                 }
-            }
         } else if (name == "channel-drawer") {
             ChannelDrawerContent(drawer.value.orEmpty(), sampled, isDark, lightweight, options)
         } else if (spec != null) MaterialTheme(colorScheme = colors.copy(
             secondaryContainer = colors.onSurface.copy(alpha = .075f))) {
-            CompositionLocalProvider(LocalModuleDark provides isDark, LocalSettingsControlBackdrop provides sampled,
-                LocalGlassOptions provides options, LocalLightweightGlass provides lightweight) {
+            CompositionLocalProvider(LocalSettingsControlBackdrop provides sampled) {
                 if (spec.compact && (spec.items.size == 1 || spec.onDrawer != null && settings.value.topMode != "collapsed")) {
                     val single = spec.items.size == 1
                     val drawerSize = if (single) TopChannelGeometry.SINGLE_DRAWER_DP else GlasmioDockGeometry.TOP_SURFACE_HEIGHT_DP
@@ -576,13 +654,16 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                             top = true,
                             onWindowSwipe = spec.onWindowSwipe)
                     }
-                } else Box(Modifier.fillMaxSize().padding(DOCK_OPTICAL_OVERFLOW_DP.dp), contentAlignment = Alignment.Center) {
+                } else Box(Modifier.fillMaxSize().padding(DOCK_OPTICAL_OVERFLOW_DP.dp).drawWithContent {
+                    drawContent()
+                    if (size.width > 0f && size.height > 0f) dockDrawn()
+                }, contentAlignment = Alignment.Center) {
                     HostBottomDock(spec, settings.value, sampled, lightweight, Modifier.fillMaxWidth())
                 }
             }
         } else if (name == "comment-sheet") {
             val hasBackdrop by remember(image) { derivedStateOf { image.value != null } }
-            CommentSheetSurface(sampled, settings.value.options, commentDark, hasBackdrop && !lightweight)
+            CommentSheetSurface(sampled, settings.value.options, isDark, hasBackdrop && !lightweight)
         } else if (!separate) {
             ModuleGlasmioSurface(Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 2.dp),
                 sampled, { platterShape }, NavigationGlassMaterial.RegularLarge)
@@ -623,6 +704,7 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, separ
                     scaleY = scale
                 })
         }
+    }
     }
     }
 }

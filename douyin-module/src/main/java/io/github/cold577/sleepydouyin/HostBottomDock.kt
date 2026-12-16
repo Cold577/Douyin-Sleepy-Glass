@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -19,23 +20,20 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import io.github.neoruaa.glasmio.glass.BottomNavigationContact
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.icons.GlasmioIconResolver
 import io.github.neoruaa.glasmio.icons.LocalGlasmioIconResolver
 import io.github.neoruaa.glasmio.icons.SfSymbol
+import io.github.neoruaa.glasmio.ui.CompactBottomControlIconSize
 import io.github.neoruaa.glasmio.ui.CompactBottomControlSize
 import io.github.neoruaa.glasmio.ui.GlasmioNavigationBar
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import io.github.neoruaa.glasmio.ui.LocalLiquidTabScale
-import io.github.neoruaa.glasmio.ui.NavigationBarSurfaceHeight
 
 internal const val DOCK_EDGE_MARGIN_DP = 20f
 internal const val DOCK_BOTTOM_GAP_DP = 8f
@@ -69,7 +67,7 @@ internal fun HostBottomDock(spec: PaneDockSpec, appearance: ModuleSettings.Appea
             spec.onPublish?.let { action ->
                 val isProfile = spec.publishLabel == "个人主页"
                 add(HostDockAccessory(ModuleDockItem(spec.publishLabel, if (isProfile) 6 else 7,
-                    showLabel = false, iconSize = 21f), action, selected = spec.publishSelected,
+                    showLabel = false, iconSize = CompactBottomControlIconSize.value), action, selected = spec.publishSelected,
                     navigation = isProfile, artwork = appearance.dockArtwork))
             }
         }
@@ -95,7 +93,7 @@ internal fun HostBottomDock(spec: PaneDockSpec, appearance: ModuleSettings.Appea
             HostDockActionGroup(accessories, height, backdrop, joinContact = !lightweight, elementScale = iconScale)
         }
     }
-    val accent = if (appearance.flag("selected_accent")) LayoutOptions.accent(appearance.options) else null
+    val accent = LayoutOptions.hostNavigationAccent(appearance.options, LocalModuleDark.current)
     NavigationGlassPalette(accent) {
         if (lightweight) Row(modifier, verticalAlignment = Alignment.CenterVertically, content = row)
         else BottomNavigationContact(backdrop, modifier, content = row)
@@ -148,7 +146,7 @@ private fun HostGlasmioTabs(items: List<ModuleDockItem>, selected: Int, onSelect
                     if (haptics && index != selected) LiquidGlassHaptics.selectionClick(view)
                     onSelect(index)
                 }, onExpand = {}, compactProgress = restProgress, compactSize = CompactBottomControlSize,
-                backdrop = backdrop, modifier = Modifier.fillMaxWidth().hostNavigationHeight(height),
+                backdrop = backdrop, modifier = Modifier.fillMaxWidth().height(height.dp),
                 onItemIconBoundsChanged = if (badgeIndices.isEmpty()) null else { index, bounds ->
                     if (index in badgeIndices && badges[index] != bounds) badges[index] = bounds
                 })
@@ -161,20 +159,6 @@ private fun HostGlasmioTabs(items: List<ModuleDockItem>, selected: Int, onSelect
                     if (dot.x.isFinite() && dot.y.isFinite()) drawCircle(Color(0xFFE93451), 3.dp.toPx(), dot)
                 }
             }
-        }
-    }
-}
-
-private fun Modifier.hostNavigationHeight(height: Float): Modifier = layout { measurable, constraints ->
-    val naturalHeight = NavigationBarSurfaceHeight.roundToPx()
-    val targetHeight = constraints.constrainHeight(height.dp.roundToPx())
-    val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth, naturalHeight))
-    layout(placeable.width, targetHeight) {
-        val offset = (targetHeight - naturalHeight) / 2
-        if (targetHeight == naturalHeight) placeable.place(0, offset)
-        else placeable.placeWithLayer(0, offset) {
-            scaleY = targetHeight.toFloat() / naturalHeight
-            clip = false
         }
     }
 }

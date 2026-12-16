@@ -11,25 +11,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent {
-            SleepyModuleApp { dark ->
-                WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = !dark
-                    isAppearanceLightNavigationBars = !dark
-                }
-            }
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
         }
+        setContent { SleepyModuleApp() }
     }
     override fun onResume() {
         super.onResume()
         ModuleSettings.exposeSettingsToHost(this)
         FrameworkSettingsPublisher.start(application)
         FrameworkSettingsPublisher.refresh()
-        window.decorView.post {
-            if (!isDestroyed && hasWindowFocus()) {
-                glassFrameRate.apply()
-            }
-        }
+        glassFrameRate.apply()
     }
     override fun onDestroy() {
         glassFrameRate.restore()
@@ -41,6 +34,6 @@ class MainActivity : ComponentActivity() {
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) glassFrameRate.apply() else glassFrameRate.restore()
+        if (hasFocus) glassFrameRate.reassert()
     }
 }

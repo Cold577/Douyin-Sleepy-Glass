@@ -42,6 +42,8 @@ internal fun CommentSheetSurface(backdrop: Backdrop, options: Map<String, String
     val view = LocalView.current
     val density = LocalDensity.current
     val finish = CommentFinish.from(options)
+    val color = remember(options) { GlassColorChoice.from(options) }
+    fun sheetTint(alpha: Float) = color.fixedTint(alpha) ?: translucentTint(dark, alpha)
     val opacity = LayoutOptions.number(options, "comment_opacity", 0, 100) / 100f
     val windowHeight = with(density) { view.rootView.height.toDp() }
     val windowWidth = with(density) { view.rootView.width.toDp() }
@@ -66,14 +68,14 @@ internal fun CommentSheetSurface(backdrop: Backdrop, options: Map<String, String
         }
         val surface = Modifier.fillMaxSize().padding(horizontal = sideInset)
         when {
-            finish == CommentFinish.Opaque -> Box(surface.background(translucentTint(dark, 1f), shape))
-            finish == CommentFinish.Translucent -> Box(surface.background(translucentTint(dark, opacity), shape))
+            finish == CommentFinish.Opaque -> Box(surface.background(sheetTint(1f), shape))
+            finish == CommentFinish.Translucent -> Box(surface.background(sheetTint(opacity), shape))
             !hasBackdrop -> {
                 // Keep the native page visible while a first backdrop frame is
                 // unavailable. A strong fallback reads as the gray opaque sheet
                 // seen during full-screen expansion and hides the source content.
                 val fallbackOpacity = if (finish == CommentFinish.Frosted) maxOf(opacity, .28f) else .24f
-                Box(surface.background(translucentTint(dark, fallbackOpacity), shape))
+                Box(surface.background(sheetTint(fallbackOpacity), shape))
             }
             finish == CommentFinish.Liquid -> GlasmioSheetSurface(
                 modifier = surface,
@@ -85,7 +87,7 @@ internal fun CommentSheetSurface(backdrop: Backdrop, options: Map<String, String
             else -> {
                 val shadows = rememberNavigationInnerShadows(enabled = true, renderScale = .5f)
                 val blur = LayoutOptions.number(options, "comment_blur", 0, 30).dp
-                val tint = translucentTint(dark, opacity)
+                val tint = sheetTint(opacity)
                 Box(surface.navigationGlassBackground(
                     backdrop = backdrop,
                     shape = { shape },

@@ -89,11 +89,12 @@ internal class FeedCommentAppearance(
                     ?.let { Color.luminance(it) > .5f }
             }
             .firstOrNull()
-        val dark = when {
+        val hostDark = when {
             nativeColor != null && Color.alpha(nativeColor) > 128 -> Color.luminance(nativeColor) < .5f
             textDark != null -> textDark
             else -> resolved.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         }
+        val dark = GlassColorChoice.from(settings.options).isDark { hostDark }
         val composer = resolveComposer(nodes, resolved)
         val host = composer?.let { findSharedHost(resolved, it.root) } ?: resolved
         composerRoot = composer?.root
@@ -138,7 +139,7 @@ internal class FeedCommentAppearance(
             composerGlass.attach(composer.root, composer.surrounds, composer.field, composer.input, darkSheet)
             idsState = "composer=${composer.root.id}/edit=${composer.input?.id ?: 0}/field=${composer.field?.id ?: 0}"
         }
-        if (darkSheet) applyTextColors(nodes, resolved, composer?.root)
+        if (darkSheet || hostDark) applyTextColors(nodes, resolved, composer?.root, darkSheet)
         else restoreTextColors()
         val bounds = Rect()
         resolved.getGlobalVisibleRect(bounds)
@@ -148,7 +149,7 @@ internal class FeedCommentAppearance(
             "ids=$headerId/$sheetId/$idsState " +
             "bounds=${bounds.toShortString()} size=${resolved.width}x${resolved.height} " +
             "background=$backgroundType composer=${composer != null} pane=${pane != null} " +
-            "translucent=true whiteText=${originalColors.size}"
+            "translucent=true styledText=${originalColors.size}"
     }
 
     fun contains(screenX: Float, screenY: Float): Boolean =
@@ -254,7 +255,9 @@ internal class FeedCommentAppearance(
         return null
     }
 
-    private fun applyTextColors(nodes: List<View>, panel: View, composer: View?) {
+    private fun applyTextColors(nodes: List<View>, panel: View, composer: View?, dark: Boolean) {
+        val targetText = if (dark) WHITE_TEXT else DARK_TEXT
+        val targetHint = if (dark) WHITE_HINT else DARK_HINT
         fun inPanel(view: View) = generateSequence(view) { it.parent as? View }.any { it === panel || it === composer }
         val stored = originalColors.entries.iterator()
         while (stored.hasNext()) {
@@ -270,13 +273,13 @@ internal class FeedCommentAppearance(
             val previous = originalColors[node]
             val text = node.textColors
             val hint = (node as? EditText)?.hintTextColors
-            if (text === WHITE_TEXT && (hint == null || hint === WHITE_HINT)) continue
+            if (text === targetText && (hint == null || hint === targetHint)) continue
             originalColors[node] = TextColors(
-                if (text === WHITE_TEXT) previous?.text else text,
-                if (hint === WHITE_HINT || hint == null) previous?.hint else hint,
+                if (text === WHITE_TEXT || text === DARK_TEXT) previous?.text else text,
+                if (hint === WHITE_HINT || hint === DARK_HINT || hint == null) previous?.hint else hint,
             )
-            if (text !== WHITE_TEXT) node.setTextColor(WHITE_TEXT)
-            if (hint != null && hint !== WHITE_HINT) node.setHintTextColor(WHITE_HINT)
+            if (text !== targetText) node.setTextColor(targetText)
+            if (hint != null && hint !== targetHint) node.setHintTextColor(targetHint)
         }
     }
 
@@ -286,8 +289,8 @@ internal class FeedCommentAppearance(
     }
 
     private fun restoreTextColors(view: TextView, colors: TextColors) {
-        if (view.textColors === WHITE_TEXT) colors.text?.let(view::setTextColor)
-        if (view.hintTextColors === WHITE_HINT) colors.hint?.let(view::setHintTextColor)
+        if (view.textColors === WHITE_TEXT || view.textColors === DARK_TEXT) colors.text?.let(view::setTextColor)
+        if (view.hintTextColors === WHITE_HINT || view.hintTextColors === DARK_HINT) colors.hint?.let(view::setHintTextColor)
     }
 
     private fun resolveTarget(nodes: List<View>): FrameLayout? {
@@ -348,6 +351,8 @@ internal class FeedCommentAppearance(
 
         val WHITE_TEXT = ColorStateList(arrayOf(intArrayOf()), intArrayOf(Color.WHITE))
         val WHITE_HINT = ColorStateList(arrayOf(intArrayOf()), intArrayOf(0xfff2f2f2.toInt()))
+        val DARK_TEXT = ColorStateList.valueOf(0xff242424.toInt())
+        val DARK_HINT = ColorStateList.valueOf(0xff4d4d4d.toInt())
     }
 
     private var idsState = "composer=-1/edit=-1/field=-1"

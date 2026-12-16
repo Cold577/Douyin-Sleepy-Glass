@@ -8,10 +8,9 @@ internal interface HostGlassAdapter {
     fun pause()
     fun onWindowFocus(focused: Boolean) { if (focused) resume() else pause() }
     fun close()
-    fun setChatVisible(visible: Boolean) {}
+    fun setChatViews(views: List<View>) {}
     fun pulse(changed: Boolean = false) {}
     fun stopBurst() {}
-    fun settleDockSwitch() {}
     fun touch(event: MotionEvent): Boolean = false
     fun consumeActionClick(view: View): Boolean = false
 }

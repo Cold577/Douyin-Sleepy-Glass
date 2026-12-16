@@ -6,6 +6,9 @@ package io.github.cold577.sleepydouyin
  */
 internal object DouyinCompatibility {
     data class Build(val name: String, val code: Long, val note: String)
+    enum class AttachMode(val reportValue: String) { Mapped("mapped"), BottomLayout("bottom-layout"), Native("native") }
+
+    private val versionPattern = Regex("41\\.([0-3])(?:\\.[0-9]+){0,2}")
 
     val adaptedBuilds = listOf(
         Build("41.3.0", 410301L, "41.3.0/410301 resource table inspected; device attachment and feature behavior pending."),
@@ -14,9 +17,22 @@ internal object DouyinCompatibility {
         Build("41.0.0", 410000L, "保留原有适配。"),
     )
 
-    fun is413Family(version: String?): Boolean = version != null && version.matches(Regex("41\\.3(?:\\.\\d+)?"))
+    private fun family(version: String?): String? = version?.let { versionPattern.matchEntire(it)?.groupValues?.get(1) }
 
-    fun supports(version: String?): Boolean = is413Family(version) || adaptedBuilds.any { it.name == version }
+    fun supports(version: String?): Boolean = family(version) != null
+
+    fun canReuseProfile(version: String?, profileVersion: String?): Boolean {
+        val requested = family(version) ?: return false
+        val detected = family(profileVersion) ?: return false
+        return requested == detected || requested == "3" && detected == "2"
+    }
+
+    fun attachmentMode(version: String?, matchedProfile: Boolean, homeActivity: Boolean): AttachMode = when {
+        !supports(version) -> AttachMode.Native
+        matchedProfile -> AttachMode.Mapped
+        homeActivity -> AttachMode.BottomLayout
+        else -> AttachMode.Native
+    }
 
     fun includes(host: InstalledHost): Boolean = adaptedBuilds.any { it.name == host.name && it.code == host.code }
 
@@ -26,7 +42,7 @@ internal object DouyinCompatibility {
         host == null -> "待安装"
         connected -> "当前版本已回报接入"
         includes(host) -> "已适配此版本 · 等待接入报告"
-        supports(host.name) -> "同版本的其他构建 · 待确认"
+        supports(host.name) -> "候选小版本 · 等待接入报告"
         else -> "此版本尚未适配"
     }
 }

@@ -1,7 +1,9 @@
 package io.github.cold577.sleepydouyin
 
 import android.app.Activity
+import android.app.Dialog
 import android.graphics.Rect
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -10,6 +12,8 @@ import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.view.MotionEvent
+import android.view.Window
+import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.TextView
 import io.github.libxposed.api.XposedModule
@@ -26,9 +30,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class DouyinModule : XposedModule() {
     private val adapters = WeakHashMap<Activity, HostGlassAdapter>()
-    private var reportedAttach = false
-    private val frameRates = WeakHashMap<Activity, GlassFrameRate>()
-    private val activeChats = WeakHashMap<Any, WeakReference<Activity>>()
+    private var reportedAttach: Pair<DouyinCompatibility.AttachMode, String>? = null
+    private val frameRates = WeakHashMap<View, GlassFrameRate>()
+    private data class ChatView(val activity: WeakReference<Activity>, val view: WeakReference<View>)
+    private val activeChats = WeakHashMap<Any, ChatView>()
     private val hookedCallbacks = ConcurrentHashMap.newKeySet<Method>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val playerPostPending = AtomicBoolean()
@@ -38,7 +43,7 @@ class DouyinModule : XposedModule() {
     private var commentMotionHookAttempted = false
 
     override fun onPackageReady(param: XposedModuleInterface.PackageReadyParam) {
-        if (param.packageName != TARGET || !param.isFirstPackage || !installed.compareAndSet(false, true)) return
+        if (param.packageName != TARGET || !installed.compareAndSet(false, true)) return
         runCatching {
             HostAppearanceReader.connectFramework(getRemotePreferences(FrameworkSettingsPacket.GROUP))
         }.onFailure { log(Log.WARN, TAG, "framework settings listener unavailable", it) }
@@ -66,20 +71,43 @@ class DouyinModule : XposedModule() {
             log(Log.WARN, TAG, "player event registration unavailable; initial samples only", it)
         }
         runCatching {
-            GlassFrameRate.hookViewRateVotes { method ->
+            if (Build.VERSION.SDK_INT >= 35) {
+                val method = View::class.java.getMethod("setRequestedFrameRate", Float::class.javaPrimitiveType)
                 hook(method).intercept { chain ->
                     val view = chain.thisObject as? View
-                    val activity = view?.context as? Activity
-                    if (view == null || activity == null || !frameRates.contains(activity)) {
+                    if (view == null || !view.isAttachedToWindow || Looper.myLooper() != Looper.getMainLooper()) {
                         return@intercept chain.proceed()
                     }
-                    runCatching {
-                        frameRates[activity]?.apply()
-                    }.onFailure { log(Log.WARN, TAG, "host frame-rate vote reassert failed", it) }
-                    chain.proceed()
+                    val requested = chain.args[0] as Float
+                    val replacement = frameRates[view.rootView]?.overrideViewVote(view, requested)
+                    if (replacement == null) chain.proceed() else chain.proceed(arrayOf<Any>(replacement))
                 }
             }
         }.onFailure { log(Log.WARN, TAG, "host per-view frame-rate interception unavailable", it) }
+        runCatching {
+            hook(Window::class.java.getMethod("setAttributes", WindowManager.LayoutParams::class.java)).intercept { chain ->
+                val result = chain.proceed()
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    val decor = (chain.thisObject as? Window)?.peekDecorView()
+                    frameRates[decor]?.reassert()
+                }
+                result
+            }
+        }.onFailure { log(Log.WARN, TAG, "window frame-rate change observation unavailable", it) }
+        runCatching {
+            hook(Dialog::class.java.getMethod("show")).intercept { chain ->
+                val result = chain.proceed()
+                val dialog = chain.thisObject as? Dialog
+                if (dialog != null && dialog.isShowing && dialog.context.packageName == TARGET) {
+                    requestWindowRate(dialog.window, restoreOnDetach = true)
+                }
+                result
+            }
+            hook(Dialog::class.java.getDeclaredMethod("onStop")).intercept { chain ->
+                restoreWindowRate((chain.thisObject as? Dialog)?.window)
+                chain.proceed()
+            }
+        }.onFailure { log(Log.WARN, TAG, "dialog frame-rate observation unavailable", it) }
         runCatching {
             val presenter = Class.forName("com.ss.android.ugc.aweme.feed.search_article.nativecard.LongArticleMiniAppCardPresenter", false, param.classLoader)
             val getView = presenter.getMethod("getView")
@@ -107,59 +135,34 @@ class DouyinModule : XposedModule() {
         hook(Activity::class.java.getDeclaredMethod("onResume")).intercept { chain ->
             val result = chain.proceed()
             val activity = chain.thisObject as? Activity
-            if (activity?.packageName == TARGET) runCatching {
-                frameRates.getOrPut(activity) { GlassFrameRate(activity.window) }.apply()
-            }.onFailure { log(Log.WARN, TAG, "window frame-rate request unavailable", it) }
-            if (activity != null && activity.javaClass.name in HOME_ACTIVITIES) {
-                runCatching {
-                    val host = activity.packageManager.getPackageInfo(TARGET, 0)
-                    val resources = activity.window.decorView.resources
-                    val accepted = DouyinCompatibility.supports(host.versionName) && HostResources.compatible(resources, host.versionName)
-                    if (!reportedAttach) {
-                        reportedAttach = true
-                        ModuleSettings.reportAttach(activity, host, HostResources.describe(resources), accepted,
-                            frameworkName, resolver?.contractSummary() ?: "resolver unavailable")
-                    }
-                    if (accepted) {
-                        if (host.longVersionCode == 410301L && host.versionName == "41.3.0" &&
-                            activity.javaClass.name != ArticleGlassAdapter.ACTIVITY && !commentMotionHookAttempted) {
-                            commentMotionHookAttempted = true
-                            runCatching { hookCommentVideoMotion(param.classLoader) }
-                        }
-                        if (host.longVersionCode == 410301L && host.versionName == "41.3.0" &&
-                            HostResources.matches(resources, "41.3.0") && activity.javaClass.name != ArticleGlassAdapter.ACTIVITY &&
-                            !collectStateHookAttempted) {
-                            collectStateHookAttempted = true
-                            runCatching { hookNativeCollectState(param.classLoader) }
-                                .onFailure { log(Log.WARN, TAG, "native collect state unavailable", it) }
-                        }
-                        adapters.getOrPut(activity) {
-                            if (activity.javaClass.name == ArticleGlassAdapter.ACTIVITY) ArticleGlassAdapter(activity, ::reportRuntime)
-                            else DouyinAdapter(activity, frameworkName, resolver, nativeCollectStates::get, ::reportRuntime)
-                        }.also { it.setChatVisible(activeChats.values.any { owner -> owner.get() === activity }) }.resume()
-                    } else log(Log.WARN, TAG,
-                        "unrecognized target version=${host.versionName} code=${host.longVersionCode}; " +
-                            HostResources.describe(resources) + "; native UI retained")
-                }.onFailure { log(Log.ERROR, TAG, "adapter attach failed; native UI retained", it) }
-                val weak = WeakReference(activity)
-                for (delay in longArrayOf(700L, 2400L, 5500L)) {
-                    Handler(Looper.getMainLooper()).postDelayed({
-                        val current = weak.get()
-                        if (current != null && !current.isFinishing && !current.isDestroyed && current.hasWindowFocus() &&
-                            HostAppearanceReader.last?.options?.get("feed_layout_diagnostics") == "true") {
-                            runCatching { dumpContract(current) }.onFailure {
-                                log(Log.ERROR, TAG, "contract scan failed", it)
-                            }
-                        }
-                    }, delay)
+            if (activity?.packageName == TARGET) {
+                HostTrace.start(activity)
+                HostTrace.record(activity, TraceKind.ACTIVITY_RESUME, activity.javaClass.name)
+                requestWindowRate(activity.window)
+                if (activity.isHostHome() || activity.javaClass.name in HOME_ACTIVITIES) {
+                    attachHome(activity, resolver, param.classLoader)
                 }
             }
             result
         }
+        runCatching {
+            hook(Activity::class.java.getDeclaredMethod("onPostResume")).intercept { chain ->
+                val result = chain.proceed()
+                val activity = chain.thisObject as? Activity
+                if (activity?.packageName == TARGET && activity.isHostHome() && activity !in adapters) {
+                    attachHome(activity, resolver, param.classLoader)
+                }
+                result
+            }
+        }.onFailure { log(Log.WARN, TAG, "post-resume adapter observation unavailable", it) }
         hook(Activity::class.java.getDeclaredMethod("onPause")).intercept { chain ->
             val activity = chain.thisObject as? Activity
-            runCatching { frameRates[activity]?.restore() }
-            runCatching { adapters[activity]?.pause() }.onFailure { log(Log.ERROR, TAG, "adapter pause failed", it) }
+            if (activity?.packageName == TARGET) HostTrace.record(activity, TraceKind.ACTIVITY_PAUSE, activity.javaClass.name)
+            restoreWindowRate(activity?.window)
+            runCatching { adapters[activity]?.pause() }.onFailure {
+                if (activity != null) HostTrace.error(activity, TraceKind.ADAPTER_PAUSE_ERROR, it)
+                log(Log.ERROR, TAG, "adapter pause failed", it)
+            }
             chain.proceed()
         }
         hook(Activity::class.java.getDeclaredMethod("dispatchTouchEvent", MotionEvent::class.java)).intercept { chain ->
@@ -172,31 +175,120 @@ class DouyinModule : XposedModule() {
         }
         hook(View::class.java.getDeclaredMethod("performClick")).intercept { chain ->
             val view = chain.thisObject as? View
-                val adapter = view?.let { owner ->
-                    runCatching { adapters.entries.firstOrNull { entry -> entry.key === owner } }.getOrNull()
-                }?.value
-            val suppressed = adapter != null && adapter.consumeActionClick(view)
-            if (suppressed) adapter?.settleDockSwitch()
-            if (suppressed) true else chain.proceed()
+            if (view == null || Looper.myLooper() != Looper.getMainLooper()) return@intercept chain.proceed()
+            val root = view.rootView
+            val adapter = adapters.entries.firstOrNull { it.key.window.peekDecorView() === root }?.value
+            if (adapter?.consumeActionClick(view) == true) true else chain.proceed()
         }
         hook(Activity::class.java.getDeclaredMethod("onDestroy")).intercept { chain ->
             val activity = chain.thisObject as? Activity
-            runCatching { frameRates.remove(activity)?.restore() }
+            if (activity?.packageName == TARGET) HostTrace.record(activity, TraceKind.ACTIVITY_DESTROY, activity.javaClass.name)
+            restoreWindowRate(activity?.window)
             runCatching { adapters.remove(activity)?.close() }.onFailure { log(Log.ERROR, TAG, "adapter cleanup failed", it) }
             chain.proceed()
         }
         hook(Activity::class.java.getDeclaredMethod("onWindowFocusChanged", Boolean::class.javaPrimitiveType)).intercept { chain ->
             val result = chain.proceed()
             val activity = chain.thisObject as? Activity
-            if (activity?.packageName == TARGET) runCatching {
-                if (chain.args[0] == true) frameRates.getOrPut(activity) { GlassFrameRate(activity.window) }.apply()
-                else frameRates[activity]?.restore()
-            }.onFailure { log(Log.WARN, TAG, "window frame-rate transition unavailable", it) }
+            if (activity?.packageName == TARGET) {
+                HostTrace.record(activity, TraceKind.FOCUS, activity.javaClass.name, (chain.args[0] == true).traceValue())
+            }
+            if (chain.args[0] == true) frameRates[activity?.window?.peekDecorView()]?.reassert()
             runCatching {
                 adapters[activity]?.onWindowFocus(chain.args[0] == true)
-            }.onFailure { log(Log.ERROR, TAG, "adapter focus transition failed", it) }
+            }.onFailure {
+                if (activity != null) HostTrace.error(activity,
+                    if (chain.args[0] == true) TraceKind.ADAPTER_RESUME_ERROR else TraceKind.ADAPTER_PAUSE_ERROR, it)
+                log(Log.ERROR, TAG, "adapter focus transition failed", it)
+            }
             result
         }
+    }
+
+    private fun Activity.isHostHome(): Boolean = generateSequence<Class<*>>(javaClass) { it.superclass }.any { it.name == MAIN }
+
+    private fun chatViews(activity: Activity): List<View> = activeChats.values.mapNotNull { chat ->
+        chat.view.get().takeIf { chat.activity.get() === activity }
+    }
+
+    private fun attachHome(activity: Activity, resolver: VideoSurfaceResolver?, loader: ClassLoader) {
+        adapters[activity]?.let { adapter ->
+            runCatching {
+                adapter.setChatViews(chatViews(activity))
+                adapter.resume()
+            }.onFailure {
+                HostTrace.error(activity, TraceKind.ADAPTER_RESUME_ERROR, it)
+                log(Log.ERROR, TAG, "adapter resume failed", it)
+            }
+            return
+        }
+        runCatching {
+            val host = activity.packageManager.getPackageInfo(TARGET, 0)
+            val resources = activity.window.decorView.resources
+            val article = activity.javaClass.name == ArticleGlassAdapter.ACTIVITY
+            val splash = activity.javaClass.name == SPLASH
+            val mapped = DouyinCompatibility.supports(host.versionName) && HostResources.compatible(resources, host.versionName)
+            val mode = DouyinCompatibility.attachmentMode(host.versionName, mapped, activity.isHostHome())
+            val summary = HostResources.describe(resources)
+            val decision = mode to summary
+            if (!splash && !article && reportedAttach != decision) {
+                val outcome = ModuleSettings.reportAttach(activity, host, summary, mode,
+                    frameworkName, resolver?.contractSummary() ?: "resolver unavailable")
+                if (outcome == "ok") reportedAttach = decision
+                else log(Log.WARN, TAG, "adapter decision report failed: $outcome")
+            }
+            if (mode == DouyinCompatibility.AttachMode.Native) {
+                log(Log.WARN, TAG, "unrecognized target version=${host.versionName} code=${host.longVersionCode}; $summary")
+                return@runCatching
+            }
+            val exact413 = mode == DouyinCompatibility.AttachMode.Mapped && host.longVersionCode == 410301L &&
+                host.versionName == "41.3.0" && HostResources.matches(resources, "41.3.0") && !article && !splash
+            if (exact413 && !commentMotionHookAttempted) {
+                commentMotionHookAttempted = true
+                runCatching { hookCommentVideoMotion(loader) }
+            }
+            if (exact413 && !collectStateHookAttempted) {
+                collectStateHookAttempted = true
+                runCatching { hookNativeCollectState(loader) }
+                    .onFailure { log(Log.WARN, TAG, "native collect state unavailable", it) }
+            }
+            adapters.getOrPut(activity) {
+                if (article) ArticleGlassAdapter(activity, ::reportRuntime)
+                else if (mode == DouyinCompatibility.AttachMode.Mapped) {
+                    DouyinAdapter(activity, frameworkName, resolver, nativeCollectStates::get, ::reportRuntime)
+                } else {
+                    DouyinAdapter(activity, frameworkName, null, { null }, ::reportRuntime, bottomLayoutOnly = true)
+                }
+            }.also { it.setChatViews(chatViews(activity)) }.resume()
+        }.onFailure { log(Log.ERROR, TAG, "adapter attach failed; native UI retained", it) }
+        if (activity.javaClass.name != SPLASH) {
+            val weak = WeakReference(activity)
+            for (delay in longArrayOf(700L, 2400L, 5500L)) {
+                mainHandler.postDelayed({
+                    val current = weak.get()
+                    if (current != null && !current.isFinishing && !current.isDestroyed && current.hasWindowFocus() &&
+                        HostAppearanceReader.last?.options?.get("feed_layout_diagnostics") == "true") {
+                        runCatching { dumpContract(current) }.onFailure {
+                            log(Log.ERROR, TAG, "contract scan failed", it)
+                        }
+                    }
+                }, delay)
+            }
+        }
+    }
+
+    private fun requestWindowRate(window: Window?, restoreOnDetach: Boolean = false) {
+        if (window == null || Looper.myLooper() != Looper.getMainLooper()) return
+        runCatching {
+            frameRates.getOrPut(window.decorView) {
+                GlassFrameRate(window, onDetached = if (restoreOnDetach) ({ restoreWindowRate(window) }) else null)
+            }.apply()
+        }.onFailure { log(Log.WARN, TAG, "window frame-rate request unavailable", it) }
+    }
+
+    private fun restoreWindowRate(window: Window?) {
+        if (Looper.myLooper() != Looper.getMainLooper()) return
+        runCatching { frameRates.remove(window?.peekDecorView())?.restore() }
     }
 
     private fun reportRuntime(message: String) {
@@ -206,6 +298,7 @@ class DouyinModule : XposedModule() {
     private fun hookChatLifecycle(loader: ClassLoader) {
         val type = Class.forName("com.ss.android.ugc.aweme.im.business.chat.root.RipsChatRoomFragment", false, loader)
         val getActivity = type.getMethod("getActivity")
+        val getView = type.getMethod("getView")
         for (name in listOf("onStart", "onStop")) {
             val method = type.getDeclaredMethod(name)
             hook(method).intercept { chain ->
@@ -213,10 +306,14 @@ class DouyinModule : XposedModule() {
                 val activity = if (fragment != null) runCatching { getActivity.invoke(fragment) as? Activity }.getOrNull() else null
                 val result = chain.proceed()
                 if (fragment != null) runCatching {
-                    if (name == "onStart" && activity != null) activeChats[fragment] = WeakReference(activity)
-                    val previous = if (name == "onStop") activeChats.remove(fragment)?.get() else null
+                    val previous = activeChats.remove(fragment)?.activity?.get()
+                    if (name == "onStart" && activity != null) {
+                        (getView.invoke(fragment) as? View)?.let { view ->
+                            activeChats[fragment] = ChatView(WeakReference(activity), WeakReference(view))
+                        }
+                    }
                     val owner = activity ?: previous
-                    if (owner != null) adapters[owner]?.setChatVisible(activeChats.values.any { it.get() === owner })
+                    if (owner != null) adapters[owner]?.setChatViews(chatViews(owner))
                 }.onFailure { log(Log.WARN, TAG, "chat visibility transition unavailable", it) }
                 result
             }
@@ -301,6 +398,7 @@ class DouyinModule : XposedModule() {
                     if (playerPostPending.compareAndSet(false, true)) mainHandler.post {
                         playerPostPending.set(false)
                         val changed = sourceChangePending.getAndSet(false)
+                        if (changed) frameRates.values.forEach { it.reassert() }
                         for (adapter in adapters.values.toList()) runCatching {
                             adapter.pulse(changed)
                         }.onFailure { log(Log.WARN, TAG, "source event handling failed", it) }
@@ -400,7 +498,8 @@ class DouyinModule : XposedModule() {
     companion object {
         const val TARGET = "com.ss.android.ugc.aweme"
         const val MAIN = "com.ss.android.ugc.aweme.main.MainActivity"
-        private val HOME_ACTIVITIES = setOf(MAIN, "com.ss.android.ugc.aweme.splash.SplashActivity", ArticleGlassAdapter.ACTIVITY)
+        private const val SPLASH = "com.ss.android.ugc.aweme.splash.SplashActivity"
+        private val HOME_ACTIVITIES = setOf(SPLASH, ArticleGlassAdapter.ACTIVITY)
         const val TAG = "SleepyDouyin"
         private val installed = AtomicBoolean(false)
         private val FRAME_REQUEST_EVENTS = setOf("onPlayProgressChange", "onPlaying", "onResumePlay", "onRenderFirstFrame", "onRenderFirstFrameFromResume", "onSeekEnd")
