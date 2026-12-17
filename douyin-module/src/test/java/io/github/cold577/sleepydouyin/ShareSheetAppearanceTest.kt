@@ -114,4 +114,11 @@ class ShareSheetAppearanceTest {
         assertNull(shareNeutralLightness(0xfffe2c55.toInt(), dark = true))
         assertNull(shareNeutralLightness(0xfffe2c55.toInt(), dark = false))
     }
+
+    @Test
+    fun darkShareChipsKeepKnownDarkIconsOnAHigherContrastFill() {
+        assertEquals(0xffa4a4ab.toInt(), shareActionChipTone(0xff202028.toInt()))
+        assertEquals(0xff424249.toInt(), shareActionChipTone(0xffefeff2.toInt()))
+        assertEquals(0xffb8b8bf.toInt(), shareActionChipTone(null))
+    }
 }

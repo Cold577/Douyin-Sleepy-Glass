@@ -69,6 +69,8 @@ internal fun chooseShareRows(bands: List<ShareRowBand>, allowOneUnknown: Boolean
 }
 
 internal object ShareSheetAppearance {
+    const val COMMENT_ACTION_FRAGMENT = "com.ss.android.ugc.aweme.comment.ui.longpress.CommentLongPressDialogFragment"
+    private const val COMMENT_ACTION_LIST = "com.ss.android.ugc.aweme.sharer.panelmodel.view.WrapSizeLinearLayout"
     private const val DIRECT = "com.ss.android.ugc.aweme.im.share.aweme.only.sharepanel.ui.SharePanelDialog"
     private const val PLATFORM = "com.ss.android.ugc.aweme.shareplatform.ui.CommonShareDialogPanel"
     private const val DYNAMIC = "com.ss.android.ugc.aweme.refactor.main.share.improve.DynamicShareDialog"
@@ -81,17 +83,17 @@ internal object ShareSheetAppearance {
     private data class Row(val view: View, val band: ShareRowBand, val type: String)
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
-    fun install(dialog: Dialog, hostActivity: Activity?, resolver: VideoSurfaceResolver?) {
+    fun install(dialog: Dialog, hostActivity: Activity?, resolver: VideoSurfaceResolver?, commentAction: Boolean = false) {
         val type = dialog.javaClass.name
         val known = type == DIRECT || type == PLATFORM || type == DYNAMIC
         val shareDialog = type.startsWith("com.ss.android.ugc.aweme.") && type.contains("share", ignoreCase = true)
-        if (!known && !shareDialog && generateSequence<Class<*>>(dialog.javaClass) { it.superclass }
+        if (!commentAction && !known && !shareDialog && generateSequence<Class<*>>(dialog.javaClass) { it.superclass }
                 .none { it.name == BOTTOM_SHEET }) return
         val window = dialog.window ?: return
         val root = window.peekDecorView() ?: return
         val viewport = window.windowManager.currentWindowMetrics.bounds
         if (viewport.width() >= viewport.height()) return
-        Probe(dialog, root, viewport.width(), viewport.height(), known, hostActivity, resolver).start()
+        Probe(dialog, root, viewport.width(), viewport.height(), known, hostActivity, resolver, commentAction).start()
     }
 
     private class Probe(
@@ -102,6 +104,7 @@ internal object ShareSheetAppearance {
         private val known: Boolean,
         private val hostActivity: Activity?,
         private val resolver: VideoSurfaceResolver?,
+        private val commentAction: Boolean,
     ) : ViewTreeObserver.OnPreDrawListener, View.OnAttachStateChangeListener, Runnable {
         private var result = Result.NOT_ATTACHED
         private var counts = intArrayOf(0, 0, 0)
@@ -143,11 +146,19 @@ internal object ShareSheetAppearance {
                 if (dividerId != 0 && root.findViewById<View>(dividerId)?.getGlobalVisibleRect(bounds) == true) bounds.centerY()
                 else null
             } else null
-            val (contactIndex, actionIndex) = chooseShareRows(rows.map { it.band }, known, divider) ?: return
+            val contacts: View
+            val actions: View
+            if (commentAction) {
+                actions = findCommentActions(root, width) ?: return
+                contacts = rows.singleOrNull { it.band.role == ShareRowRole.CONTACTS }?.view
+                    ?: rows.singleOrNull { it.band.role == ShareRowRole.OTHER }?.view ?: return
+            } else {
+                val (contactIndex, actionIndex) = chooseShareRows(rows.map { it.band }, known, divider) ?: return
+                contacts = rows[contactIndex].view
+                actions = rows[actionIndex].view
+            }
             result = Result.NO_SURFACE
-            val contacts = rows[contactIndex].view
-            val actions = rows[actionIndex].view
-            val actionParents = parents(actions).toSet()
+            val actionParents = generateSequence(actions) { it.parent as? View }.toSet()
             val candidates = parents(contacts).takeWhile { it !== root && it.id != android.R.id.content }
                 .filter { view -> view in actionParents && isPortraitShareSheet(view.width, view.height, width, height) }
                 .toList()
@@ -157,7 +168,8 @@ internal object ShareSheetAppearance {
             val nested = candidates.takeWhile { it !== surface }.filter {
                 it.background != null && it.width >= surface.width * .90f && it.height >= surface.height * .75f
             }
-            if (surface.background is SharePlatterDrawable || apply(dialog, surface, nested, contacts, actions, hostActivity, resolver)) {
+            if (surface.background is SharePlatterDrawable ||
+                apply(dialog, surface, nested, contacts, actions, hostActivity, resolver, commentAction)) {
                 result = Result.APPLIED
                 finish()
             } else {
@@ -194,8 +206,19 @@ internal object ShareSheetAppearance {
 
     private fun parents(view: View) = generateSequence(view.parent as? View) { it.parent as? View }
 
+    private fun findCommentActions(root: View, width: Int): View? {
+        val queue = ArrayDeque<View>().apply { add(root) }
+        repeat(240) {
+            val view = queue.removeFirstOrNull() ?: return null
+            if (!view.isShown) return@repeat
+            if (view.javaClass.name == COMMENT_ACTION_LIST && view.width >= width * .75f && view.height > 0) return view
+            if (view is ViewGroup) for (index in 0 until view.childCount) queue.addLast(view.getChildAt(index))
+        }
+        return null
+    }
+
     private fun apply(dialog: Dialog, content: View, nestedFaces: List<View>, contacts: View, actions: View,
-        hostActivity: Activity?, resolver: VideoSurfaceResolver?): Boolean {
+        hostActivity: Activity?, resolver: VideoSurfaceResolver?, commentAction: Boolean): Boolean {
         val changes = mutableListOf<BackgroundChange>()
         val rowClips = mutableListOf<RowClip>()
         val nativeFill = sequenceOf(content.background).plus(nestedFaces.asSequence().map { it.background })
@@ -206,20 +229,22 @@ internal object ShareSheetAppearance {
                     else -> null
                 }
             }.firstOrNull { Color.alpha(it) >= 0xcc }
-        val nativeDark = nativeFill?.let { Color.luminance(it) < .5f } ?: runCatching {
+        val nativeDark = runCatching {
             Class.forName("com.ss.android.ugc.aweme.setting.TiktokSkinHelper", false, content.javaClass.classLoader)
                 .getMethod("isNightMode").invoke(null) as Boolean
         }.getOrElse {
-            content.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            nativeFill?.let { Color.luminance(it) < .5f }
+                ?: (content.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
         }
         val density = content.resources.displayMetrics.density
         val options = HostAppearanceReader.last?.options.orEmpty()
         val color = GlassColorChoice.from(options)
         val dark = color.isDark { nativeDark }
         val material = ShareSheetMaterial.from(options)
-        val platter = SharePlatterDrawable(density, material, color, dark, if (dark) 0x669d9da5 else 0x55747480)
-        val foreground = ShareSheetForeground(content, contacts, actions, dark, !color.adaptive)
-        val groupColor = if (dark) 0x47202023 else 0x65ffffff
+        val handle = if (commentAction) Color.TRANSPARENT else if (dark) 0x669d9da5 else 0x55747480
+        val platter = SharePlatterDrawable(density, material, color, dark, handle)
+        val foreground = ShareSheetForeground(content, contacts, actions, dark, !color.adaptive, commentAction)
+        val groupColor = if (dark) 0x70252528 else 0x65ffffff
         val capture = if (material.finish.samplesBackdrop) {
             ShareSheetCapture(dialog, content, hostActivity, resolver, { content.background === platter }, platter::setBackdrop)
         } else null
@@ -246,7 +271,7 @@ internal object ShareSheetAppearance {
             val inset = (12 * density).roundToInt()
             val rowInset = (2 * density).roundToInt()
             val radius = 16 * density
-            for (row in listOf(contacts, actions)) {
+            for (row in if (commentAction) listOf(contacts) else listOf(contacts, actions)) {
                 val group = GradientDrawable().apply {
                     setColor(groupColor)
                     cornerRadius = radius

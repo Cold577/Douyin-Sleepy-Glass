@@ -49,7 +49,7 @@ internal fun bottomDockWidth(available: Float, options: Map<String, String>): Fl
 }
 
 internal fun prefersNativeSocialDock(destination: String?, channel: String?): Boolean =
-    destination == "朋友" || destination == "消息" || (destination == "首页" && channel == "朋友")
+    destination == "朋友" || (destination == "首页" && channel == "朋友")
 
 internal fun hostBottomDockHeight(options: Map<String, String>): Float =
     LayoutOptions.number(options, "bottom_height", 45, 76).toFloat()

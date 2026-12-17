@@ -323,6 +323,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             resetInterruptedMotion()
             if (!presentation.hidden) failedBottomHost = null
             beginDockRecovery(if (presentation.hidden) DockTraceTrigger.COVERED else DockTraceTrigger.UNCOVERED)
+            if (presentation.hidden) edgeLayout.restoreInboxDockClearance()
             if (!presentation.hidden) scheduleScan(0)
         }
         if (bottomLayoutOnly) return
@@ -1036,6 +1037,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     }
 
     private fun releaseBottomHost() {
+        edgeLayout.restoreInboxDockClearance()
         val pane = bottom
         val binding = bottomBinding
         bottomBinding = null
@@ -1107,6 +1109,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         nativeSocialDock = useNative
         val allowed = !useNative && !presentation.hidden && !dockReattach.pending
         bottom?.setPresentationVisible(allowed)
+        if (!allowed || destination != "消息") edgeLayout.restoreInboxDockClearance()
         if (useNative) {
             binding.syncNativePresentation()
             if (changed) {
@@ -1425,7 +1428,12 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             "团购" -> grouponRoot?.takeIf { it.id == hostIds.grouponViewport413 }?.let(::grouponFragment)
                 ?: channelPage ?: grouponRoot
             "朋友" -> if (friendsChannel) channelPage else destination
-            "商城", "消息", "我" -> destination
+            "消息" -> nodes.firstOrNull { view ->
+                (hostIds.inboxHost413 != 0 && view.id == hostIds.inboxHost413 ||
+                    hostIds.inboxHost != 0 && view.id == hostIds.inboxHost) &&
+                    view.width >= root.width * .75f && visibleAtScreenCenter(view)
+            }
+            "商城", "我" -> destination
             else -> null
         }
         val sceneClass = when (pageKind) {
@@ -1508,6 +1516,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         if (dock != null && bottomBar != null && bottomContainer != null) {
             if (!freezeBottomLayout && !currentBottom.layoutOnly) edgeLayout.applyBottomChrome(nodes, bottomBar, bottomContainer)
             if (!freezeBottomLayout && nativeInsetsOnly) edgeLayout.restoreListViewports()
+            if (!freezeBottomLayout && pageKind == "消息") edgeLayout.applyInboxDockClearance(pageList, dock.bodyBounds().top)
         }
         if (dock != null && bottomBar != null && !nativeInsetsOnly) {
             val dockTop = dock.bodyBounds().top

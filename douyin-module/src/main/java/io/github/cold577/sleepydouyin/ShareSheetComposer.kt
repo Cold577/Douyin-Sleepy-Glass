@@ -67,9 +67,11 @@ internal class ShareSheetComposer(private val sheet: View, private val contacts:
             known.editor()?.takeIf { valid(known, it) }?.let { return known }
         }
         val editor = sheet.editor() ?: return null
-        return generateSequence(editor.parent as? View) { it.parent as? View }
-            .takeWhile { it !== sheet && it !== root }.filter { valid(it, editor) }
-            .lastOrNull { it.background != null }
+        val candidates = generateSequence(editor.parent as? View) { it.parent as? View }
+            .takeWhile { it !== sheet && it !== root }.filter { valid(it, editor) }.toList()
+        return candidates.firstOrNull {
+            it.javaClass.name == "com.ss.android.ugc.aweme.im.share.postscriptpanel.IMSharePostscriptPanel"
+        } ?: candidates.lastOrNull { it.background != null }
     }
 
     private fun View.editor(): EditText? {

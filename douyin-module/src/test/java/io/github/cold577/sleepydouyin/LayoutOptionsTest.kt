@@ -69,12 +69,20 @@ class LayoutOptionsTest {
     }
 
     @Test
-    fun onlySocialDestinationsUseNativeDock() {
-        assertEquals(true, prefersNativeSocialDock("消息", null))
+    fun friendsUseNativeDockWithoutDisablingTheInboxDock() {
+        assertFalse(prefersNativeSocialDock("消息", null))
         assertEquals(true, prefersNativeSocialDock("朋友", null))
         assertEquals(true, prefersNativeSocialDock("首页", "朋友"))
         assertFalse(prefersNativeSocialDock("首页", "推荐"))
         assertFalse(prefersNativeSocialDock("商城", "朋友"))
+    }
+
+    @Test
+    fun inboxOnlyReservesThePartOverlappingTheDock() {
+        assertEquals(0, inboxDockOcclusion(100, 600, 720, 6))
+        assertEquals(26, inboxDockOcclusion(100, 640, 720, 6))
+        assertEquals(200, inboxDockOcclusion(100, 600, 200, 6))
+        assertEquals(0, inboxDockOcclusion(100, 0, 50, 6))
     }
 
     @Test

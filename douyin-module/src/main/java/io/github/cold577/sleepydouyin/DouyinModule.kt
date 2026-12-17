@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Dialog
 import android.graphics.Rect
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -33,6 +34,7 @@ class DouyinModule : XposedModule() {
     private var reportedAttach: Pair<DouyinCompatibility.AttachMode, String>? = null
     private val frameRates = WeakHashMap<View, GlassFrameRate>()
     private var shareHostActivity = WeakReference<Activity>(null)
+    private val commentShareDialogs = WeakHashMap<Dialog, Unit>()
     private data class ChatView(val activity: WeakReference<Activity>, val view: WeakReference<View>)
     private val activeChats = WeakHashMap<Any, ChatView>()
     private val hookedCallbacks = ConcurrentHashMap.newKeySet<Method>()
@@ -96,12 +98,20 @@ class DouyinModule : XposedModule() {
             }
         }.onFailure { log(Log.WARN, TAG, "window frame-rate change observation unavailable", it) }
         runCatching {
+            val fragment = Class.forName(ShareSheetAppearance.COMMENT_ACTION_FRAGMENT, false, param.classLoader)
+            hook(fragment.getDeclaredMethod("onCreateDialog", Bundle::class.java)).intercept { chain ->
+                val result = chain.proceed()
+                if (result is Dialog && Looper.myLooper() == Looper.getMainLooper()) commentShareDialogs[result] = Unit
+                result
+            }
+        }.onFailure { log(Log.WARN, TAG, "comment action sheet binding unavailable", it) }
+        runCatching {
             hook(Dialog::class.java.getMethod("show")).intercept { chain ->
                 val result = chain.proceed()
                 val dialog = chain.thisObject as? Dialog
                 if (dialog != null && dialog.isShowing && dialog.context.packageName == TARGET) {
                     if (Looper.myLooper() == Looper.getMainLooper()) runCatching {
-                        ShareSheetAppearance.install(dialog, shareHostActivity.get(), resolver)
+                        ShareSheetAppearance.install(dialog, shareHostActivity.get(), resolver, dialog in commentShareDialogs)
                     }.onFailure { log(Log.WARN, TAG, "share sheet appearance unavailable", it) }
                     requestWindowRate(dialog.window, restoreOnDetach = true)
                 }
