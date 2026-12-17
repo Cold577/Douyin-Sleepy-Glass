@@ -11,10 +11,8 @@ import android.widget.RelativeLayout
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
-internal fun inboxDockOcclusion(listTop: Int, listHeight: Int, dockTop: Int, gap: Int): Int {
-    if (listHeight <= 0) return 0
-    val overlap = listTop + listHeight - (dockTop - gap)
-    return overlap.coerceIn(0, listHeight / 3)
+internal fun inboxDockOcclusion(visibleBottom: Int, dockTop: Int, gap: Int, maxClearance: Int): Int {
+    return (visibleBottom - dockTop + gap).coerceIn(0, maxClearance.coerceAtLeast(0))
 }
 
 /** Extend the home feed behind the Dock while retaining native rules for restoration. */
@@ -30,8 +28,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {},
     private val reservedMargins = WeakHashMap<View, Int>()
     private var homeViewport: HomeViewport? = null
     private var pageInset: PageInset? = null
-    private data class InboxClearance(val view: View, var nativePadding: Int, var nativeClip: Rect?,
-        var appliedPadding: Int, var appliedClip: Rect?)
+    private data class InboxClearance(val view: View, var nativePadding: Int, var appliedPadding: Int)
     private var inboxClearance: InboxClearance? = null
     private data class GrouponViewport(
         val owner: View,
@@ -622,22 +619,19 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {},
     fun applyInboxDockClearance(list: View?, dockTop: Int) {
         if (inboxClearance?.view !== list) restoreInboxDockClearance()
         if (list == null || list.javaClass.name != INBOX_LIST || !list.isShown) return
-        val bounds = ScreenGeometry.bounds(list) ?: return
-        val gap = (6 * list.resources.displayMetrics.density).toInt()
-        val overlap = inboxDockOcclusion(bounds.top, list.height, dockTop, gap)
+        val visible = Rect()
+        if (!list.getLocalVisibleRect(visible)) return restoreInboxDockClearance()
+        val bounds = ScreenGeometry.bounds(list) ?: return restoreInboxDockClearance()
+        val scale = bounds.height().toFloat() / list.height.coerceAtLeast(1)
+        val visibleBottom = bounds.top + (visible.bottom * scale).toInt()
+        val density = list.resources.displayMetrics.density
+        val overlap = inboxDockOcclusion(visibleBottom, dockTop, (6 * density).toInt(), (84 * density).toInt())
         if (overlap == 0) return restoreInboxDockClearance()
-        val state = inboxClearance ?: InboxClearance(list, list.paddingBottom, list.clipBounds,
-            list.paddingBottom, list.clipBounds).also { inboxClearance = it }
+        val state = inboxClearance ?: InboxClearance(list, list.paddingBottom, list.paddingBottom).also { inboxClearance = it }
         if (list.paddingBottom != state.appliedPadding) state.nativePadding = list.paddingBottom
-        val clip = list.clipBounds
-        if (clip != state.appliedClip) state.nativeClip = clip
-        val targetPadding = maxOf(state.nativePadding, overlap)
-        val targetClip = Rect(0, 0, list.width, list.height - overlap)
-        state.nativeClip?.let { if (!targetClip.intersect(it)) targetClip.setEmpty() }
+        val targetPadding = maxOf(state.nativePadding, (overlap / scale.coerceAtLeast(.1f)).toInt())
         state.appliedPadding = targetPadding
-        state.appliedClip = targetClip
         setPadding(list, list.paddingLeft, list.paddingTop, list.paddingRight, targetPadding)
-        if (clip != targetClip) list.clipBounds = targetClip
     }
 
     fun restoreInboxDockClearance() {
@@ -647,7 +641,6 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {},
         if (list.paddingBottom == state.appliedPadding) {
             setPadding(list, list.paddingLeft, list.paddingTop, list.paddingRight, state.nativePadding)
         }
-        if (list.clipBounds == state.appliedClip) list.clipBounds = state.nativeClip
     }
 
     fun restore() {

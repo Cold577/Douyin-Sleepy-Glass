@@ -119,6 +119,14 @@ class ShareSheetAppearanceTest {
     fun darkShareChipsKeepKnownDarkIconsOnAHigherContrastFill() {
         assertEquals(0xffa4a4ab.toInt(), shareActionChipTone(0xff202028.toInt()))
         assertEquals(0xff424249.toInt(), shareActionChipTone(0xffefeff2.toInt()))
-        assertEquals(0xffb8b8bf.toInt(), shareActionChipTone(null))
+        assertEquals(0xff9999a2.toInt(), shareActionChipTone(null))
+    }
+
+    @Test
+    fun commentShareUsesOnlyTheSheetSizedCarrierAndNotTheFullWindow() {
+        assertTrue(isShareCarrierBand(320, 780, 310, 800, 32, 56))
+        assertFalse(isShareCarrierBand(320, 780, 0, 800, 32, 56))
+        assertFalse(isShareCarrierBand(320, 780, 310, 900, 32, 56))
+        assertFalse(isShareCarrierBand(320, 780, 310, 765, 32, 56))
     }
 }

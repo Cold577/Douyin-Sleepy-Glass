@@ -79,10 +79,10 @@ class LayoutOptionsTest {
 
     @Test
     fun inboxOnlyReservesThePartOverlappingTheDock() {
-        assertEquals(0, inboxDockOcclusion(100, 600, 720, 6))
-        assertEquals(26, inboxDockOcclusion(100, 640, 720, 6))
-        assertEquals(200, inboxDockOcclusion(100, 600, 200, 6))
-        assertEquals(0, inboxDockOcclusion(100, 0, 50, 6))
+        assertEquals(0, inboxDockOcclusion(700, 720, 6, 84))
+        assertEquals(26, inboxDockOcclusion(740, 720, 6, 84))
+        assertEquals(84, inboxDockOcclusion(900, 200, 6, 84))
+        assertEquals(0, inboxDockOcclusion(900, 200, 6, 0))
     }
 
     @Test

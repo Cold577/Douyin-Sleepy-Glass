@@ -1,10 +1,13 @@
 package io.github.cold577.sleepydouyin
 
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.VectorDrawable
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -35,7 +38,7 @@ private fun isShareNeutral(argb: Int): Boolean {
 }
 
 internal class ShareSheetForeground(private val sheet: View, private val contacts: View,
-    private val actions: View, private val dark: Boolean, private val fixedColor: Boolean,
+    private val actions: View, private val operationRows: List<View>, private val dark: Boolean, private val fixedColor: Boolean,
     private val verticalActions: Boolean = false) :
     ViewTreeObserver.OnPreDrawListener {
     private data class Change(val original: ColorStateList?, val applied: ColorStateList)
@@ -44,6 +47,10 @@ internal class ShareSheetForeground(private val sheet: View, private val contact
     private val changes = WeakHashMap<View, Change>()
     private val hints = WeakHashMap<EditText, Change>()
     private val chips = WeakHashMap<View, ChipChange>()
+    private val backgroundSamples = WeakHashMap<Drawable, Int>()
+    private val iconSources = WeakHashMap<ImageView, Drawable>()
+    private val iconSamples = WeakHashMap<Drawable, Int>()
+    private var probe: Bitmap? = null
     private val composer = ShareSheetComposer(sheet, contacts, actions, dark)
     private val headerBounds = Rect()
     private val iconBounds = Rect()
@@ -78,6 +85,11 @@ internal class ShareSheetForeground(private val sheet: View, private val contact
             if (view.backgroundTintList === change.appliedTint) view.backgroundTintList = change.originalTint
         }
         chips.clear()
+        backgroundSamples.clear()
+        iconSources.clear()
+        iconSamples.clear()
+        probe?.recycle()
+        probe = null
     }
 
     private fun update() {
@@ -87,16 +99,20 @@ internal class ShareSheetForeground(private val sheet: View, private val contact
         if (footer != null && !withinShareView(footer, sheet)) queue.add(Entry(footer, false))
         val headerVisible = sheet.getGlobalVisibleRect(headerBounds)
         val density = sheet.resources.displayMetrics.density
-        repeat(160) {
+        repeat(320) {
             val (view, insideRow) = queue.removeFirstOrNull() ?: return
             if (!view.isShown) return@repeat
             val inComposer = footer != null && withinShareView(view, footer)
             val inContacts = insideRow && withinShareView(view, contacts)
-            val inActions = (insideRow || view === actions) && !inContacts && withinShareView(view, actions)
+            val isOperationRow = view in operationRows
+            val inActions = (insideRow || isOperationRow) && !inContacts && operationRows.any { withinShareView(view, it) }
             if (dark && inActions) {
                 if (verticalActions && view is ViewGroup && view !== actions && view.width >= sheet.width * .75f &&
                     view.height >= 42 * density) styleActionGroup(view)
-                else if (!verticalActions && view is ImageView) styleActionChip(view, density)
+                if (view is ImageView) {
+                    val recolored = styleNeutralActionIcon(view, density)
+                    if (!verticalActions) styleActionChip(view, density, recolored)
+                }
             }
             if (view is EditText && inComposer) {
                 val nativeHint = view.hintTextColors
@@ -118,9 +134,9 @@ internal class ShareSheetForeground(private val sheet: View, private val contact
                     (headerGlyph && source == null) || (view is EditText && inComposer) ->
                         ColorStateList.valueOf(if (dark) Color.WHITE else 0xff242429.toInt())
                     source == null -> return@repeat
-                    inActions && dark && view is TextView && isShareNeutral(source.defaultColor) -> {
+                    inActions && dark && view is TextView && isShareActionLabel(source.defaultColor) -> {
                         if (Color.luminance(source.defaultColor) > .56f && Color.alpha(source.defaultColor) >= 220) return@repeat
-                        ColorStateList.valueOf(0xffececf0.toInt())
+                        darkActionLabel
                     }
                     headerGlyph && isShareNeutral(source.defaultColor) ->
                         ColorStateList.valueOf(if (dark) 0xffececf0.toInt() else 0xff242429.toInt())
@@ -133,10 +149,34 @@ internal class ShareSheetForeground(private val sheet: View, private val contact
                 changes[view] = Change(source, tint)
                 view.setColors(tint)
             } else if (view is ViewGroup) {
-                val inRow = insideRow || view === contacts || view === actions
+                val inRow = insideRow || view === contacts || isOperationRow
                 for (index in 0 until view.childCount) queue.addLast(Entry(view.getChildAt(index), inRow))
             }
         }
+    }
+
+    private fun isShareActionLabel(color: Int): Boolean {
+        val red = Color.red(color)
+        val green = Color.green(color)
+        val blue = Color.blue(color)
+        return maxOf(red, green, blue) - minOf(red, green, blue) <= 48
+    }
+
+    private fun styleNeutralActionIcon(view: ImageView, density: Float): Boolean {
+        val drawable = view.drawable ?: return false
+        if (changes[view]?.applied === lightActionInk && view.imageTintList === lightActionInk) {
+            if (iconSources[view] === drawable) return true
+            view.imageTintList = changes.remove(view)?.original
+        }
+        if (drawable !is VectorDrawable && drawable.javaClass.name != "androidx.vectordrawable.graphics.drawable.VectorDrawableCompat") return false
+        if (view.width !in (16 * density).toInt()..(72 * density).toInt()) return false
+        val tint = view.imageTintList
+        val ink = tint?.defaultColor ?: iconSamples.getOrPut(drawable) { sample(drawable, icon = true) ?: 0 }
+        if (!isShareNeutral(ink) || Color.alpha(ink) < 96) return false
+        changes[view] = Change(tint, lightActionInk)
+        iconSources[view] = drawable
+        view.imageTintList = lightActionInk
+        return true
     }
 
     private fun styleActionGroup(view: View) {
@@ -145,26 +185,56 @@ internal class ShareSheetForeground(private val sheet: View, private val contact
         styleLightFill(view, background, 0xff323236.toInt())
     }
 
-    private fun styleActionChip(view: ImageView, density: Float) {
-        val background = view.background as? GradientDrawable ?: return
+    private fun styleActionChip(view: ImageView, density: Float, lightIcon: Boolean) {
+        val background = view.background ?: return
         if (view.width < 34 * density || view.width > 72 * density ||
-            kotlin.math.abs(view.height - view.width) > 4 * density ||
-            (background.shape != GradientDrawable.OVAL && background.cornerRadius < view.width * .35f)) return
-        styleLightFill(view, background, shareActionChipTone(view.imageTintList?.defaultColor))
+            kotlin.math.abs(view.height - view.width) > 4 * density) return
+        val knownCircle = background is GradientDrawable &&
+            (background.shape == GradientDrawable.OVAL || background.cornerRadius >= view.width * .35f)
+        if (!knownCircle && sample(background, icon = false) == null) return
+        styleLightFill(view, background, shareActionChipTone(if (lightIcon) Color.WHITE else view.imageTintList?.defaultColor))
     }
 
-    private fun styleLightFill(view: View, background: GradientDrawable, tone: Int) {
+    private fun styleLightFill(view: View, background: Drawable, tone: Int) {
         val previous = chips[view]
         if (previous != null && view.backgroundTintList === previous.appliedTint) {
             if (background === previous.background) return
             view.backgroundTintList = previous.originalTint
         }
         chips.remove(view)
-        val fill = view.backgroundTintList?.defaultColor ?: background.color?.defaultColor ?: return
+        val fill = view.backgroundTintList?.defaultColor ?: (background as? GradientDrawable)?.color?.defaultColor
+            ?: sample(background, icon = false) ?: return
         if (!isShareNeutral(fill) || Color.luminance(fill) < .72f || Color.alpha(fill) < 0xc0) return
         val tint = ColorStateList.valueOf(tone)
         chips[view] = ChipChange(background, view.backgroundTintList, tint)
         view.backgroundTintList = tint
+    }
+
+    private fun sample(drawable: Drawable, icon: Boolean): Int? {
+        if (!icon) backgroundSamples[drawable]?.let { return it.takeIf { color -> color != 0 } }
+        val image = probe ?: Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).also { probe = it }
+        image.eraseColor(Color.TRANSPARENT)
+        val bounds = Rect(drawable.bounds)
+        try {
+            drawable.setBounds(0, 0, 16, 16)
+            drawable.draw(Canvas(image))
+        } finally { drawable.bounds = bounds }
+        if (!icon) {
+            val center = image.getPixel(8, 8)
+            val circle = Color.alpha(image.getPixel(0, 0)) < 96 && Color.alpha(center) >= 192 &&
+                image.getPixel(8, 4) == center && image.getPixel(4, 8) == center
+            val result = if (circle) center else 0
+            backgroundSamples[drawable] = result
+            return result.takeIf { it != 0 }
+        }
+        var ink: Int? = null
+        for (row in 0..15) for (column in 0..15) {
+            val color = image.getPixel(column, row)
+            if (Color.alpha(color) < 96) continue
+            if (!isShareNeutral(color)) return null
+            ink = color
+        }
+        return ink
     }
 
     private fun View.colors(): ColorStateList? = when (this) {
@@ -181,6 +251,9 @@ internal class ShareSheetForeground(private val sheet: View, private val contact
     }
 
     companion object {
+        private val darkActionLabel = ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+            intArrayOf(0xff919198.toInt(), 0xffececf0.toInt()))
+        private val lightActionInk = ColorStateList.valueOf(0xffececf0.toInt())
         private val guardedStates = arrayOf(intArrayOf(-android.R.attr.state_enabled),
             intArrayOf(android.R.attr.state_enabled, android.R.attr.state_selected),
             intArrayOf(android.R.attr.state_enabled, android.R.attr.state_pressed))
@@ -188,7 +261,7 @@ internal class ShareSheetForeground(private val sheet: View, private val contact
 }
 
 internal fun shareActionChipTone(ink: Int?): Int {
-    if (ink == null) return 0xffb8b8bf.toInt()
+    if (ink == null) return 0xff9999a2.toInt()
     val max = maxOf((ink ushr 16) and 255, (ink ushr 8) and 255, ink and 255)
     return if (max < 130) 0xffa4a4ab.toInt() else 0xff424249.toInt()
 }
