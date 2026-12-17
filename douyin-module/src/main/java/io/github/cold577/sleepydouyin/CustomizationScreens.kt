@@ -558,7 +558,7 @@ internal fun ColumnScope.MaterialSettings(state: ModuleAppState) {
     }
     SectionHeading("分享面板")
     SettingsCard {
-        OptionSwitch(state, "分享面板样式", "为支持的抖音分享面板添加浮动圆角与分组底色。", "share_sheet_appearance")
+        OptionSwitch(state, "分享面板样式", "使用浮动圆角和分组，材质跟随上方的评论区设置。", "share_sheet_appearance")
     }
     SectionHeading("抖音强调色")
     SettingsCard {

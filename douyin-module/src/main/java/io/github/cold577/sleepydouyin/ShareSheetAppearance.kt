@@ -3,6 +3,7 @@ package io.github.cold577.sleepydouyin
 import android.app.Dialog
 import android.content.res.Configuration
 import android.graphics.Canvas
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.Paint
@@ -18,6 +19,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
 import android.widget.HorizontalScrollView
 import androidx.compose.ui.geometry.Size
@@ -27,10 +29,14 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.kyant.capsule.ContinuousRoundedRectangle
+import kotlin.math.roundToInt
 
 internal fun isPortraitShareSheet(width: Int, height: Int, windowWidth: Int, windowHeight: Int): Boolean =
     windowWidth > 0 && windowHeight > windowWidth && width >= windowWidth * .85f &&
         height in (windowHeight * .16f).toInt()..(windowHeight * .72f).toInt()
+
+internal fun shareGroupPadding(nativePadding: Int, cardInset: Int, contentGap: Int): Int =
+    maxOf(nativePadding, cardInset + contentGap)
 
 internal enum class ShareRowRole { CONTACTS, ACTIONS, OTHER }
 
@@ -148,7 +154,7 @@ internal object ShareSheetAppearance {
             val nested = candidates.takeWhile { it !== surface }.filter {
                 it.background != null && it.width >= surface.width * .90f && it.height >= surface.height * .75f
             }
-            if (surface.background is SharePlatterDrawable || apply(surface, nested, contacts, actions)) {
+            if (surface.background is SharePlatterDrawable || apply(dialog, surface, nested, contacts, actions)) {
                 result = Result.APPLIED
                 finish()
             } else {
@@ -185,8 +191,9 @@ internal object ShareSheetAppearance {
 
     private fun parents(view: View) = generateSequence(view.parent as? View) { it.parent as? View }
 
-    private fun apply(content: View, nestedFaces: List<View>, contacts: View, actions: View): Boolean {
+    private fun apply(dialog: Dialog, content: View, nestedFaces: List<View>, contacts: View, actions: View): Boolean {
         val changes = mutableListOf<BackgroundChange>()
+        val rowClips = mutableListOf<RowClip>()
         val nativeFill = sequenceOf(content.background).plus(nestedFaces.asSequence().map { it.background })
             .mapNotNull { background ->
                 when (background) {
@@ -202,13 +209,27 @@ internal object ShareSheetAppearance {
             content.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         }
         val density = content.resources.displayMetrics.density
-        val contour = if (dark) 0xec222224.toInt() else 0xf5f2f2f7.toInt()
-        val groupColor = if (dark) 0x22ffffff else 0xbdffffff.toInt()
+        val material = ShareSheetMaterial.from(HostAppearanceReader.last?.options.orEmpty())
+        val platter = SharePlatterDrawable(density, material, dark, if (dark) 0x669d9da5 else 0x55747480)
+        val groupColor = if (dark) 0x19ffffff else 0x65ffffff
+        val capture = Runnable {
+            if (content.background === platter && dialog.isShowing && content.isAttachedToWindow) {
+                runCatching {
+                    captureShareBackdrop(dialog, content) { bitmap ->
+                        if (content.background === platter) platter.setBackdrop(bitmap) else bitmap.recycle()
+                    }
+                }
+            }
+        }
         fun change(view: View, background: Drawable) {
             changes += BackgroundChange(view, view.background, background)
             view.setBackgroundPreservingPadding(background)
         }
         fun restore() {
+            mainHandler.removeCallbacks(capture)
+            platter.clearBackdrop()
+            rowClips.asReversed().forEach { runCatching { it.restore() } }
+            rowClips.clear()
             changes.asReversed().forEach { change ->
                 if (change.view.background === change.applied) {
                     runCatching { change.view.setBackgroundPreservingPadding(change.native) }
@@ -217,16 +238,20 @@ internal object ShareSheetAppearance {
             changes.clear()
         }
         try {
-            change(content, SharePlatterDrawable(density, contour, if (dark) 0x669d9da5 else 0x55747480))
+            change(content, platter)
             nestedFaces.forEach { change(it, ColorDrawable(Color.TRANSPARENT)) }
-            val inset = (12 * density).toInt()
-            val rowInset = (2 * density).toInt()
+            val inset = (12 * density).roundToInt()
+            val rowInset = (2 * density).roundToInt()
+            val radius = 16 * density
             for (row in listOf(contacts, actions)) {
                 val group = GradientDrawable().apply {
                     setColor(groupColor)
-                    cornerRadius = 16 * density
+                    cornerRadius = radius
                 }
                 change(row, InsetDrawable(group, inset, rowInset, inset, rowInset))
+                val clip = RowClip(row, inset, rowInset, radius, (6 * density).roundToInt())
+                rowClips += clip
+                clip.install()
             }
         } catch (_: Exception) {
             restore()
@@ -240,6 +265,7 @@ internal object ShareSheetAppearance {
             }
         }
         content.addOnAttachStateChangeListener(detachListener)
+        if (material.finish.samplesBackdrop) mainHandler.postDelayed(capture, 260L)
         return true
     }
 
@@ -293,12 +319,60 @@ internal object ShareSheetAppearance {
 
     private data class BackgroundChange(val view: View, val native: Drawable?, val applied: Drawable)
 
-    private class SharePlatterDrawable(private val density: Float, private val fill: Int, private val handle: Int) : Drawable() {
+    private class RowClip(private val view: View, inset: Int, rowInset: Int, radius: Float, gap: Int) {
+        private val nativeOutline = view.outlineProvider
+        private val nativeClip = view.clipToOutline
+        private val nativeStart = view.paddingStart
+        private val nativeEnd = view.paddingEnd
+        private val start = shareGroupPadding(nativeStart, inset, gap)
+        private val end = shareGroupPadding(nativeEnd, inset, gap)
+        private val outline = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                if (view.width > inset * 2 && view.height > rowInset * 2) {
+                    outline.setRoundRect(inset, rowInset, view.width - inset, view.height - rowInset, radius)
+                } else outline.setEmpty()
+            }
+        }
+
+        fun install() {
+            view.outlineProvider = outline
+            view.clipToOutline = true
+            if (view.paddingStart != start || view.paddingEnd != end) {
+                view.setPaddingRelative(start, view.paddingTop, end, view.paddingBottom)
+            }
+        }
+
+        fun restore() {
+            if (view.outlineProvider === outline) {
+                view.outlineProvider = nativeOutline
+                view.clipToOutline = nativeClip
+            }
+            val currentStart = view.paddingStart
+            val currentEnd = view.paddingEnd
+            val restoreStart = if (currentStart == start) nativeStart else currentStart
+            val restoreEnd = if (currentEnd == end) nativeEnd else currentEnd
+            if (restoreStart != currentStart || restoreEnd != currentEnd) {
+                view.setPaddingRelative(restoreStart, view.paddingTop, restoreEnd, view.paddingBottom)
+            }
+        }
+    }
+
+    private class SharePlatterDrawable(private val density: Float, private val material: ShareSheetMaterial,
+        private val dark: Boolean, private val handle: Int) : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val path = Path()
         private val shape = ContinuousRoundedRectangle(topStart = 34.dp, topEnd = 34.dp, bottomStart = 30.dp, bottomEnd = 30.dp)
+        private val backdrop = if (material.finish.samplesBackdrop) ShareSheetBackdrop(material, density) else null
+
+        fun setBackdrop(bitmap: Bitmap) {
+            backdrop?.update(bitmap, bounds.width(), bounds.height())
+            invalidateSelf()
+        }
+
+        fun clearBackdrop() = backdrop?.update(null, 0, 0)
 
         override fun onBoundsChange(bounds: Rect) {
+            backdrop?.resize(bounds.width(), bounds.height())
             val side = 8 * density
             path.rewind()
             val width = bounds.width() - side * 2
@@ -314,8 +388,12 @@ internal object ShareSheetAppearance {
         }
 
         override fun draw(canvas: Canvas) {
-            paint.color = fill
+            val saved = canvas.save()
+            canvas.clipPath(path)
+            val sampled = backdrop?.draw(canvas, bounds.left, bounds.top) == true
+            paint.color = material.tint(dark, sampled)
             canvas.drawPath(path, paint)
+            canvas.restoreToCount(saved)
             paint.color = handle
             val center = bounds.exactCenterX()
             canvas.drawRoundRect(center - 29 * density, bounds.top + 6 * density, center + 29 * density,

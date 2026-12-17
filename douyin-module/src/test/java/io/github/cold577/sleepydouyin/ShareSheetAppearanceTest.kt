@@ -51,4 +51,26 @@ class ShareSheetAppearanceTest {
         assertNull(chooseShareRows(rows, true, contactDividerY = 100))
         assertNull(chooseShareRows(rows, true))
     }
+
+    @Test
+    fun scrollContentStartsInsideTheGroupWithoutReducingNativePadding() {
+        assertEquals(18, shareGroupPadding(0, 12, 6))
+        assertEquals(18, shareGroupPadding(14, 12, 6))
+        assertEquals(24, shareGroupPadding(24, 12, 6))
+    }
+
+    @Test
+    fun shareMaterialUsesCommentSettingsAndRespectsTranslucentOnly() {
+        val settings = mapOf("comment_finish" to "frosted", "comment_blur" to "14", "comment_opacity" to "45")
+        val frosted = ShareSheetMaterial.from(settings)
+        assertEquals(ShareSheetMaterial(CommentFinish.Frosted, .45f, 14), frosted)
+        assertTrue(frosted.tint(true, false).ushr(24) > frosted.tint(true, true).ushr(24))
+        val translucent = ShareSheetMaterial.from(settings + ("render_translucent_only" to "true"))
+        assertEquals(CommentFinish.Translucent, translucent.finish)
+        assertEquals(translucent.tint(true, false), translucent.tint(true, true))
+        val opaque = ShareSheetMaterial.from(settings + ("comment_finish" to "opaque") + ("render_translucent_only" to "true"))
+        assertEquals(CommentFinish.Opaque, opaque.finish)
+        assertEquals(255, opaque.tint(false, false).ushr(24))
+        assertEquals(CommentFinish.Liquid, ShareSheetMaterial.from(settings + ("comment_finish" to "liquid")).finish)
+    }
 }
