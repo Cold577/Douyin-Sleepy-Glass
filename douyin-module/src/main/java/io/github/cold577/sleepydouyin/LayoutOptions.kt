@@ -67,6 +67,10 @@ internal object LayoutOptions {
     const val DEFAULT_SIDEBAR_ICON_PERCENT = 70
     const val BOTTOM_ICON_SCALE = "bottom_icon_scale"
     const val DEFAULT_BOTTOM_ICON_PERCENT = 100
+    const val BOTTOM_WIDTH = "bottom_width"
+    const val MIN_BOTTOM_WIDTH_PERCENT = 85
+    const val MAX_BOTTOM_WIDTH_PERCENT = 110
+    const val DEFAULT_COMMENT_FINISH = "liquid"
     const val GLASS_UPDATE_RATE = "glass_update_rate"
     const val GLASS_TINT_COLOR = "glass_tint_color"
     const val ACCENT_COLOR = "accent_color"
@@ -82,6 +86,7 @@ internal object LayoutOptions {
         "top_width" to "0", "top_scale" to "100", "top_offset" to "0", "top_order" to "", "top_drawer" to "true",
         "drawer_order" to "", "bottom_style" to "both",
         "bottom_height" to NavigationBarSurfaceHeight.value.toInt().toString(), "bottom_offset" to "0",
+        BOTTOM_WIDTH to "100",
         BOTTOM_ICON_SCALE to DEFAULT_BOTTOM_ICON_PERCENT.toString(),
         "hidden_bottom" to "", "label_overrides" to "{}", "material_mode" to "auto",
         GLASS_TINT_COLOR to "8B96A3",
@@ -97,7 +102,7 @@ internal object LayoutOptions {
         "sidebar_music" to "true", "follow_translucent" to "true", "comment_background" to "true",
         SIDEBAR_ICON_SCALE to DEFAULT_SIDEBAR_ICON_PERCENT.toString(),
         "caption_dim" to "0",
-        "comment_finish" to "frosted", "comment_opacity" to "30", "comment_blur" to "9",
+        "comment_finish" to DEFAULT_COMMENT_FINISH, "comment_opacity" to "30", "comment_blur" to "9",
         "share_sheet_appearance" to "true",
         "hide_sidebar_avatar" to "false", "hide_sidebar_follow" to "false",
         "hide_sidebar_like" to "false", "hide_sidebar_comment" to "false",

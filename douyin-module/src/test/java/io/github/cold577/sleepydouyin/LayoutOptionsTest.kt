@@ -53,10 +53,35 @@ class LayoutOptionsTest {
     }
 
     @Test
-    fun bottomElementsDefaultToFullSizeAndPreserveSavedScale() {
+    fun bottomElementsDefaultToTheNewGlyphBaselineAndPreserveSavedScale() {
         assertEquals("100", LayoutOptions.value(emptyMap(), LayoutOptions.BOTTOM_ICON_SCALE))
         val host = mapOf(LayoutOptions.BOTTOM_ICON_SCALE to "75")
         assertEquals("75", LayoutOptions.value(host, LayoutOptions.BOTTOM_ICON_SCALE))
+        assertEquals(.8f, DOCK_GLYPH_BASE_SCALE, .0001f)
+    }
+
+    @Test
+    fun dockWidthKeepsExistingDefaultAndLeavesScreenMargins() {
+        assertEquals(360f, bottomDockWidth(400f, emptyMap()), .01f)
+        assertEquals(306f, bottomDockWidth(400f, mapOf(LayoutOptions.BOTTOM_WIDTH to "85")), .01f)
+        assertEquals(384f, bottomDockWidth(400f, mapOf(LayoutOptions.BOTTOM_WIDTH to "110")), .01f)
+        assertEquals(616f, bottomDockWidth(800f, mapOf(LayoutOptions.BOTTOM_WIDTH to "110")), .01f)
+    }
+
+    @Test
+    fun onlySocialDestinationsUseNativeDock() {
+        assertEquals(true, prefersNativeSocialDock("消息", null))
+        assertEquals(true, prefersNativeSocialDock("朋友", null))
+        assertEquals(true, prefersNativeSocialDock("首页", "朋友"))
+        assertFalse(prefersNativeSocialDock("首页", "推荐"))
+        assertFalse(prefersNativeSocialDock("商城", "朋友"))
+    }
+
+    @Test
+    fun commentDefaultsToLiquidWithoutOverwritingAnExplicitFinish() {
+        assertEquals(CommentFinish.Liquid, CommentFinish.from(emptyMap()))
+        assertEquals(CommentFinish.Frosted, CommentFinish.from(mapOf("comment_finish" to "frosted")))
+        assertEquals(CommentFinish.Liquid, ShareSheetMaterial.from(emptyMap()).finish)
     }
 
     @Test

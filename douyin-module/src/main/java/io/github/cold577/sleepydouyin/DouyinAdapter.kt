@@ -103,6 +103,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             navigationTone.bottom = value?.appearance
         }
     private var bottomBinding: HostDockBinding? = null
+    private var nativeSocialDock = false
     private data class BottomHost(val bar: FrameLayout, val container: FrameLayout, val controls: ViewGroup, val layoutOnly: Boolean)
     private data class DockAnchor(val host: BottomHost, val body: Rect, val controls: Rect, val tabs: List<Pair<View, String>>)
     private data class DockSearch(val anchor: DockAnchor?, val example: FrameLayout?, val bars: Int, val valid: Int,
@@ -215,10 +216,10 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         presentation.refreshVisibility()
         updatePresentation()
         val previousChannel = channelBinding?.selectedChannel
-        refreshBottomPresentation()
-        traceDockPresentation()
         channelBinding?.refresh()
         channelBinding?.syncNativePresentation()
+        refreshBottomPresentation()
+        traceDockPresentation()
         if (previousChannel != channelBinding?.selectedChannel) scheduleScan(0)
         if (!bottomLayoutOnly) {
             if (topPanes.isNotEmpty()) topLayout.updateForeground(topIsDark())
@@ -1082,6 +1083,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             }
             val pane = bottom ?: return
             pane.resumePane()
+            if (!syncBottomDestination(binding)) return
             pane.syncPlacement()
             pane.refreshNativeFills()
             binding.syncNativePresentation()
@@ -1095,6 +1097,25 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             beginDockRecovery(DockTraceTrigger.FAILED)
             scheduleScan(0)
         }
+    }
+
+    private fun syncBottomDestination(binding: HostDockBinding): Boolean {
+        val destination = binding.selectedDestination()
+        val useNative = if (destination == null) nativeSocialDock
+            else prefersNativeSocialDock(destination, channelBinding?.selectedChannel)
+        val changed = useNative != nativeSocialDock
+        nativeSocialDock = useNative
+        val allowed = !useNative && !presentation.hidden && !dockReattach.pending
+        bottom?.setPresentationVisible(allowed)
+        if (useNative) {
+            binding.syncNativePresentation()
+            if (changed) {
+                dockDrawn = false
+                edgeLayout.restore()
+                scheduleScan(0)
+            }
+        } else if (changed) scheduleScan(0)
+        return allowed
     }
 
     private fun updateBottomHost(nodes: List<View>): BottomHost? {
@@ -1157,7 +1178,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 return host
             }
             if (reattaching) bottom?.showLightweight()
-            bottom?.setPresentationVisible(true)
+            syncBottomDestination(binding)
             binding.syncNativePresentation()
             lastBoundAnchor = anchor
             traceDockPresentation()
@@ -1358,6 +1379,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             }
         }
         channelBinding?.update(appearance, force = true)
+        if (currentBottom != null) bottomBinding?.takeIf { it.presenting }?.let(::syncBottomDestination)
         if (topPanes.isNotEmpty()) topLayout.updateForeground(topIsDark())
         // Only the currently visible channel branch supplies pixels. Other channels
         // can retain live SurfaceViews while being covered by the active page.

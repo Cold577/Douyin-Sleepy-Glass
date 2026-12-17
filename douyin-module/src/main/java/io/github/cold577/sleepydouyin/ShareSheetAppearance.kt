@@ -218,8 +218,8 @@ internal object ShareSheetAppearance {
         val dark = color.isDark { nativeDark }
         val material = ShareSheetMaterial.from(options)
         val platter = SharePlatterDrawable(density, material, color, dark, if (dark) 0x669d9da5 else 0x55747480)
-        val foreground = if (!color.adaptive) ShareSheetForeground(content, contacts, actions, dark) else null
-        val groupColor = if (dark) 0x19ffffff else 0x65ffffff
+        val foreground = ShareSheetForeground(content, contacts, actions, dark, !color.adaptive)
+        val groupColor = if (dark) 0x47202023 else 0x65ffffff
         val capture = if (material.finish.samplesBackdrop) {
             ShareSheetCapture(dialog, content, hostActivity, resolver, { content.background === platter }, platter::setBackdrop)
         } else null
@@ -229,7 +229,7 @@ internal object ShareSheetAppearance {
         }
         fun restore() {
             capture?.close()
-            foreground?.close()
+            runCatching { foreground.close() }
             platter.clearBackdrop()
             rowClips.asReversed().forEach { runCatching { it.restore() } }
             rowClips.clear()
@@ -268,7 +268,7 @@ internal object ShareSheetAppearance {
             }
         }
         content.addOnAttachStateChangeListener(detachListener)
-        foreground?.start()
+        foreground.start()
         capture?.start()
         return true
     }

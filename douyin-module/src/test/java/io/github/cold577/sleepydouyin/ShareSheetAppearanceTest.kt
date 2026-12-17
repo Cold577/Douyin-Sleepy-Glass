@@ -7,6 +7,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ShareSheetAppearanceTest {
+    @Test
+    fun shareComposerMustBeAnEditorBandBelowContacts() {
+        assertTrue(isShareComposerBand(400, 116, 400, 354, 332, 1f))
+        assertFalse(isShareComposerBand(400, 116, 400, 300, 332, 1f))
+        assertFalse(isShareComposerBand(400, 320, 400, 354, 332, 1f))
+        assertFalse(isShareComposerBand(180, 116, 400, 354, 332, 1f))
+    }
+
     private val contacts = ShareRowBand(100, 190, ShareRowRole.CONTACTS)
     private val actions = ShareRowBand(200, 280, ShareRowRole.ACTIONS)
 

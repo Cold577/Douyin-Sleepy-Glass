@@ -46,7 +46,7 @@ import kotlin.math.sign
 @Composable
 internal fun HostAppleDock(items: List<ModuleDockItem>, selected: Int, onSelect: (Int) -> Unit,
     height: Float, backdrop: Backdrop, foreground: DockForeground, top: Boolean,
-    modifier: Modifier = Modifier, onWindowSwipe: ((Int) -> Unit)? = null, contentScale: Float = 1f) {
+    modifier: Modifier = Modifier, onWindowSwipe: ((Int) -> Unit)? = null, contentScale: Float = 1f, glyphScale: Float = 1f) {
     if (items.isEmpty()) return
     val density = LocalDensity.current.density
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -57,7 +57,7 @@ internal fun HostAppleDock(items: List<ModuleDockItem>, selected: Int, onSelect:
         val track = remember(width, density, rtl, items.size) { HostDockTrack(width.toFloat(), items.size, density, rtl) }
         key(track, top, height) {
             HostAppleDockBody(track, items, keys, selected, onSelect, height, backdrop, foreground, top, onWindowSwipe,
-                contentScale)
+                contentScale, glyphScale)
         }
     }
 }
@@ -65,7 +65,7 @@ internal fun HostAppleDock(items: List<ModuleDockItem>, selected: Int, onSelect:
 @Composable
 private fun HostAppleDockBody(track: HostDockTrack, items: List<ModuleDockItem>, keys: List<String>, selected: Int,
     onSelect: (Int) -> Unit, height: Float, backdrop: Backdrop, foreground: DockForeground,
-    top: Boolean, onWindowSwipe: ((Int) -> Unit)?, contentScale: Float) {
+    top: Boolean, onWindowSwipe: ((Int) -> Unit)?, contentScale: Float, glyphScale: Float) {
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val appearance = LocalGlassAppearance.current
@@ -209,7 +209,7 @@ private fun HostAppleDockBody(track: HostDockTrack, items: List<ModuleDockItem>,
                     motion.moveTo(track.center(index), track.lensWidth)
                     selectedByUser(index)
                     motion.release()
-                }, foreground = foreground, selectedTint = accent, demoGeometry = true, contentScale = contentScale)
+                }, foreground = foreground, selectedTint = accent, demoGeometry = true, contentScale = contentScale, glyphScale = glyphScale)
             }
             if (refract && lensVisible && hasUnderlay) {
                 Box(Modifier.matchParentSize().clearAndSetSemantics { }.layerBackdrop(glyphLayer).drawWithContent {
@@ -217,6 +217,7 @@ private fun HostAppleDockBody(track: HostDockTrack, items: List<ModuleDockItem>,
                 }.padding(GlasmioDockGeometry.CONTENT_PADDING_DP.dp)) {
                     DestinationsRow(items, track.layout, accent, foreground = foreground, demoGeometry = true,
                         contentScale = contentScale,
+                        glyphScale = glyphScale,
                         itemTransform = {
                             val scale = 1f + .16f * motion.pressProgress
                             DestinationTransform(scale, scale)
@@ -245,7 +246,7 @@ private fun HostAppleDockBody(track: HostDockTrack, items: List<ModuleDockItem>,
             }
             if (foreground.anyRaised) Box(padded.clearAndSetSemantics { }) {
                 DestinationsRow(items, track.layout, colors.content, selected, foreground = foreground,
-                    selectedTint = accent, raisedLayer = true, demoGeometry = true, contentScale = contentScale,
+                    selectedTint = accent, raisedLayer = true, demoGeometry = true, contentScale = contentScale, glyphScale = glyphScale,
                     itemTransform = { index ->
                         if (motion.pressProgress == 0f || track.index(motion.centerPx) != index) DestinationTransform.Identity
                         else {

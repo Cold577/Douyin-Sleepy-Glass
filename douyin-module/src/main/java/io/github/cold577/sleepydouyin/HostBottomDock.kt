@@ -38,6 +38,18 @@ import io.github.neoruaa.glasmio.ui.LocalLiquidTabScale
 internal const val DOCK_EDGE_MARGIN_DP = 20f
 internal const val DOCK_BOTTOM_GAP_DP = 8f
 internal const val DOCK_MAX_WIDTH_DP = 560f
+internal const val DOCK_GLYPH_BASE_SCALE = .8f
+
+internal fun bottomDockWidth(available: Float, options: Map<String, String>): Float {
+    val baseline = (available - DOCK_EDGE_MARGIN_DP * 2).coerceIn(0f, DOCK_MAX_WIDTH_DP)
+    val scale = LayoutOptions.number(options, LayoutOptions.BOTTOM_WIDTH,
+        LayoutOptions.MIN_BOTTOM_WIDTH_PERCENT, LayoutOptions.MAX_BOTTOM_WIDTH_PERCENT) / 100f
+    val safeWidth = (available - 16f).coerceAtLeast(0f)
+    return (baseline * scale).coerceAtMost(safeWidth)
+}
+
+internal fun prefersNativeSocialDock(destination: String?, channel: String?): Boolean =
+    destination == "朋友" || destination == "消息" || (destination == "首页" && channel == "朋友")
 
 internal fun hostBottomDockHeight(options: Map<String, String>): Float =
     LayoutOptions.number(options, "bottom_height", 45, 76).toFloat()
@@ -81,16 +93,18 @@ internal fun HostBottomDock(spec: PaneDockSpec, appearance: ModuleSettings.Appea
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             if (useSharedTabs) {
                 HostGlasmioTabs(items, selected, onSelect, appearance.flag("dock_haptics"), height,
-                    backdrop, iconScale)
+                    backdrop, iconScale * DOCK_GLYPH_BASE_SCALE)
             } else {
                 HostAppleDock(items, selected, onSelect, height, backdrop, spec.foreground, top = false,
                     contentScale = iconScale,
+                    glyphScale = DOCK_GLYPH_BASE_SCALE,
                     modifier = if (items.size == 1) Modifier.width(height.dp) else Modifier.fillMaxWidth())
             }
         }
         if (accessories.isNotEmpty()) {
             Spacer(Modifier.width(DOCK_BOTTOM_GAP_DP.dp))
-            HostDockActionGroup(accessories, height, backdrop, joinContact = !lightweight, elementScale = iconScale)
+            HostDockActionGroup(accessories, height, backdrop, joinContact = !lightweight, elementScale = iconScale,
+                glyphScale = DOCK_GLYPH_BASE_SCALE)
         }
     }
     val accent = LayoutOptions.hostNavigationAccent(appearance.options, LocalModuleDark.current)

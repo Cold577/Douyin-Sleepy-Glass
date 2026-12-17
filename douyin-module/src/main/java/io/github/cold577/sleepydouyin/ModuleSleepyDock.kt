@@ -1300,6 +1300,7 @@ internal fun DestinationsRow(
     selectedTint: Color? = null,
     demoGeometry: Boolean = false,
     contentScale: Float = 1f,
+    glyphScale: Float = 1f,
 ) {
     Row(
         modifier = Modifier
@@ -1381,8 +1382,8 @@ internal fun DestinationsRow(
                     ) {
                         if (foreground.iconsRaised == raisedLayer) {
                             if (raisedLayer && itemTint.luminance() > .5f) ModuleIcon(item.icon, Color.Black.copy(alpha = .32f),
-                                Modifier.offset(y = 1.dp), drawSize = visibleIconSize.dp)
-                            ModuleIcon(item.icon, itemTint, drawSize = visibleIconSize.dp)
+                                Modifier.offset(y = 1.dp), drawSize = (visibleIconSize * glyphScale).dp)
+                            ModuleIcon(item.icon, itemTint, drawSize = (visibleIconSize * glyphScale).dp)
                         }
                         if ((item.badge || item.badgeText != null) && foreground.badgesRaised == raisedLayer) {
                             if (item.badgeText != null) Text(item.badgeText,
@@ -1431,7 +1432,8 @@ internal fun DestinationsRow(
                             Shadow(Color.Black.copy(alpha = .35f), Offset(0f, 1f), 2f) else null),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = if (demoGeometry && stacksLabel) Modifier.padding(top = 1.dp, bottom = 4.dp) else Modifier,
+                        modifier = (if (demoGeometry && stacksLabel) Modifier.padding(top = 1.dp, bottom = 4.dp) else Modifier)
+                            .graphicsLayer { scaleX = glyphScale; scaleY = glyphScale },
                     )
                     if (item.icon < 0 && (item.badge || item.badgeText != null) && foreground.badgesRaised == raisedLayer) {
                         if (item.badgeText != null) Text(item.badgeText,
