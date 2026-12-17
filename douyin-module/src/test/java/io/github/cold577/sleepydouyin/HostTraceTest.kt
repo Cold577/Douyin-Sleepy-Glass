@@ -10,6 +10,15 @@ class HostTraceTest {
     private fun row(time: Long, pid: Int, kind: TraceKind, label: String = "-", vararg fields: Int) =
         TraceCodec.Row(time, 640, pid, 123, kind, label, fields.toList())
 
+    @Test
+    fun shareTraceAcceptsTechnicalIdentifiersButRejectsVisibleText() {
+        val sheet = row(now, 401, TraceKind.SHARE_SHEET, "example.ShareDialog", 1, 2, 1, 0, 400, 900)
+        val candidate = row(now, 401, TraceKind.SHARE_ROW, "X.1ContactAdapter", 70)
+        assertEquals(sheet, TraceCodec.parse(sheet.wire(), now))
+        assertEquals(candidate, TraceCodec.parse(candidate.wire(), now))
+        assertNull(TraceCodec.parse(candidate.copy(label = "分享给：联系人").wire(), now))
+    }
+
     @Test fun keepsTheProcessBeforeTheCrashAndDeduplicatesRootFallback() {
         val lost = row(now - 500, 401, TraceKind.DOCK_RESET, "UNCOVERED", 1)
         val probe = row(now - 460, 401, TraceKind.DOCK_PROBE, "UNTRUSTED_TABS", 1, 0, 0, 2, 0, 0, 0, 1)

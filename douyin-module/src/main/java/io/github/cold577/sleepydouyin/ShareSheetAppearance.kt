@@ -13,10 +13,13 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
-import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.asAndroidPath
@@ -29,47 +32,160 @@ internal fun isPortraitShareSheet(width: Int, height: Int, windowWidth: Int, win
     windowWidth > 0 && windowHeight > windowWidth && width >= windowWidth * .85f &&
         height in (windowHeight * .16f).toInt()..(windowHeight * .72f).toInt()
 
+internal enum class ShareRowRole { CONTACTS, ACTIONS, OTHER }
+
+internal data class ShareRowBand(val top: Int, val bottom: Int, val role: ShareRowRole)
+
+internal fun chooseShareRows(bands: List<ShareRowBand>, allowOneUnknown: Boolean, contactDividerY: Int? = null): Pair<Int, Int>? {
+    val ordered = bands.indices.sortedBy { bands[it].top }
+    val contacts = ordered.filter { bands[it].role == ShareRowRole.CONTACTS }
+    val actions = ordered.filter { bands[it].role == ShareRowRole.ACTIONS }
+    val unknown = ordered.filter { bands[it].role == ShareRowRole.OTHER }
+    fun before(upper: Int, lower: Int) = bands[upper].bottom <= bands[lower].top
+    for (contact in contacts) {
+        actions.firstOrNull { before(contact, it) }?.let { return contact to it }
+    }
+    if (!allowOneUnknown) return null
+    if (actions.isEmpty() && contacts.size == 1) {
+        val contact = contacts.single()
+        return unknown.singleOrNull { before(contact, it) }?.let { contact to it }
+    }
+    if (contacts.isEmpty() && actions.isNotEmpty()) {
+        val firstAction = actions.first()
+        return unknown.singleOrNull { before(it, firstAction) }?.let { it to firstAction }
+    }
+    if (unknown.size == 2 && contactDividerY != null) {
+        val (upper, lower) = unknown
+        if (contactDividerY in bands[upper].bottom..bands[lower].top) return upper to lower
+    }
+    return null
+}
+
 internal object ShareSheetAppearance {
-    const val DIALOG = "com.ss.android.ugc.aweme.im.share.aweme.only.sharepanel.ui.SharePanelDialog"
-    const val BOTTOM_SHEET = "com.google.android.material.bottomsheet.BottomSheetDialog"
+    private const val DIRECT = "com.ss.android.ugc.aweme.im.share.aweme.only.sharepanel.ui.SharePanelDialog"
+    private const val PLATFORM = "com.ss.android.ugc.aweme.shareplatform.ui.CommonShareDialogPanel"
+    private const val DYNAMIC = "com.ss.android.ugc.aweme.refactor.main.share.improve.DynamicShareDialog"
+    private const val BOTTOM_SHEET = "com.google.android.material.bottomsheet.BottomSheetDialog"
     private const val ACTIONS = "com.ss.android.ugc.aweme.im.share.aweme.only.sharepanel.ui.ShareFunctionAdapter"
     private const val CONTACTS = "com.ss.android.ugc.aweme.im.sdk.share.panel.adapter."
     private const val RECYCLER = "androidx.recyclerview.widget.RecyclerView"
 
-    fun install(dialog: Dialog, content: View) {
-        if (dialog.javaClass.name != DIALOG || !dialog.isShowing || content.background is SharePlatterDrawable ||
-            HostAppearanceReader.last?.flag("share_sheet_appearance") == false) return
-        val windowRoot = dialog.window?.peekDecorView() ?: return
-        val carrier = content.parent as? FrameLayout ?: return
-        if (content.rootView !== windowRoot) return
-        var attempts = 0
-        val observer = windowRoot.viewTreeObserver
-        observer.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
-            override fun onPreDraw(): Boolean {
-                val done = dialog.isShowing && runCatching { apply(content, carrier, windowRoot) }.getOrDefault(false)
-                if ((done || !dialog.isShowing || ++attempts >= 12) && observer.isAlive) {
-                    observer.removeOnPreDrawListener(this)
-                }
-                return true
-            }
-        })
+    private enum class Result(val code: Int) { DISABLED(0), NO_ROWS(1), NO_SURFACE(2), APPLIED(3), ERROR(4), NOT_ATTACHED(5) }
+    private data class Row(val view: View, val band: ShareRowBand, val type: String)
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+
+    fun install(dialog: Dialog) {
+        val type = dialog.javaClass.name
+        val known = type == DIRECT || type == PLATFORM || type == DYNAMIC
+        val shareDialog = type.startsWith("com.ss.android.ugc.aweme.") && type.contains("share", ignoreCase = true)
+        if (!known && !shareDialog && generateSequence<Class<*>>(dialog.javaClass) { it.superclass }
+                .none { it.name == BOTTOM_SHEET }) return
+        val window = dialog.window ?: return
+        val root = window.peekDecorView() ?: return
+        val viewport = window.windowManager.currentWindowMetrics.bounds
+        if (viewport.width() >= viewport.height()) return
+        Probe(dialog, root, viewport.width(), viewport.height(), known).start()
     }
 
-    private fun apply(content: View, carrier: FrameLayout, windowRoot: View): Boolean {
-        if (content.background is SharePlatterDrawable) return true
-        if (!content.isAttachedToWindow || content.parent !== carrier || !content.isShown ||
-            !isPortraitShareSheet(content.width, content.height, windowRoot.width, windowRoot.height)) return false
-        val rows = findRows(content)
-        val contacts = rows.first ?: return false
-        val actions = rows.second ?: return false
-        if (contacts === actions || contacts.height == 0 || actions.height == 0) return false
-        val actionAncestors = generateSequence(actions.parent as? View) { it.parent as? View }
-            .takeWhile { it !== content }.toSet()
-        val nestedFaces = generateSequence(contacts.parent as? View) { it.parent as? View }
-            .takeWhile { it !== content }.filter { candidate ->
-                candidate in actionAncestors && candidate.background != null &&
-                    candidate.width >= content.width * .90f && candidate.height >= content.height * .85f
-            }.toList()
+    private class Probe(
+        private val dialog: Dialog,
+        private val root: View,
+        private val width: Int,
+        private val height: Int,
+        private val known: Boolean,
+    ) : ViewTreeObserver.OnPreDrawListener, View.OnAttachStateChangeListener, Runnable {
+        private var result = Result.NOT_ATTACHED
+        private var counts = intArrayOf(0, 0, 0)
+        private var lastRows: List<Row> = emptyList()
+        private var done = false
+        private var lastScan = -1L
+
+        fun start() {
+            root.addOnAttachStateChangeListener(this)
+            if (root.isAttachedToWindow) onViewAttachedToWindow(root)
+            mainHandler.postDelayed(this, 1800L)
+        }
+
+        override fun onPreDraw(): Boolean {
+            val now = SystemClock.uptimeMillis()
+            if (!dialog.isShowing) finish()
+            else if (now - lastScan >= 80L || lastScan < 0L) {
+                lastScan = now
+                runCatching { scan() }.onFailure { result = Result.ERROR; finish() }
+            }
+            return true
+        }
+
+        private fun scan() {
+            if (HostAppearanceReader.last?.flag("share_sheet_appearance") == false) {
+                result = Result.DISABLED
+                finish()
+                return
+            }
+            val rows = findRows(root, width)
+            lastRows = rows
+            result = Result.NO_ROWS
+            counts[0] = rows.size
+            counts[1] = rows.count { it.band.role == ShareRowRole.CONTACTS }
+            counts[2] = rows.count { it.band.role == ShareRowRole.ACTIONS }
+            val divider = if (known && rows.size == 2 && counts[1] == 0 && counts[2] == 0) {
+                val dividerId = root.resources.getIdentifier("contact_list_divider", "id", dialog.context.packageName)
+                val bounds = Rect()
+                if (dividerId != 0 && root.findViewById<View>(dividerId)?.getGlobalVisibleRect(bounds) == true) bounds.centerY()
+                else null
+            } else null
+            val (contactIndex, actionIndex) = chooseShareRows(rows.map { it.band }, known, divider) ?: return
+            result = Result.NO_SURFACE
+            val contacts = rows[contactIndex].view
+            val actions = rows[actionIndex].view
+            val actionParents = parents(actions).toSet()
+            val candidates = parents(contacts).takeWhile { it !== root && it.id != android.R.id.content }
+                .filter { view -> view in actionParents && isPortraitShareSheet(view.width, view.height, width, height) }
+                .toList()
+            val innermost = candidates.firstOrNull() ?: return
+            val limit = (64 * root.resources.displayMetrics.density).toInt()
+            val surface = candidates.takeWhile { it.height <= innermost.height + limit }.last()
+            val nested = candidates.takeWhile { it !== surface }.filter {
+                it.background != null && it.width >= surface.width * .90f && it.height >= surface.height * .75f
+            }
+            if (surface.background is SharePlatterDrawable || apply(surface, nested, contacts, actions)) {
+                result = Result.APPLIED
+                finish()
+            } else {
+                result = Result.ERROR
+                finish()
+            }
+        }
+
+        override fun run() {
+            if (!done && dialog.isShowing && root.isAttachedToWindow) runCatching { scan() }
+                .onFailure { result = Result.ERROR }
+            finish()
+        }
+
+        override fun onViewAttachedToWindow(view: View) {
+            result = Result.NO_ROWS
+            view.viewTreeObserver.addOnPreDrawListener(this)
+        }
+        override fun onViewDetachedFromWindow(view: View) = finish()
+
+        private fun finish() {
+            if (done) return
+            done = true
+            mainHandler.removeCallbacks(this)
+            root.removeOnAttachStateChangeListener(this)
+            if (root.viewTreeObserver.isAlive) root.viewTreeObserver.removeOnPreDrawListener(this)
+            HostTrace.recordWindow(root, TraceKind.SHARE_SHEET, dialog.javaClass.name,
+                result.code, counts[0], counts[1], counts[2], width, height)
+            if (result == Result.NO_ROWS || result == Result.NO_SURFACE) lastRows.take(4).forEach { row ->
+                HostTrace.recordWindow(root, TraceKind.SHARE_ROW, row.type, row.view.height)
+            }
+        }
+    }
+
+    private fun parents(view: View) = generateSequence(view.parent as? View) { it.parent as? View }
+
+    private fun apply(content: View, nestedFaces: List<View>, contacts: View, actions: View): Boolean {
         val changes = mutableListOf<BackgroundChange>()
         val nativeFill = sequenceOf(content.background).plus(nestedFaces.asSequence().map { it.background })
             .mapNotNull { background ->
@@ -101,7 +217,6 @@ internal object ShareSheetAppearance {
             changes.clear()
         }
         try {
-            change(carrier, ColorDrawable(Color.TRANSPARENT))
             change(content, SharePlatterDrawable(density, contour, if (dark) 0x669d9da5 else 0x55747480))
             nestedFaces.forEach { change(it, ColorDrawable(Color.TRANSPARENT)) }
             val inset = (12 * density).toInt()
@@ -128,25 +243,41 @@ internal object ShareSheetAppearance {
         return true
     }
 
-    private fun findRows(root: View): Pair<View?, View?> {
+    private fun findRows(root: View, windowWidth: Int): List<Row> {
         val queue = ArrayDeque<View>()
         queue.addLast(root)
-        var contacts: View? = null
-        var actions: View? = null
-        repeat(160) {
-            val view = queue.removeFirstOrNull() ?: return contacts to actions
+        val rows = mutableListOf<Row>()
+        val bounds = Rect()
+        repeat(240) {
+            val view = queue.removeFirstOrNull() ?: return rows
             if (!view.isShown) return@repeat
             val type = generateSequence<Class<*>>(view.javaClass) { it.superclass }.firstOrNull { it.name == RECYCLER }
-            if (type != null) {
-                val adapter = type.getMethod("getAdapter").invoke(view)?.javaClass?.name.orEmpty()
-                if (contacts == null && adapter.startsWith(CONTACTS) && adapter.contains("SharePanelHeadAdapter")) contacts = view
-                if (actions == null && adapter == ACTIONS) actions = view
-                if (contacts != null && actions != null) return contacts to actions
+            if (type != null || view is HorizontalScrollView) {
+                if (view.width < windowWidth * .72f || view.height <= 0 || !view.getGlobalVisibleRect(bounds) ||
+                    bounds.height() < view.height * .75f) return@repeat
+                var rowType = view.javaClass.name
+                val role = if (type == null) ShareRowRole.OTHER else runCatching {
+                    val adapter = type.getMethod("getAdapter").invoke(view) ?: return@runCatching null
+                    val adapterName = adapter.javaClass.name
+                    rowType = adapterName
+                    when {
+                        adapterName.startsWith(CONTACTS) && adapterName.contains("SharePanelHeadAdapter") -> ShareRowRole.CONTACTS
+                        adapterName == ACTIONS -> ShareRowRole.ACTIONS
+                        else -> {
+                            val scrollable = view.canScrollHorizontally(1) || view.canScrollHorizontally(-1) || runCatching {
+                                val layout = type.getMethod("getLayoutManager").invoke(view)
+                                layout?.javaClass?.getMethod("canScrollHorizontally")?.invoke(layout) == true
+                            }.getOrDefault(false)
+                            ShareRowRole.OTHER.takeIf { scrollable }
+                        }
+                    }
+                }.getOrNull() ?: return@repeat
+                rows += Row(view, ShareRowBand(bounds.top, bounds.bottom, role), rowType)
             } else if (view is ViewGroup) {
                 for (index in 0 until view.childCount) queue.addLast(view.getChildAt(index))
             }
         }
-        return contacts to actions
+        return rows
     }
 
     private fun View.setBackgroundPreservingPadding(drawable: Drawable?) {

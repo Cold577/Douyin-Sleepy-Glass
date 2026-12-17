@@ -1,10 +1,15 @@
 package io.github.cold577.sleepydouyin
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ShareSheetAppearanceTest {
+    private val contacts = ShareRowBand(100, 190, ShareRowRole.CONTACTS)
+    private val actions = ShareRowBand(200, 280, ShareRowRole.ACTIONS)
+
     @Test
     fun onlyRecognizesBottomSheetSizedPortraitContent() {
         assertTrue(isPortraitShareSheet(390, 300, 400, 900))
@@ -12,5 +17,38 @@ class ShareSheetAppearanceTest {
         assertFalse(isPortraitShareSheet(280, 300, 400, 900))
         assertFalse(isPortraitShareSheet(390, 300, 900, 400))
         assertFalse(isPortraitShareSheet(0, 0, 0, 0))
+    }
+
+    @Test
+    fun verifiedRowsWinOverUnrelatedRowsAndTraversalOrder() {
+        val unrelated = ShareRowBand(0, 80, ShareRowRole.OTHER)
+        assertEquals(2 to 0, chooseShareRows(listOf(actions, unrelated, contacts), false))
+        assertNull(chooseShareRows(listOf(actions.copy(top = 170), contacts), true))
+    }
+
+    @Test
+    fun knownDialogsCanUseOneUnambiguousHorizontalRow() {
+        val unrecognizedActions = actions.copy(role = ShareRowRole.OTHER)
+        assertEquals(0 to 1, chooseShareRows(listOf(contacts, unrecognizedActions), true))
+        assertNull(chooseShareRows(listOf(contacts, unrecognizedActions), false))
+        assertNull(chooseShareRows(listOf(contacts, unrecognizedActions, unrecognizedActions.copy(top = 300, bottom = 370)), true))
+        assertNull(chooseShareRows(listOf(contacts.copy(role = ShareRowRole.OTHER), unrecognizedActions), true))
+    }
+
+    @Test
+    fun replacementContactRowMustPrecedeTheFirstKnownActionRow() {
+        val unrecognizedContacts = contacts.copy(role = ShareRowRole.OTHER)
+        val laterActions = actions.copy(top = 300, bottom = 380)
+        assertEquals(1 to 2, chooseShareRows(listOf(laterActions, unrecognizedContacts, actions), true))
+        assertNull(chooseShareRows(listOf(actions, unrecognizedContacts.copy(top = 290, bottom = 400)), true))
+    }
+
+    @Test
+    fun twoUnknownRowsNeedTheVerifiedContactDividerBetweenThem() {
+        val rows = listOf(contacts.copy(role = ShareRowRole.OTHER), actions.copy(role = ShareRowRole.OTHER))
+        assertEquals(0 to 1, chooseShareRows(rows, true, contactDividerY = 195))
+        assertNull(chooseShareRows(rows, false, contactDividerY = 195))
+        assertNull(chooseShareRows(rows, true, contactDividerY = 100))
+        assertNull(chooseShareRows(rows, true))
     }
 }
