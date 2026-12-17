@@ -25,6 +25,7 @@ internal enum class TraceKind(val fields: List<String> = emptyList(), val label:
     OVERLAY(listOf("chat", "ime", "comment", "closingComment", "hidden")),
     SHARE_SHEET(listOf("result", "rows", "contactRows", "actionRows", "widthPx", "heightPx"), TraceLabel.SYMBOL),
     SHARE_ROW(listOf("heightPx"), TraceLabel.SYMBOL),
+    SHARE_FRAME(listOf("source", "effect"), TraceLabel.SYMBOL),
     DOCK_RESET(listOf("enabled"), TraceLabel.DOCK_TRIGGER),
     DOCK_PROBE(listOf("bars", "validOwners", "controls", "tabs", "topPx", "widthPx", "heightPx", "retryStopped"), TraceLabel.DOCK_PROBE),
     DOCK_STATE(listOf("placed", "nativeAlphaNonzero", "pending", "selectedTab", "layoutOnly")),

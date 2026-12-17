@@ -73,4 +73,14 @@ class ShareSheetAppearanceTest {
         assertEquals(255, opaque.tint(false, false).ushr(24))
         assertEquals(CommentFinish.Liquid, ShareSheetMaterial.from(settings + ("comment_finish" to "liquid")).finish)
     }
+
+    @Test
+    fun successfulReadsScheduleAnotherFrameAndMissingFramesBackOff() {
+        assertEquals(42L, shareSampleDelay(0L, 0))
+        assertEquals(32L, shareSampleDelay(10L, 0))
+        assertEquals(0L, shareSampleDelay(80L, 0))
+        assertEquals(84L, shareSampleDelay(10L, 1))
+        assertEquals(168L, shareSampleDelay(10L, 2))
+        assertEquals(500L, shareSampleDelay(10L, 5))
+    }
 }

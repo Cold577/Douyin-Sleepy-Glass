@@ -1,5 +1,6 @@
 package io.github.cold577.sleepydouyin
 
+import android.app.Activity
 import android.app.Dialog
 import android.content.res.Configuration
 import android.graphics.Canvas
@@ -80,7 +81,7 @@ internal object ShareSheetAppearance {
     private data class Row(val view: View, val band: ShareRowBand, val type: String)
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
-    fun install(dialog: Dialog) {
+    fun install(dialog: Dialog, hostActivity: Activity?, resolver: VideoSurfaceResolver?) {
         val type = dialog.javaClass.name
         val known = type == DIRECT || type == PLATFORM || type == DYNAMIC
         val shareDialog = type.startsWith("com.ss.android.ugc.aweme.") && type.contains("share", ignoreCase = true)
@@ -90,7 +91,7 @@ internal object ShareSheetAppearance {
         val root = window.peekDecorView() ?: return
         val viewport = window.windowManager.currentWindowMetrics.bounds
         if (viewport.width() >= viewport.height()) return
-        Probe(dialog, root, viewport.width(), viewport.height(), known).start()
+        Probe(dialog, root, viewport.width(), viewport.height(), known, hostActivity, resolver).start()
     }
 
     private class Probe(
@@ -99,6 +100,8 @@ internal object ShareSheetAppearance {
         private val width: Int,
         private val height: Int,
         private val known: Boolean,
+        private val hostActivity: Activity?,
+        private val resolver: VideoSurfaceResolver?,
     ) : ViewTreeObserver.OnPreDrawListener, View.OnAttachStateChangeListener, Runnable {
         private var result = Result.NOT_ATTACHED
         private var counts = intArrayOf(0, 0, 0)
@@ -154,7 +157,7 @@ internal object ShareSheetAppearance {
             val nested = candidates.takeWhile { it !== surface }.filter {
                 it.background != null && it.width >= surface.width * .90f && it.height >= surface.height * .75f
             }
-            if (surface.background is SharePlatterDrawable || apply(dialog, surface, nested, contacts, actions)) {
+            if (surface.background is SharePlatterDrawable || apply(dialog, surface, nested, contacts, actions, hostActivity, resolver)) {
                 result = Result.APPLIED
                 finish()
             } else {
@@ -191,7 +194,8 @@ internal object ShareSheetAppearance {
 
     private fun parents(view: View) = generateSequence(view.parent as? View) { it.parent as? View }
 
-    private fun apply(dialog: Dialog, content: View, nestedFaces: List<View>, contacts: View, actions: View): Boolean {
+    private fun apply(dialog: Dialog, content: View, nestedFaces: List<View>, contacts: View, actions: View,
+        hostActivity: Activity?, resolver: VideoSurfaceResolver?): Boolean {
         val changes = mutableListOf<BackgroundChange>()
         val rowClips = mutableListOf<RowClip>()
         val nativeFill = sequenceOf(content.background).plus(nestedFaces.asSequence().map { it.background })
@@ -212,21 +216,15 @@ internal object ShareSheetAppearance {
         val material = ShareSheetMaterial.from(HostAppearanceReader.last?.options.orEmpty())
         val platter = SharePlatterDrawable(density, material, dark, if (dark) 0x669d9da5 else 0x55747480)
         val groupColor = if (dark) 0x19ffffff else 0x65ffffff
-        val capture = Runnable {
-            if (content.background === platter && dialog.isShowing && content.isAttachedToWindow) {
-                runCatching {
-                    captureShareBackdrop(dialog, content) { bitmap ->
-                        if (content.background === platter) platter.setBackdrop(bitmap) else bitmap.recycle()
-                    }
-                }
-            }
-        }
+        val capture = if (material.finish.samplesBackdrop) {
+            ShareSheetCapture(dialog, content, hostActivity, resolver, { content.background === platter }, platter::setBackdrop)
+        } else null
         fun change(view: View, background: Drawable) {
             changes += BackgroundChange(view, view.background, background)
             view.setBackgroundPreservingPadding(background)
         }
         fun restore() {
-            mainHandler.removeCallbacks(capture)
+            capture?.close()
             platter.clearBackdrop()
             rowClips.asReversed().forEach { runCatching { it.restore() } }
             rowClips.clear()
@@ -265,7 +263,7 @@ internal object ShareSheetAppearance {
             }
         }
         content.addOnAttachStateChangeListener(detachListener)
-        if (material.finish.samplesBackdrop) mainHandler.postDelayed(capture, 260L)
+        capture?.start()
         return true
     }
 
@@ -364,9 +362,10 @@ internal object ShareSheetAppearance {
         private val shape = ContinuousRoundedRectangle(topStart = 34.dp, topEnd = 34.dp, bottomStart = 30.dp, bottomEnd = 30.dp)
         private val backdrop = if (material.finish.samplesBackdrop) ShareSheetBackdrop(material, density) else null
 
-        fun setBackdrop(bitmap: Bitmap) {
+        fun setBackdrop(bitmap: Bitmap): Int {
             backdrop?.update(bitmap, bounds.width(), bounds.height())
             invalidateSelf()
+            return backdrop?.effectCode ?: 0
         }
 
         fun clearBackdrop() = backdrop?.update(null, 0, 0)
@@ -394,6 +393,16 @@ internal object ShareSheetAppearance {
             paint.color = material.tint(dark, sampled)
             canvas.drawPath(path, paint)
             canvas.restoreToCount(saved)
+            if (sampled && material.finish == CommentFinish.Liquid) {
+                val rim = canvas.save()
+                canvas.clipPath(path)
+                paint.color = if (dark) 0x35ffffff else 0x60ffffff
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1.5f * density
+                canvas.drawPath(path, paint)
+                paint.style = Paint.Style.FILL
+                canvas.restoreToCount(rim)
+            }
             paint.color = handle
             val center = bounds.exactCenterX()
             canvas.drawRoundRect(center - 29 * density, bounds.top + 6 * density, center + 29 * density,
