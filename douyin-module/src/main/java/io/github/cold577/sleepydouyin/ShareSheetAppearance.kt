@@ -206,15 +206,19 @@ internal object ShareSheetAppearance {
                     else -> null
                 }
             }.firstOrNull { Color.alpha(it) >= 0xcc }
-        val dark = nativeFill?.let { Color.luminance(it) < .5f } ?: runCatching {
+        val nativeDark = nativeFill?.let { Color.luminance(it) < .5f } ?: runCatching {
             Class.forName("com.ss.android.ugc.aweme.setting.TiktokSkinHelper", false, content.javaClass.classLoader)
                 .getMethod("isNightMode").invoke(null) as Boolean
         }.getOrElse {
             content.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         }
         val density = content.resources.displayMetrics.density
-        val material = ShareSheetMaterial.from(HostAppearanceReader.last?.options.orEmpty())
-        val platter = SharePlatterDrawable(density, material, dark, if (dark) 0x669d9da5 else 0x55747480)
+        val options = HostAppearanceReader.last?.options.orEmpty()
+        val color = GlassColorChoice.from(options)
+        val dark = color.isDark { nativeDark }
+        val material = ShareSheetMaterial.from(options)
+        val platter = SharePlatterDrawable(density, material, color, dark, if (dark) 0x669d9da5 else 0x55747480)
+        val foreground = if (!color.adaptive) ShareSheetForeground(content, contacts, actions, dark) else null
         val groupColor = if (dark) 0x19ffffff else 0x65ffffff
         val capture = if (material.finish.samplesBackdrop) {
             ShareSheetCapture(dialog, content, hostActivity, resolver, { content.background === platter }, platter::setBackdrop)
@@ -225,6 +229,7 @@ internal object ShareSheetAppearance {
         }
         fun restore() {
             capture?.close()
+            foreground?.close()
             platter.clearBackdrop()
             rowClips.asReversed().forEach { runCatching { it.restore() } }
             rowClips.clear()
@@ -263,6 +268,7 @@ internal object ShareSheetAppearance {
             }
         }
         content.addOnAttachStateChangeListener(detachListener)
+        foreground?.start()
         capture?.start()
         return true
     }
@@ -355,7 +361,7 @@ internal object ShareSheetAppearance {
         }
     }
 
-    private class SharePlatterDrawable(private val density: Float, private val material: ShareSheetMaterial,
+    private class SharePlatterDrawable(private val density: Float, private val material: ShareSheetMaterial, private val color: GlassColorChoice,
         private val dark: Boolean, private val handle: Int) : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val path = Path()
@@ -390,7 +396,7 @@ internal object ShareSheetAppearance {
             val saved = canvas.save()
             canvas.clipPath(path)
             val sampled = backdrop?.draw(canvas, bounds.left, bounds.top) == true
-            paint.color = material.tint(dark, sampled)
+            paint.color = material.tint(dark, sampled, color)
             canvas.drawPath(path, paint)
             canvas.restoreToCount(saved)
             if (sampled && material.finish == CommentFinish.Liquid) {

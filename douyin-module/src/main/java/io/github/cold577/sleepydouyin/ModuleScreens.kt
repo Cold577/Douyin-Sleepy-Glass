@@ -52,12 +52,12 @@ import com.lingion.sleepy.ui.component.liquidglass.withContentSignal
 internal val LocalSettingsPageScroll = staticCompositionLocalOf<androidx.compose.foundation.ScrollState?> { null }
 
 @Composable
-internal fun SleepyModuleApp() {
+internal fun SleepyModuleApp(dark: Boolean, onDarkChange: (Boolean) -> Unit) {
     val state = rememberModuleAppState()
     val lightweight = state.option("render_translucent_only") == "true"
-    val settingsOptions = remember(state.options) { LayoutOptions.settingsGlassOptions(state.options) }
-    val colors = remember { glasmioColorScheme(isDark = false) }
-    GlasmioTheme(isDark = false, colorScheme = colors) {
+    val settingsOptions = remember(state.options, dark) { LayoutOptions.settingsGlassOptions(state.options, dark) }
+    val colors = remember(dark) { glasmioColorScheme(isDark = dark) }
+    GlasmioTheme(isDark = dark, colorScheme = colors) {
         var pageId by rememberSaveable { mutableIntStateOf(state.preferences.getInt("ui_page", ModulePage.Home.id)) }
         val page = ModulePage.restore(pageId)
         var settingsPath by rememberSaveable {
@@ -103,7 +103,7 @@ internal fun SleepyModuleApp() {
             LocalSettingsBackdrop provides sampledBase,
             LocalSettingsOverlayBackdrop provides overlayScene,
             LocalSettingsControlBackdrop provides sampledBase,
-            LocalModuleDark provides false,
+            LocalModuleDark provides dark,
             LocalGlassOptions provides settingsOptions,
             LocalLightweightGlass provides lightweight,
         ) {
@@ -160,7 +160,9 @@ internal fun SleepyModuleApp() {
                                             page == ModulePage.Home -> "SleepyLiquid"
                                             else -> page.title
                                         }
-                                        ModulePageHeader(title, sampledBase, if (isSubpage) ::goBack else null)
+                                        ModulePageHeader(title, sampledBase, if (isSubpage) ::goBack else null, dark) {
+                                            onDarkChange(!dark)
+                                        }
                                         when (page) {
                                             ModulePage.Home -> HomeScreen(state)
                                             ModulePage.Materials -> MaterialSettings(state)
@@ -212,22 +214,29 @@ private fun ModulePageHeader(
     title: String,
     backdrop: Backdrop,
     onBack: (() -> Unit)?,
+    dark: Boolean,
+    onToggleAppearance: () -> Unit,
 ) {
+    val appearanceButton: @Composable () -> Unit = {
+        GlasmioIconButton(onToggleAppearance, backdrop = backdrop, size = 44.dp) {
+            if (dark) SfIcon("sun.max", "切换到浅色模式") else SfIcon("moon", "切换到深色模式")
+        }
+    }
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
         if (onBack != null) {
             Box(Modifier.fillMaxWidth().height(48.dp)) {
                 GlasmioIconButton(onBack, Modifier.align(Alignment.CenterStart), backdrop = backdrop, size = 44.dp) {
                     SfIcon("chevron.backward", "返回", mirrored = true)
                 }
+                Box(Modifier.align(Alignment.CenterEnd)) { appearanceButton() }
             }
         }
-        Text(
-            title,
-            Modifier.padding(start = 4.dp, top = 12.dp).semantics { heading() },
-            style = IosTypography.largeTitle,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, Modifier.weight(1f).semantics { heading() }, style = IosTypography.largeTitle,
+                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+            if (onBack == null) appearanceButton()
+        }
     }
 }
 

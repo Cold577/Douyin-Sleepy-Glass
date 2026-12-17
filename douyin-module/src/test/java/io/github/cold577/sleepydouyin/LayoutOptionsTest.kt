@@ -45,6 +45,9 @@ class LayoutOptionsTest {
         assertFalse("selected_accent" in settings)
         assertFalse(LayoutOptions.ACCENT_COLOR in settings)
         assertFalse(LayoutOptions.GLASS_TINT_COLOR in settings)
+        val darkSettings = LayoutOptions.settingsGlassOptions(host, dark = true)
+        assertEquals(settings + ("material_mode" to "dark"), darkSettings)
+        assertFalse("selected_accent" in darkSettings)
         assertEquals(GlassColorMode.Custom, GlassColorChoice.from(host).mode)
         assertEquals(Color(0xFFFE2C55), LayoutOptions.hostNavigationAccent(host, dark = true))
     }

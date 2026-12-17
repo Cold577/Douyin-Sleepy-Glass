@@ -131,9 +131,9 @@ internal object LayoutOptions {
         .takeIf { it.length == 6 && it.all { c -> c in '0'..'9' || c in 'A'..'F' } }
     fun rgbColor(value: String): Color? = rgbHex(value)?.toIntOrNull(16)?.let { Color(0xFF000000.toInt() or it) }
 
-    fun settingsGlassOptions(options: Map<String, String>): Map<String, String> =
+    fun settingsGlassOptions(options: Map<String, String>, dark: Boolean = false): Map<String, String> =
         options - setOf("selected_accent", ACCENT_COLOR, GLASS_TINT_COLOR) +
-            mapOf("material_mode" to GlassColorMode.Light.key, "material_finish" to "liquid")
+            mapOf("material_mode" to (if (dark) GlassColorMode.Dark else GlassColorMode.Light).key, "material_finish" to "liquid")
 
     fun hostNavigationAccent(options: Map<String, String>, dark: Boolean): Color =
         (if (value(options, "selected_accent") == "true") rgbColor(value(options, ACCENT_COLOR)) else null)

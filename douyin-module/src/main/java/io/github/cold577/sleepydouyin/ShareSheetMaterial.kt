@@ -11,12 +11,17 @@ import android.graphics.Shader
 import androidx.compose.ui.graphics.toArgb
 
 internal data class ShareSheetMaterial(val finish: CommentFinish, val opacity: Float, val blurDp: Int) {
-    fun tint(dark: Boolean, hasBackdrop: Boolean): Int = translucentTint(dark, when (finish) {
-        CommentFinish.Opaque -> 1f
-        CommentFinish.Translucent -> opacity
-        CommentFinish.Frosted -> if (hasBackdrop) opacity else maxOf(opacity, .80f)
-        CommentFinish.Liquid -> if (hasBackdrop) .24f else .76f
-    }).toArgb()
+    fun tint(dark: Boolean, hasBackdrop: Boolean, color: GlassColorChoice? = null): Int {
+        val baseOpacity = when (finish) {
+            CommentFinish.Opaque -> 1f
+            CommentFinish.Translucent -> opacity
+            CommentFinish.Frosted -> if (hasBackdrop) opacity else maxOf(opacity, .80f)
+            CommentFinish.Liquid -> if (hasBackdrop) .24f else .76f
+        }
+        val coat = if (hasBackdrop && finish.samplesBackdrop) color?.backdropTint?.alpha ?: 0f else 0f
+        val alpha = baseOpacity + (1f - baseOpacity) * coat
+        return (color?.fixedTint(alpha) ?: translucentTint(dark, alpha)).toArgb()
+    }
 
     companion object {
         fun from(options: Map<String, String>): ShareSheetMaterial {
