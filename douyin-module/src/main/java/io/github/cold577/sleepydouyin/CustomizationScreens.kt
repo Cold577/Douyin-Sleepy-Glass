@@ -556,6 +556,10 @@ internal fun ColumnScope.MaterialSettings(state: ModuleAppState) {
             }
         }
     }
+    SectionHeading("分享面板")
+    SettingsCard {
+        OptionSwitch(state, "分享面板样式", "使用浮动圆角和分组，材质跟随上方的评论区设置。", "share_sheet_appearance")
+    }
     SectionHeading("抖音强调色")
     SettingsCard {
         OptionSwitch(state, "使用选中强调色", "只影响抖音的顶底栏、频道抽屉和分组入口。关闭或未设置时使用灰色。", "selected_accent")
@@ -611,11 +615,15 @@ private fun ColumnScope.BottomSettings(state: ModuleAppState) {
         SettingsDivider()
         OptionChoices(state, "导航显示样式", "bottom_style", listOf("both" to "图标与字", "icons" to "仅图标", "text" to "仅文字", "grouped" to "分组图标"))
         SettingsDivider()
-        OptionNumber(state, "底栏元素缩放", LayoutOptions.BOTTOM_ICON_SCALE, 60, 100, 5, unit = "%",
+        OptionNumber(state, "底栏图标与文字", LayoutOptions.BOTTOM_ICON_SCALE, 60, 100, 5, unit = "%",
             description = "图标与文字整体缩放，含发布和快捷按钮，不影响顶栏，默认 ${LayoutOptions.DEFAULT_BOTTOM_ICON_PERCENT}%。", slider = true)
         SettingsDivider()
         OptionNumber(state, "底栏高度", "bottom_height", 45, 76,
             description = "默认与模块设置底栏等高；较矮时图文等比缩小，不拉伸。", slider = true)
+        SettingsDivider()
+        OptionNumber(state, "底栏宽度", LayoutOptions.BOTTOM_WIDTH, LayoutOptions.MIN_BOTTOM_WIDTH_PERCENT,
+            LayoutOptions.MAX_BOTTOM_WIDTH_PERCENT, 5, unit = "%",
+            description = "以当前默认宽度为 100%，左右对称调整。屏幕较窄时保留安全边距。", slider = true)
         SettingsDivider()
         OptionNumber(state, "底栏下边距", "bottom_offset", -15, 45, description = "正值向上抬高，负值向下", slider = true)
     }

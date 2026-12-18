@@ -23,6 +23,9 @@ internal enum class TraceKind(val fields: List<String> = emptyList(), val label:
     ACTIVITY_DESTROY(label = TraceLabel.SYMBOL),
     FOCUS(listOf("focused"), TraceLabel.SYMBOL),
     OVERLAY(listOf("chat", "ime", "comment", "closingComment", "hidden")),
+    SHARE_SHEET(listOf("result", "rows", "contactRows", "actionRows", "widthPx", "heightPx"), TraceLabel.SYMBOL),
+    SHARE_ROW(listOf("heightPx"), TraceLabel.SYMBOL),
+    SHARE_FRAME(listOf("source", "effect"), TraceLabel.SYMBOL),
     DOCK_RESET(listOf("enabled"), TraceLabel.DOCK_TRIGGER),
     DOCK_PROBE(listOf("bars", "validOwners", "controls", "tabs", "topPx", "widthPx", "heightPx", "retryStopped"), TraceLabel.DOCK_PROBE),
     DOCK_STATE(listOf("placed", "nativeAlphaNonzero", "pending", "selectedTab", "layoutOnly")),
@@ -139,6 +142,11 @@ internal object HostTrace {
     fun record(activity: Activity, kind: TraceKind, label: String = "-", vararg numbers: Int) {
         enqueue(TraceCodec.Row(System.currentTimeMillis(), SystemClock.uptimeMillis(), pid,
             System.identityHashCode(activity), kind, label, numbers.asList()))
+    }
+
+    fun recordWindow(owner: Any, kind: TraceKind, label: String, vararg numbers: Int) {
+        enqueue(TraceCodec.Row(System.currentTimeMillis(), SystemClock.uptimeMillis(), pid,
+            System.identityHashCode(owner), kind, label, numbers.asList()))
     }
 
     fun error(activity: Activity, kind: TraceKind, failure: Throwable) {

@@ -273,9 +273,8 @@ internal class GlassPane(val container: FrameLayout, activity: Activity, val nam
     private fun fitBottomDock(rect: RectF) {
         if (name != "bottom" || dock.value == null) return
         val density = container.resources.displayMetrics.density
-        val inset = DOCK_EDGE_MARGIN_DP * density
-        val maxWidth = DOCK_MAX_WIDTH_DP * density
-        rect.inset(maxOf(inset, (rect.width() - maxWidth) / 2f), 0f)
+        val width = bottomDockWidth(rect.width() / density, settings.value.options) * density
+        rect.inset(((rect.width() - width) * .5f).coerceAtLeast(0f), 0f)
         rect.bottom -= bottomDockClearance(settings.value.options) * density
         rect.top = rect.bottom - hostBottomDockHeight(settings.value.options) * density
     }

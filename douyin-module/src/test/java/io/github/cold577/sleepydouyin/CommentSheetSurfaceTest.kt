@@ -7,11 +7,11 @@ import org.junit.Test
 
 class CommentSheetSurfaceTest {
     @Test
-    fun partialSheetKeepsItsContourAndLargeSheetReachesTheEdges() {
-        assertEquals(0f, commentSheetExpansion(590f, 1000f), 0f)
-        assertTrue(commentSheetExpansion(800f, 1000f) in 0.01f..0.99f)
-        assertEquals(1f, commentSheetExpansion(950f, 1000f), 0f)
-        assertEquals(0f, commentSheetExpansion(590f, 0f), 0f)
+    fun reusesHostSideMarginsWithoutDoubleInsettingTheSheet() {
+        assertEquals(8f, commentSheetSideInset(400f, 400f), 0f)
+        assertEquals(4f, commentSheetSideInset(400f, 392f), 0f)
+        assertEquals(0f, commentSheetSideInset(400f, 384f), 0f)
+        assertEquals(0f, commentSheetSideInset(400f, 360f), 0f)
     }
 
     @Test

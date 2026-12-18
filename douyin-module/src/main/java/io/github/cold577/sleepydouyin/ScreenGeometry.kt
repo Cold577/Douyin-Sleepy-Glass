@@ -36,4 +36,12 @@ internal object ScreenGeometry {
         matrix(view).mapRect(rect)
         return Rect().also { rect.roundOut(it) }.takeIf { it.width() > 0 && it.height() > 0 }
     }
+
+    fun visibleBounds(view: View): Rect? {
+        val local = Rect()
+        if (!view.isShown || !view.getLocalVisibleRect(local)) return null
+        val rect = RectF(local)
+        matrix(view).mapRect(rect)
+        return Rect().also { rect.roundOut(it) }.takeIf { it.width() > 0 && it.height() > 0 }
+    }
 }

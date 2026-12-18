@@ -46,6 +46,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
     private var paneMedia: Map<GlassPane, View?> = emptyMap()
     private var mediaCandidates: List<View> = emptyList()
     private var liveFeedPage: View? = null
+    private var transparentBottomBase = false
     private var playbackBackdropHeld = false
     private var liveFrameReady = false
     private val liveGlass = LiveGlassScene()
@@ -250,10 +251,11 @@ internal class VideoSampler(private val root: View, private val report: (String)
     fun configure(source: View?, panes: List<GlassPane>, backgroundLayers: List<View> = emptyList(),
         owner: View? = null, photoPage: Boolean = false, media: Map<GlassPane, View?> = emptyMap(),
         contentRoots: Set<View> = emptySet(), mediaCandidates: List<View> = emptyList(), liveFeedPage: View? = null,
-        preserveRemoved: Boolean = false): Boolean {
+        preserveRemoved: Boolean = false, transparentBottomBase: Boolean = false): Boolean {
         val changed = this.source !== source || this.panes != panes || backdrop.layers != backgroundLayers ||
             contentOwner !== owner || this.photoPage != photoPage || paneMedia != media || backdrop.contentRoots != contentRoots ||
-            this.mediaCandidates != mediaCandidates || this.liveFeedPage !== liveFeedPage
+            this.mediaCandidates != mediaCandidates || this.liveFeedPage !== liveFeedPage ||
+            this.transparentBottomBase != transparentBottomBase
         val sceneChanged = this.source !== source || contentOwner !== owner || this.photoPage != photoPage
         if (contentOwner !== owner) photoGapStarted = 0
         contentOwner = owner
@@ -281,6 +283,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
             this.paneMedia = media
             this.mediaCandidates = mediaCandidates
             this.liveFeedPage = liveFeedPage
+            this.transparentBottomBase = transparentBottomBase
             lastLiveComposeAt = 0L
             backdrop = LocalBackdrop(backgroundLayers, contentRoots)
             publishedInputs.clear()
@@ -466,6 +469,7 @@ internal class VideoSampler(private val root: View, private val report: (String)
                 val fallbackBase = when {
                     liveScene -> Color.TRANSPARENT
                     pane.name == "comment-sheet" -> Color.TRANSPARENT
+                    transparentBottomBase && pane.name == "bottom" -> Color.TRANSPARENT
                     else -> pane.appearance.baseColor
                 }
                 val input = PaneInput(Rect(bounds), source, if (frame == null) 0L else completedSerial[source] ?: 0L,

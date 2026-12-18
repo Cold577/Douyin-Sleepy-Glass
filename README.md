@@ -7,7 +7,7 @@
 <p>为抖音的顶栏、底栏、头像和评论区加入 Glasmio 液态玻璃，右侧操作使用半透明轮廓。</p>
 
 <p>
-  <a href="#本次更新"><img src="https://img.shields.io/badge/source-0.5.0.49-7C3AED?style=flat-square" alt="Source version"></a>
+  <a href="#本次更新"><img src="https://img.shields.io/badge/source-0.5.0.60-7C3AED?style=flat-square" alt="Source version"></a>
   <a href="https://github.com/Cold577/Douyin-Sleepy-Glass/releases/latest"><img src="https://img.shields.io/badge/release-download-16A34A?style=flat-square&logo=github" alt="Release"></a>
   <a href="https://github.com/Cold577/Douyin-Sleepy-Glass/actions/workflows/ci.yml"><img src="https://github.com/Cold577/Douyin-Sleepy-Glass/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="#兼容性"><img src="https://img.shields.io/badge/Android-13%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android"></a>
@@ -16,7 +16,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="License"></a>
 </p>
 
-<p><code>0.5.0.49 / code 210</code> · <code>io.github.cold577.sleepyliquid</code></p>
+<p><code>0.5.0.60 / code 221</code> · <code>io.github.cold577.sleepyliquid</code></p>
 
 </div>
 
@@ -37,7 +37,7 @@
 
 ## 简介
 
-SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。宿主适配层识别当前页面的导航、右侧操作和媒体区域，支持 Glasmio 0.1.6 液态玻璃、半透明控件和沉浸布局。
+SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。宿主适配层识别当前页面的导航、右侧操作和媒体区域，支持 Glasmio 0.1.7 液态玻璃、半透明控件和沉浸布局。
 
 - **跟着内容变化**：背景来自当前视频、图片或页面区域，不是固定壁纸。
 - **原生交互保留**：菜单、频道、底栏、点赞、评论、收藏、分享等真实动作仍由抖音原生控件处理。
@@ -53,7 +53,8 @@ SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。�
 | **顶栏** | 菜单、搜索、频道胶囊；紧凑与单频道布局；频道抽屉、逐项隐藏、排序和入口保留 |
 | **底栏 Dock** | 图标＋文字、仅图标、仅文字、分组四种样式；图文整体缩放、跟手拖动、弹簧回弹、高度与边距调节；未读红点；自定义按钮图片；发布圆钮替换为个人主页 |
 | **右侧操作** | 头像与音乐玻璃环。点赞、评论、收藏、分享共用统一图标尺寸，可在 70%–130% 间缩放，默认 70% |
-| **评论面板** | 磨砂、液态、半透明、不透明四种背景；半屏与全屏圆角；输入栏圆角半透明 |
+| **评论面板** | 默认液态；仍可选磨砂、半透明或不透明；半屏到全屏保留同一圆角轮廓 |
+| **分享面板** | 竖屏「分享给」使用圆角分组、明暗配色和附言输入区；保留抖音的原生发送操作 |
 | **沉浸显示** | 状态栏和底部手势区独立开关；底部上滑可临时唤出系统导航 |
 | **高刷新率** | 抖音前台页面和弹窗请求设备支持的同分辨率最高 120 Hz 档位，宿主更新窗口刷新策略后会重提 |
 | **内容入口** | 推荐条、合集、听抖音、音乐面板、作者日常等入口可独立隐藏或保留 |
@@ -64,6 +65,8 @@ SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。�
 
 ## 本次更新
 
+- 同步 Glasmio 0.1.7。作品分享和评论分享保留原生交互，新增圆角分组、材质联动和明暗适配。
+- Dock 支持 85%–110% 的宽度调节。消息和商城的列表覆盖到 Dock 后方才采样，否则使用轻量半透明。
 - 分享页返回或切应用回来时，底栏先恢复控件，再继续采样；同一套原生标签可快速复用，换了容器仍先验证。首页右侧轮廓不等待视频采样，消息列表不显示首页右侧按钮。
 - 把刷新率和渲染诊断与界面恢复隔开，不再把未设置的刷新率数值写成无效 JSON。
 - 诊断包加入短时事件时间线，可对照消息预览退出、底栏拒绝或回挂、首页换页和用户滑动。Root 授权时额外尝试读取抖音 Java／原生崩溃栈、无响应主线程栈和系统退出原因。
@@ -72,7 +75,7 @@ SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。�
 - 信息流里的「拍同款」按实际可用宽度校正横向越界，保留原生按钮和点击。
 - 自动颜色模式下，抖音的顶栏、底栏和频道抽屉共用浅深色判断，各处仍采样自己的背景。
 - 抖音底栏默认沿用模块设置的 58 dp 高度及图文尺寸基准。调整高度不再纵向拉伸图文，仍可单独等比缩放底栏元素。
-- 自定义玻璃底色和选中强调色只影响抖音；未设置强调色时用灰色。模块设置固定使用 Glasmio 的浅色背景和蓝色选中态。
+- 自定义玻璃底色和选中强调色只影响抖音；未设置强调色时用灰色。模块软件右上角可独立切换 Glasmio 明暗主题，两种主题均保留蓝色选中态。
 - 固定浅色使用较薄的浅色染层，保留黑边和其他背景细节。取帧缺口的底色由宿主画面决定。
 - 按住或横拖抖音底栏时，玻璃背景持续采样。整页扫描仍在松手后执行。
 - 材质页新增「玻璃更新频率」，可选跟随全局刷新率、60、90 或 120 Hz。
@@ -81,7 +84,7 @@ SleepyLiquid 是一个面向抖音 Android 标准版的独立 LSPosed 模块。�
 - 41.0.x–41.3.x 的小版本和同名不同 `versionCode` 构建按资源档案核验。资源变化时，能核对原生导航结构的首页可启用半透明底栏。
 - 模块首页区分进程未回报、已注入等待界面和已接入兼容底栏。
 
-当前源码的验证见 [0.5.0.49 返回恢复记录](douyin-module/docs/2026-12-16-return-resume.md)。从测试版或上一正式版升级，见 [v0.5.0.49 更新日志](docs/release-notes-v0.5.0.49.md)。
+当前源码的验证见 [面板与底栏适配记录](douyin-module/docs/2026-12-16-glasmio-sheets.md)。从上一正式版升级，见 [v0.5.0.60 更新日志](docs/release-notes-v0.5.0.60.md)。
 
 ## 兼容性
 
@@ -166,7 +169,7 @@ Release 默认执行 R8 混淆、资源瘦身、arm64 ABI 限定、zipalign、V2
 |---|---|
 | `douyin-module/` | LSPosed 入口、抖音宿主适配、采样与设置界面 |
 | `runtime/` | 模块与示例使用的 Sleepy 运行库源码 |
-| `Glasmio-main/` | 固定版本的 Glasmio 0.1.6 复合构建 |
+| `Glasmio-main/` | 固定版本的 Glasmio 0.1.7 复合构建 |
 | [`reconstruction/0.4.2/`](reconstruction/0.4.2/README.md) | 已发布 0.4.2 APK 的重建源码 |
 | `docs/` | 更新记录、构建规范、SOP 与兼容性记录 |
 | `scripts/` | Release 构建与验收脚本 |
@@ -185,7 +188,7 @@ Release 默认执行 R8 混淆、资源瘦身、arm64 ABI 限定、zipalign、V2
 ## 来源与致谢
 
 - **Lingion / Sleepy**：宿主适配基础与液态玻璃运行代码。
-- **NEORUAA / Glasmio 0.1.6**：液态玻璃渲染、光学效果、导航与设置组件，Apache-2.0。
+- **NEORUAA / Glasmio 0.1.7**：液态玻璃渲染、光学效果、导航与设置组件，Apache-2.0。
 - **Lucide**：底栏与设置线性图标。
 - **FLClash / Flutter**：运行库中相关着色器、几何与弹簧物理的参考来源。
 - **Cold577**：抖音宿主适配与模块维护。

@@ -45,15 +45,61 @@ class LayoutOptionsTest {
         assertFalse("selected_accent" in settings)
         assertFalse(LayoutOptions.ACCENT_COLOR in settings)
         assertFalse(LayoutOptions.GLASS_TINT_COLOR in settings)
+        val darkSettings = LayoutOptions.settingsGlassOptions(host, dark = true)
+        assertEquals(settings + ("material_mode" to "dark"), darkSettings)
+        assertFalse("selected_accent" in darkSettings)
         assertEquals(GlassColorMode.Custom, GlassColorChoice.from(host).mode)
         assertEquals(Color(0xFFFE2C55), LayoutOptions.hostNavigationAccent(host, dark = true))
     }
 
     @Test
-    fun bottomElementsDefaultToFullSizeAndPreserveSavedScale() {
+    fun bottomElementsDefaultToTheNewGlyphBaselineAndPreserveSavedScale() {
         assertEquals("100", LayoutOptions.value(emptyMap(), LayoutOptions.BOTTOM_ICON_SCALE))
         val host = mapOf(LayoutOptions.BOTTOM_ICON_SCALE to "75")
         assertEquals("75", LayoutOptions.value(host, LayoutOptions.BOTTOM_ICON_SCALE))
+        assertEquals(.8f, DOCK_GLYPH_BASE_SCALE, .0001f)
+    }
+
+    @Test
+    fun dockWidthKeepsExistingDefaultAndLeavesScreenMargins() {
+        assertEquals(360f, bottomDockWidth(400f, emptyMap()), .01f)
+        assertEquals(306f, bottomDockWidth(400f, mapOf(LayoutOptions.BOTTOM_WIDTH to "85")), .01f)
+        assertEquals(384f, bottomDockWidth(400f, mapOf(LayoutOptions.BOTTOM_WIDTH to "110")), .01f)
+        assertEquals(616f, bottomDockWidth(800f, mapOf(LayoutOptions.BOTTOM_WIDTH to "110")), .01f)
+    }
+
+    @Test
+    fun friendsUseNativeDockWithoutDisablingTheInboxDock() {
+        assertFalse(prefersNativeSocialDock("消息", null))
+        assertEquals(true, prefersNativeSocialDock("朋友", null))
+        assertEquals(true, prefersNativeSocialDock("首页", "朋友"))
+        assertFalse(prefersNativeSocialDock("首页", "推荐"))
+        assertFalse(prefersNativeSocialDock("商城", "朋友"))
+    }
+
+    @Test
+    fun inboxOnlyReservesThePartOverlappingTheDock() {
+        assertEquals(0, inboxDockOcclusion(700, 720, 6, 84))
+        assertEquals(26, inboxDockOcclusion(740, 720, 6, 84))
+        assertEquals(84, inboxDockOcclusion(900, 200, 6, 84))
+        assertEquals(0, inboxDockOcclusion(900, 200, 6, 0))
+    }
+
+    @Test
+    fun pageListMustCoverTheDockBeforeItCanBeSampled() {
+        assertEquals(true, listCoversDockBackdrop(194, 2790, 2554, 2770, 12))
+        assertEquals(true, listCoversDockBackdrop(194, 2761, 2554, 2770, 12))
+        assertFalse(listCoversDockBackdrop(194, 2530, 2554, 2770, 12))
+        assertFalse(listCoversDockBackdrop(194, 2650, 2554, 2770, 12))
+        assertFalse(listCoversDockBackdrop(2570, 2790, 2554, 2770, 12))
+        assertFalse(listCoversDockBackdrop(194, 2790, 2554, 2554, 12))
+    }
+
+    @Test
+    fun commentDefaultsToLiquidWithoutOverwritingAnExplicitFinish() {
+        assertEquals(CommentFinish.Liquid, CommentFinish.from(emptyMap()))
+        assertEquals(CommentFinish.Frosted, CommentFinish.from(mapOf("comment_finish" to "frosted")))
+        assertEquals(CommentFinish.Liquid, ShareSheetMaterial.from(emptyMap()).finish)
     }
 
     @Test

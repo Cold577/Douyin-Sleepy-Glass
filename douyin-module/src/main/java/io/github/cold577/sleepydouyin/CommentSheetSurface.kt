@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -34,8 +33,8 @@ internal enum class CommentFinish(val samplesBackdrop: Boolean) {
     }
 }
 
-internal fun commentSheetExpansion(height: Float, windowHeight: Float): Float =
-    if (windowHeight > 0f) ((height / windowHeight - .68f) / .23f).coerceIn(0f, 1f) else 0f
+internal fun commentSheetSideInset(windowWidth: Float, sheetWidth: Float): Float =
+    (8f - ((windowWidth - sheetWidth) / 2f).coerceAtLeast(0f)).coerceAtLeast(0f)
 
 @Composable
 internal fun CommentSheetSurface(backdrop: Backdrop, options: Map<String, String>, dark: Boolean, hasBackdrop: Boolean) {
@@ -45,24 +44,21 @@ internal fun CommentSheetSurface(backdrop: Backdrop, options: Map<String, String
     val color = remember(options) { GlassColorChoice.from(options) }
     fun sheetTint(alpha: Float) = color.fixedTint(alpha) ?: translucentTint(dark, alpha)
     val opacity = LayoutOptions.number(options, "comment_opacity", 0, 100) / 100f
-    val windowHeight = with(density) { view.rootView.height.toDp() }
-    val windowWidth = with(density) { view.rootView.width.toDp() }
     val insets = view.rootWindowInsets
     val leftRadius = insets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT)?.radius ?: 0
     val rightRadius = insets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT)?.radius ?: 0
     val appearance = LocalGlassAppearance.current
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val expansion = commentSheetExpansion(maxHeight.value, windowHeight.value)
-        val sideInset = (8.dp * (1f - expansion) - ((windowWidth - maxWidth) / 2).coerceAtLeast(0.dp)).coerceAtLeast(0.dp)
-        val shape = remember(expansion, sideInset, leftRadius, rightRadius, density) {
-            if (expansion == 1f) RectangleShape else with(density) {
-                val edge = 1f - expansion
+        val windowWidth = with(density) { view.rootView.width.toDp() }
+        val sideInset = commentSheetSideInset(windowWidth.value, maxWidth.value).dp
+        val shape = remember(sideInset, leftRadius, rightRadius, density) {
+            with(density) {
                 ContinuousRoundedRectangle(
-                    topStart = 38.dp * edge,
-                    topEnd = 38.dp * edge,
-                    bottomStart = (leftRadius.toDp() - sideInset).coerceAtLeast(20.dp) * edge,
-                    bottomEnd = (rightRadius.toDp() - sideInset).coerceAtLeast(20.dp) * edge,
+                    topStart = 38.dp,
+                    topEnd = 38.dp,
+                    bottomStart = (leftRadius.toDp() - sideInset).coerceAtLeast(20.dp),
+                    bottomEnd = (rightRadius.toDp() - sideInset).coerceAtLeast(20.dp),
                 )
             }
         }

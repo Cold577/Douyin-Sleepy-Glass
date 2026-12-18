@@ -91,7 +91,7 @@ internal object DiagnosticExport {
                 .put("controlDrop", prefs.getString("control_drop", "false") == "true")
                 .put("materialFinish", prefs.getString("material_finish", "liquid")?.takeIf { it in setOf("liquid", "gaussian") })
                 .put("commentBackground", prefs.getString("comment_background", "true") == "true")
-                .put("commentFinish", prefs.getString("comment_finish", "frosted"))
+                .put("commentFinish", prefs.getString("comment_finish", LayoutOptions.DEFAULT_COMMENT_FINISH))
                 .put("fullscreenDoubleTapAction", prefs.getString("fullscreen_double_tap_action", "like"))
                 .put("launcherIconVisible", ModuleSettings.launcherIconVisible(context))
                 .put("layoutDiagnostics", prefs.getString("feed_layout_diagnostics", "false") == "true"))

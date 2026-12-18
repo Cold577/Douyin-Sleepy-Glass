@@ -52,12 +52,12 @@ import com.lingion.sleepy.ui.component.liquidglass.withContentSignal
 internal val LocalSettingsPageScroll = staticCompositionLocalOf<androidx.compose.foundation.ScrollState?> { null }
 
 @Composable
-internal fun SleepyModuleApp() {
+internal fun SleepyModuleApp(dark: Boolean, onDarkChange: (Boolean) -> Unit) {
     val state = rememberModuleAppState()
     val lightweight = state.option("render_translucent_only") == "true"
-    val settingsOptions = remember(state.options) { LayoutOptions.settingsGlassOptions(state.options) }
-    val colors = remember { glasmioColorScheme(isDark = false) }
-    GlasmioTheme(isDark = false, colorScheme = colors) {
+    val settingsOptions = remember(state.options, dark) { LayoutOptions.settingsGlassOptions(state.options, dark) }
+    val colors = remember(dark) { glasmioColorScheme(isDark = dark) }
+    GlasmioTheme(isDark = dark, colorScheme = colors) {
         var pageId by rememberSaveable { mutableIntStateOf(state.preferences.getInt("ui_page", ModulePage.Home.id)) }
         val page = ModulePage.restore(pageId)
         var settingsPath by rememberSaveable {
@@ -103,7 +103,7 @@ internal fun SleepyModuleApp() {
             LocalSettingsBackdrop provides sampledBase,
             LocalSettingsOverlayBackdrop provides overlayScene,
             LocalSettingsControlBackdrop provides sampledBase,
-            LocalModuleDark provides false,
+            LocalModuleDark provides dark,
             LocalGlassOptions provides settingsOptions,
             LocalLightweightGlass provides lightweight,
         ) {
@@ -160,7 +160,9 @@ internal fun SleepyModuleApp() {
                                             page == ModulePage.Home -> "SleepyLiquid"
                                             else -> page.title
                                         }
-                                        ModulePageHeader(title, sampledBase, if (isSubpage) ::goBack else null)
+                                        ModulePageHeader(title, sampledBase, if (isSubpage) ::goBack else null, dark) {
+                                            onDarkChange(!dark)
+                                        }
                                         when (page) {
                                             ModulePage.Home -> HomeScreen(state)
                                             ModulePage.Materials -> MaterialSettings(state)
@@ -212,22 +214,29 @@ private fun ModulePageHeader(
     title: String,
     backdrop: Backdrop,
     onBack: (() -> Unit)?,
+    dark: Boolean,
+    onToggleAppearance: () -> Unit,
 ) {
+    val appearanceButton: @Composable () -> Unit = {
+        GlasmioIconButton(onToggleAppearance, backdrop = backdrop, size = 44.dp) {
+            if (dark) SfIcon("sun.max", "切换到浅色模式") else SfIcon("moon", "切换到深色模式")
+        }
+    }
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
         if (onBack != null) {
             Box(Modifier.fillMaxWidth().height(48.dp)) {
                 GlasmioIconButton(onBack, Modifier.align(Alignment.CenterStart), backdrop = backdrop, size = 44.dp) {
                     SfIcon("chevron.backward", "返回", mirrored = true)
                 }
+                Box(Modifier.align(Alignment.CenterEnd)) { appearanceButton() }
             }
         }
-        Text(
-            title,
-            Modifier.padding(start = 4.dp, top = 12.dp).semantics { heading() },
-            style = IosTypography.largeTitle,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, Modifier.weight(1f).semantics { heading() }, style = IosTypography.largeTitle,
+                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+            if (onBack == null) appearanceButton()
+        }
     }
 }
 
@@ -350,13 +359,14 @@ private fun ColumnScope.HomeScreen(state: ModuleAppState) {
 private fun ColumnScope.AboutScreen(onNotices: () -> Unit) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val qqGroup = "1128552551"
     SettingsCard {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
             androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_sleepyliquid_rounded),
                 contentDescription = "SleepyLiquid 图标", modifier = Modifier.size(60.dp))
             Text("SleepyLiquid", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = colors.onSurface)
             Text("抖音适配作者  Cold577", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            Text("使用 Glasmio 0.1.4 液态玻璃库。抖音控件识别、背景采样与宿主生命周期适配由 SleepyLiquid 实现。",
+            Text("使用 Glasmio 0.1.7 液态玻璃库。抖音控件识别、背景采样与宿主生命周期适配由 SleepyLiquid 实现。",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             Text("${BuildConfig.VERSION_NAME}  (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -365,10 +375,21 @@ private fun ColumnScope.AboutScreen(onNotices: () -> Unit) {
             }
         }
     }
+    SectionHeading("交流与反馈")
+    SettingsCard {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("QQ群：$qqGroup", style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+            ModuleGlassButton(onClick = {
+                context.getSystemService(ClipboardManager::class.java)
+                    ?.setPrimaryClip(ClipData.newPlainText("SleepyLiquid QQ 群号", qqGroup))
+            }, modifier = Modifier.fillMaxWidth()) { Text("复制群号") }
+        }
+    }
     SectionHeading("渲染库与致谢")
     SettingsCard {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Glasmio 0.1.4", style = MaterialTheme.typography.titleMedium,
+            Text("Glasmio 0.1.7", style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold, color = colors.onSurface)
             Text("液态玻璃渲染、光学效果和导航组件使用 Glasmio。项目由 NEORUAA 发布，采用 Apache-2.0 许可。",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
