@@ -129,4 +129,21 @@ class ShareSheetAppearanceTest {
         assertFalse(isShareCarrierBand(320, 780, 310, 900, 32, 56))
         assertFalse(isShareCarrierBand(320, 780, 310, 765, 32, 56))
     }
+
+    @Test
+    fun commentShareFaceMatchesTheLiveFullSizeShellButNotTheScrollAndCards() {
+        assertTrue(isCommentShareFaceBand(1280, 1064, 2744, 1280, 1064, 2744, 21))
+        assertTrue(isCommentShareFaceBand(1280, 1064, 2744, 1280, 1060, 2748, 21))
+        assertFalse(isCommentShareFaceBand(1280, 1064, 2744, 1280, 140, 2744, 21))
+        assertFalse(isCommentShareFaceBand(1280, 1064, 2744, 1280, 1120, 2744, 21))
+        assertFalse(isCommentShareFaceBand(1280, 1064, 2744, 1168, 1064, 2744, 21))
+    }
+
+    @Test
+    fun commentShareDrawableFallbackDoesNotIncludeReportOrDailyShare() {
+        assertTrue(isCommentShareGlyphLabel("复制该评论"))
+        assertTrue(isCommentShareGlyphLabel(" 作品回复 "))
+        assertFalse(isCommentShareGlyphLabel("举报"))
+        assertFalse(isCommentShareGlyphLabel("转发评论到日常"))
+    }
 }

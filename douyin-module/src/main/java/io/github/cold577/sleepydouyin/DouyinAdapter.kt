@@ -19,6 +19,7 @@ import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Version-scoped host adapter, discovered from the supplied APK and the device's view contract. */
 internal class DouyinAdapter(private val activity: Activity, private val framework: String, resolver: VideoSurfaceResolver?,
@@ -323,7 +324,6 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             resetInterruptedMotion()
             if (!presentation.hidden) failedBottomHost = null
             beginDockRecovery(if (presentation.hidden) DockTraceTrigger.COVERED else DockTraceTrigger.UNCOVERED)
-            if (presentation.hidden) edgeLayout.restoreInboxDockClearance()
             if (!presentation.hidden) scheduleScan(0)
         }
         if (bottomLayoutOnly) return
@@ -374,6 +374,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         dockDrawn = false
         bottomBinding?.syncNativePresentation()
         edgeLayout.restoreBottomChrome()
+        edgeLayout.restoreInboxViewport()
         traceDockPresentation()
     }
 
@@ -1037,7 +1038,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     }
 
     private fun releaseBottomHost() {
-        edgeLayout.restoreInboxDockClearance()
+        edgeLayout.restoreInboxViewport()
         val pane = bottom
         val binding = bottomBinding
         bottomBinding = null
@@ -1109,7 +1110,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         nativeSocialDock = useNative
         val allowed = !useNative && !presentation.hidden && !dockReattach.pending
         bottom?.setPresentationVisible(allowed)
-        if (!allowed || destination != "消息") edgeLayout.restoreInboxDockClearance()
+        if (!allowed || destination != "消息") edgeLayout.restoreInboxViewport()
         if (useNative) {
             binding.syncNativePresentation()
             if (changed) {
@@ -1511,27 +1512,42 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
             if (homeContent && !groupon && dock != null) shootSamePlacement.update(sceneNodes)
             else shootSamePlacement.restore()
         }
-        val nativeInsetsOnly = pageKind == "消息" || currentBottom?.layoutOnly == true || selectedDestination == null
-        if (nativeInsetsOnly) dock?.showLightweight()
+        val nativeInsetsOnly = currentBottom?.layoutOnly == true || selectedDestination == null
+        val inbox = pageKind == "消息"
         if (dock != null && bottomBar != null && bottomContainer != null) {
             if (!freezeBottomLayout && !currentBottom.layoutOnly) edgeLayout.applyBottomChrome(nodes, bottomBar, bottomContainer)
             if (!freezeBottomLayout && nativeInsetsOnly) edgeLayout.restoreListViewports()
-            if (!freezeBottomLayout && pageKind == "消息") edgeLayout.applyInboxDockClearance(pageList, dock.bodyBounds().top)
+            if (!freezeBottomLayout && inbox) {
+                if (nativeInsetsOnly) edgeLayout.applyInboxDockClearance(pageList, dock.bodyBounds().top)
+                else edgeLayout.applyInboxViewport(pageList, sceneHost ?: pageBranch, bottomBar,
+                    systemNavigation.bottomInset, dock.bodyBounds().top)
+            }
         }
-        if (dock != null && bottomBar != null && !nativeInsetsOnly) {
+        if (dock != null && bottomBar != null && !nativeInsetsOnly && !inbox) {
             val dockTop = dock.bodyBounds().top
             val feedViewport = confirmedHomeFeed && (!friendsChannel || pageList == null)
             val seekInset = edgeLayout.seekForegroundInset(nodes, bottomBar)
             val barTop = IntArray(2).also(bottomBar::getLocationOnScreen)[1]
+            val pageHost = mallHost?.takeIf { pageKind == "商城" && pageList != null && within(pageList, it) }
+                ?: sceneHost ?: pageBranch
             if (!freezeBottomLayout) edgeLayout.apply(nodes, bottomBar, systemNavigation.bottomInset,
                 appearance.flag("control_drop"), seekInset, (barTop - dockTop).coerceAtLeast(0), feedPager, feedViewport,
-                pageList, sceneHost ?: pageBranch, pageKind)
+                pageList, pageHost, pageKind)
             if (confirmedHomeFeed && !freezeBottomLayout) edgeLayout.applySeekBar(nodes, bottomBar, dockTop)
         } else if (!appearance.bottomGlass && !freezeBottomLayout) {
             edgeLayout.restore()
         }
-        if (!freezeBottomLayout) edgeLayout.applyPageSpacer(nodes, bottomBar.takeIf { dock != null && !nativeInsetsOnly }, sceneHost, pageKind,
+        if (!freezeBottomLayout) edgeLayout.applyPageSpacer(nodes, bottomBar.takeIf { dock != null && !nativeInsetsOnly && !inbox }, sceneHost, pageKind,
             systemNavigation.bottomInset)
+        val listBackedDock = inbox || pageKind == "商城"
+        val listCoversDock = listBackedDock && dock != null && pageList?.let(ScreenGeometry::visibleBounds)?.let { listBounds ->
+            val body = dock.bodyBounds()
+            val tolerance = (4 * root.resources.displayMetrics.density).roundToInt()
+            listBounds.left <= body.left + tolerance && listBounds.right >= body.right - tolerance &&
+                listCoversDockBackdrop(listBounds.top, listBounds.bottom, body.top, body.bottom, tolerance)
+        } == true
+        val lightweightDock = nativeInsetsOnly || listBackedDock && !listCoversDock
+        if (lightweightDock) dock?.showLightweight()
         if (presentation.layoutFrozen) scheduleScan(160)
         val activeTopPanes = topPanes.values.toList()
         val runtime = activeTopPanes.any { it.view.visibility == View.VISIBLE } to (dock?.view?.visibility == View.VISIBLE)
@@ -1687,7 +1703,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 ModuleSettings.reportFeedLayout(activity, layoutReport)
             }
         }
-        val currentPanes = activeTopPanes + listOfNotNull(dock?.takeUnless { nativeInsetsOnly }, drawer.pane,
+        val currentPanes = activeTopPanes + listOfNotNull(dock?.takeUnless { lightweightDock }, drawer.pane,
             feedSidebar.pane?.takeIf { it.requiresBackdrop }, commentAppearance.pane)
         val paneBounds = currentPanes.associateWith { it.bounds() }
         fun outsideBars(node: View): Boolean = (title == null || !within(node, title)) &&
@@ -1739,7 +1755,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         commentScene = CommentScene(content, commentLayers, feedPage ?: item ?: sceneRoot,
             photoPage, contentRoots + pageText, mediaNodes, liveFeedPage)
         val sourceChanged = sampler.configure(content, currentPanes, backgroundLayers, feedPage ?: item ?: sceneRoot,
-            photoPage, mediaForPane, contentRoots, mediaNodes, liveFeedPage)
+            photoPage, mediaForPane, contentRoots, mediaNodes, liveFeedPage, transparentBottomBase = listBackedDock)
         val sceneName = pageKind ?: "首页"
         val sceneChanged = sceneName != lastRuntimeScene
         val elapsedSinceReport = now - lastRuntimeReportAt
@@ -1757,6 +1773,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
                 .put("pageList", pageList?.javaClass?.simpleName ?: JSONObject.NULL)
                 .put("pageListBounds", pageList?.let(ScreenGeometry::bounds)?.toShortString() ?: JSONObject.NULL)
                 .put("pageInset", edgeLayout.pageInsetStatus)
+                .put("bottomListBackdrop", listCoversDock)
                 .put("pageListBottomGapPx", pageList?.let { list ->
                     val visible = Rect()
                     val window = Rect()

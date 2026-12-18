@@ -15,6 +15,10 @@ internal fun inboxDockOcclusion(visibleBottom: Int, dockTop: Int, gap: Int, maxC
     return (visibleBottom - dockTop + gap).coerceIn(0, maxClearance.coerceAtLeast(0))
 }
 
+internal fun listCoversDockBackdrop(listTop: Int, listBottom: Int, dockTop: Int, dockBottom: Int, tolerance: Int): Boolean =
+    dockBottom > dockTop && listBottom > listTop && tolerance >= 0 &&
+        listTop <= dockTop + tolerance && listBottom >= dockBottom - tolerance
+
 /** Extend the home feed behind the Dock while retaining native rules for restoration. */
 internal class FeedEdgeLayout(private val audit: (String) -> Unit = {},
     private val onViewportWrite: (pager: View, mapped: Boolean, restoring: Boolean, anchor: Int) -> Unit = { _, _, _, _ -> }) {
@@ -347,6 +351,23 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {},
         state.owner.layoutParams = params
     }
 
+    fun applyInboxViewport(list: View?, host: View?, bottom: FrameLayout, navigationInset: Int, dockTop: Int) {
+        restoreGrouponViewport()
+        if (list?.javaClass?.name != INBOX_LIST) {
+            restorePageInset()
+            restoreInboxDockClearance()
+            return
+        }
+        val barTop = ScreenGeometry.bounds(bottom)?.top ?: return
+        applyPageInset(list, host, bottom, navigationInset, (barTop - dockTop).coerceAtLeast(0), "消息")
+        if (pageInset == null) applyInboxDockClearance(list, dockTop)
+    }
+
+    fun restoreInboxViewport() {
+        if (pageInset?.list?.javaClass?.name == INBOX_LIST) restorePageInset()
+        restoreInboxDockClearance()
+    }
+
     private fun applyPageInset(list: View?, host: View?, bottom: FrameLayout, navigationInset: Int,
         dockRise: Int, pageKind: String? = null) {
         val scrolling = list as? ViewGroup
@@ -355,9 +376,10 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {},
             pageInsetStatus = "no-active-page-list"
             return
         }
-        val found = pageInset ?: findPageInset(scrolling, host, bottom, navigationInset)
+        val found = pageInset ?: findPageInset(scrolling, host, bottom, navigationInset, pageKind)
             ?: if (pageKind == "朋友") reservePageInset(scrolling, host, bottom, navigationInset) else null
         if (found == null) return
+        if (pageKind == "消息") restoreInboxDockClearance()
         pageInset = found
         val p = found.padding
         setPadding(scrolling, p.left, p.top, p.right, maxOf(p.bottom, found.reserve + dockRise))
@@ -377,10 +399,13 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {},
         return PageInset(list, host, padding, list.clipToPadding, reserve, release = {})
     }
 
-    private fun findPageInset(list: ViewGroup, host: View, bottom: View, navigationInset: Int): PageInset? {
+    private fun findPageInset(list: ViewGroup, host: View, bottom: View, navigationInset: Int,
+        pageKind: String?): PageInset? {
+        val preserveInboxClipping = pageKind == "消息"
         val barBounds = ScreenGeometry.bounds(bottom) ?: return null
         val listBounds = ScreenGeometry.bounds(list) ?: return null
-        val padding = Padding(list.paddingLeft, list.paddingTop, list.paddingRight, list.paddingBottom)
+        val fallbackPadding = inboxClearance?.takeIf { preserveInboxClipping && it.view === list && list.paddingBottom == it.appliedPadding }
+        val padding = Padding(list.paddingLeft, list.paddingTop, list.paddingRight, fallbackPadding?.nativePadding ?: list.paddingBottom)
         val clip = list.clipToPadding
         val edge = minOf(barBounds.bottom + navigationInset, ScreenGeometry.bounds(bottom.rootView)?.bottom ?: return null)
         val reserve = (edge - barBounds.top).coerceAtLeast(barBounds.height())
@@ -388,14 +413,14 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {},
             pageInsetStatus = "groupon-viewport"
             return PageInset(list, host, padding, clip, reserve) {}
         }
-        val visibleList = Rect()
-        if (!list.getGlobalVisibleRect(visibleList)) return null
+        val visibleList = if (preserveInboxClipping || pageKind == "商城") ScreenGeometry.visibleBounds(list) ?: return null
+            else Rect().takeIf(list::getGlobalVisibleRect) ?: return null
         val gap = (edge - visibleList.bottom).coerceAtLeast(0)
         val apply = mutableListOf<() -> Unit>()
         val release = mutableListOf<() -> Unit>()
         val routes = mutableSetOf<String>()
         val path = generateSequence<View>(list) { if (it === host) null else it.parent as? View }.toList()
-        for (branch in path) {
+        for (branch in path.takeUnless { preserveInboxClipping }.orEmpty()) {
             if (within(bottom, branch)) continue
             val clipBounds = branch.clipBounds ?: continue
             val cut = branch.height - clipBounds.bottom
@@ -448,6 +473,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {},
                     }
                 }
             } else {
+                if (preserveInboxClipping) break
                 val frameParams = params as? FrameLayout.LayoutParams ?: break
                 val gravity = frameParams.gravity and android.view.Gravity.VERTICAL_GRAVITY_MASK
                 val originalHeight = frameParams.height
@@ -470,7 +496,7 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {},
             remaining -= loss
             if (remaining <= 2) break
         }
-        if (remaining > navigationInset + 2) return null
+        if (remaining > navigationInset + 2 || preserveInboxClipping && routes.isEmpty()) return null
         apply.forEach { it() }
         if (routes.isNotEmpty()) pageInsetStatus = routes.joinToString("+")
         return PageInset(list, host, padding, clip, reserve) { release.asReversed().forEach { it() } }
@@ -619,13 +645,11 @@ internal class FeedEdgeLayout(private val audit: (String) -> Unit = {},
     fun applyInboxDockClearance(list: View?, dockTop: Int) {
         if (inboxClearance?.view !== list) restoreInboxDockClearance()
         if (list == null || list.javaClass.name != INBOX_LIST || !list.isShown) return
-        val visible = Rect()
-        if (!list.getLocalVisibleRect(visible)) return restoreInboxDockClearance()
         val bounds = ScreenGeometry.bounds(list) ?: return restoreInboxDockClearance()
+        val visible = ScreenGeometry.visibleBounds(list) ?: return restoreInboxDockClearance()
         val scale = bounds.height().toFloat() / list.height.coerceAtLeast(1)
-        val visibleBottom = bounds.top + (visible.bottom * scale).toInt()
         val density = list.resources.displayMetrics.density
-        val overlap = inboxDockOcclusion(visibleBottom, dockTop, (6 * density).toInt(), (84 * density).toInt())
+        val overlap = inboxDockOcclusion(visible.bottom, dockTop, (6 * density).toInt(), (84 * density).toInt())
         if (overlap == 0) return restoreInboxDockClearance()
         val state = inboxClearance ?: InboxClearance(list, list.paddingBottom, list.paddingBottom).also { inboxClearance = it }
         if (list.paddingBottom != state.appliedPadding) state.nativePadding = list.paddingBottom

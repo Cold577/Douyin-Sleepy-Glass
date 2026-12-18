@@ -86,6 +86,16 @@ class LayoutOptionsTest {
     }
 
     @Test
+    fun pageListMustCoverTheDockBeforeItCanBeSampled() {
+        assertEquals(true, listCoversDockBackdrop(194, 2790, 2554, 2770, 12))
+        assertEquals(true, listCoversDockBackdrop(194, 2761, 2554, 2770, 12))
+        assertFalse(listCoversDockBackdrop(194, 2530, 2554, 2770, 12))
+        assertFalse(listCoversDockBackdrop(194, 2650, 2554, 2770, 12))
+        assertFalse(listCoversDockBackdrop(2570, 2790, 2554, 2770, 12))
+        assertFalse(listCoversDockBackdrop(194, 2790, 2554, 2554, 12))
+    }
+
+    @Test
     fun commentDefaultsToLiquidWithoutOverwritingAnExplicitFinish() {
         assertEquals(CommentFinish.Liquid, CommentFinish.from(emptyMap()))
         assertEquals(CommentFinish.Frosted, CommentFinish.from(mapOf("comment_finish" to "frosted")))

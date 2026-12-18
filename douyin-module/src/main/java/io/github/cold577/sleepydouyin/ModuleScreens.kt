@@ -359,6 +359,7 @@ private fun ColumnScope.HomeScreen(state: ModuleAppState) {
 private fun ColumnScope.AboutScreen(onNotices: () -> Unit) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val qqGroup = "1128552551"
     SettingsCard {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
             androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_sleepyliquid_rounded),
@@ -372,6 +373,17 @@ private fun ColumnScope.AboutScreen(onNotices: () -> Unit) {
                 ModuleGlassButton({ openSource(context, "https://github.com/Cold577") }, Modifier.weight(1f)) { Text("Cold577 · GitHub") }
                 ModuleGlassButton({ openSource(context, "https://github.com/lingion") }, Modifier.weight(1f)) { Text("Lingion · GitHub") }
             }
+        }
+    }
+    SectionHeading("交流与反馈")
+    SettingsCard {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("QQ群：$qqGroup", style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+            ModuleGlassButton(onClick = {
+                context.getSystemService(ClipboardManager::class.java)
+                    ?.setPrimaryClip(ClipData.newPlainText("SleepyLiquid QQ 群号", qqGroup))
+            }, modifier = Modifier.fillMaxWidth()) { Text("复制群号") }
         }
     }
     SectionHeading("渲染库与致谢")

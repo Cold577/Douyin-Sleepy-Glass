@@ -23,6 +23,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
@@ -43,6 +44,12 @@ internal fun shareGroupPadding(nativePadding: Int, cardInset: Int, contentGap: I
 internal fun isShareCarrierBand(surfaceTop: Int, surfaceBottom: Int, parentTop: Int, parentBottom: Int,
     topTolerance: Int, bottomTolerance: Int): Boolean = parentTop in (surfaceTop - topTolerance)..surfaceTop &&
     parentBottom in surfaceBottom..(surfaceBottom + bottomTolerance)
+
+internal fun isCommentShareFaceBand(sheetWidth: Int, sheetTop: Int, sheetBottom: Int, faceWidth: Int,
+    faceTop: Int, faceBottom: Int, edgeTolerance: Int): Boolean =
+    sheetWidth > 0 && sheetBottom > sheetTop && faceWidth >= sheetWidth * .96f &&
+        kotlin.math.abs(faceTop - sheetTop) <= edgeTolerance &&
+        kotlin.math.abs(faceBottom - sheetBottom) <= edgeTolerance
 
 internal enum class ShareRowRole { CONTACTS, ACTIONS, OTHER }
 
@@ -76,6 +83,8 @@ internal fun chooseShareRows(bands: List<ShareRowBand>, allowOneUnknown: Boolean
 internal object ShareSheetAppearance {
     const val COMMENT_ACTION_FRAGMENT = "com.ss.android.ugc.aweme.comment.ui.longpress.CommentLongPressDialogFragment"
     private const val COMMENT_ACTION_LIST = "com.ss.android.ugc.aweme.sharer.panelmodel.view.WrapSizeLinearLayout"
+    private const val COMMENT_DIALOG = "com.ss.android.ugc.aweme.sharer.panelmodel.base.DialogPanel"
+    private const val COORDINATOR = "androidx.coordinatorlayout.widget.CoordinatorLayout"
     private const val DIRECT = "com.ss.android.ugc.aweme.im.share.aweme.only.sharepanel.ui.SharePanelDialog"
     private const val PLATFORM = "com.ss.android.ugc.aweme.shareplatform.ui.CommonShareDialogPanel"
     private const val DYNAMIC = "com.ss.android.ugc.aweme.refactor.main.share.improve.DynamicShareDialog"
@@ -163,6 +172,15 @@ internal object ShareSheetAppearance {
                 actions = rows[actionIndex].view
             }
             result = Result.NO_SURFACE
+            val commentShell = if (commentAction && dialog.javaClass.name == COMMENT_DIALOG)
+                findCommentShell(root, contacts, actions, width, height) else null
+            if (commentShell != null) {
+                result = if (commentShell.surface.background is SharePlatterDrawable ||
+                    apply(dialog, commentShell.surface, commentShell.coveringFaces, contacts, actions,
+                        listOf(actions), hostActivity, resolver, commentAction, commentShell)) Result.APPLIED else Result.ERROR
+                finish()
+                return
+            }
             val actionParents = generateSequence(actions) { it.parent as? View }.toSet()
             val candidates = parents(contacts).takeWhile { it !== root && it.id != android.R.id.content }
                 .filter { view -> view in actionParents && isPortraitShareSheet(view.width, view.height, width, height) }
@@ -236,6 +254,37 @@ internal object ShareSheetAppearance {
         }
     }.getOrDefault(false)
 
+    private data class CommentShell(val surface: View, val coveringFaces: List<View>)
+
+    private fun findCommentShell(root: View, contacts: View, actions: View, width: Int, height: Int): CommentShell? {
+        val actionPath = generateSequence(actions) { it.parent as? View }.toSet()
+        val branch = parents(contacts).takeWhile { it !== root }.toList()
+        val outer = branch.firstOrNull { view ->
+            view.javaClass.name == COMMENT_ACTION_LIST && view in actionPath &&
+                (view.parent as? View)?.javaClass?.name != COMMENT_ACTION_LIST
+        } as? ViewGroup ?: return null
+        val inner = branch.firstOrNull { it.parent === outer && it.javaClass.name == COMMENT_ACTION_LIST } ?: return null
+        val panel = outer.parent as? ViewGroup ?: return null
+        val carrier = panel.parent as? FrameLayout ?: return null
+        if ((carrier.parent as? View)?.javaClass?.name != COORDINATOR ||
+            (!isNativeSheetCarrier(carrier) && !hasResourceName(carrier, "efw"))) return null
+        if (!isPortraitShareSheet(outer.width, outer.height, width, height)) return null
+        val surfaceBounds = Rect()
+        if (!outer.getGlobalVisibleRect(surfaceBounds)) return null
+        val faceBounds = Rect()
+        val tolerance = (6 * outer.resources.displayMetrics.density).roundToInt()
+        val coveringFaces = listOf(carrier, panel, inner)
+        if (!coveringFaces.all { face ->
+            face.getGlobalVisibleRect(faceBounds) && isCommentShareFaceBand(outer.width,
+                surfaceBounds.top, surfaceBounds.bottom, face.width, faceBounds.top, faceBounds.bottom, tolerance)
+        }) return null
+        return CommentShell(outer, coveringFaces)
+    }
+
+    private fun hasResourceName(view: View, name: String): Boolean = runCatching {
+        view.resources.getResourceEntryName(view.id) == name
+    }.getOrDefault(false)
+
     private fun findCommentActions(root: View, width: Int): View? {
         val queue = ArrayDeque<View>().apply { add(root) }
         repeat(240) {
@@ -248,7 +297,7 @@ internal object ShareSheetAppearance {
     }
 
     private fun apply(dialog: Dialog, content: View, nestedFaces: List<View>, contacts: View, actions: View, operationRows: List<View>,
-        hostActivity: Activity?, resolver: VideoSurfaceResolver?, commentAction: Boolean): Boolean {
+        hostActivity: Activity?, resolver: VideoSurfaceResolver?, commentAction: Boolean, commentShell: CommentShell? = null): Boolean {
         val changes = mutableListOf<BackgroundChange>()
         val rowClips = mutableListOf<RowClip>()
         val nativeFill = sequenceOf(content.background).plus(nestedFaces.asSequence().map { it.background })
@@ -275,6 +324,7 @@ internal object ShareSheetAppearance {
         val platter = SharePlatterDrawable(density, material, color, dark, handle)
         val foreground = ShareSheetForeground(content, contacts, actions, operationRows, dark, !color.adaptive, commentAction)
         val groupColor = if (dark) 0x70252528 else 0x65ffffff
+        val shellAppearance = commentShell?.let { CommentShellAppearance(it, platter) }
         val capture = if (material.finish.samplesBackdrop) {
             ShareSheetCapture(dialog, content, hostActivity, resolver, { content.background === platter }, platter::setBackdrop)
         } else null
@@ -287,6 +337,7 @@ internal object ShareSheetAppearance {
             capture?.close()
             runCatching { foreground.close() }
             platter.clearBackdrop()
+            shellAppearance?.close()
             rowClips.asReversed().forEach { runCatching { it.restore() } }
             rowClips.clear()
             changes.asReversed().forEach { change ->
@@ -298,8 +349,10 @@ internal object ShareSheetAppearance {
             changes.clear()
         }
         try {
-            change(content, platter, clearTint = true)
-            nestedFaces.forEach { change(it, ColorDrawable(Color.TRANSPARENT), clearTint = true) }
+            if (shellAppearance != null) shellAppearance.start() else {
+                change(content, platter, clearTint = true)
+                nestedFaces.forEach { change(it, ColorDrawable(Color.TRANSPARENT), clearTint = true) }
+            }
             val inset = (12 * density).roundToInt()
             val rowInset = (2 * density).roundToInt()
             val radius = 16 * density
@@ -328,6 +381,57 @@ internal object ShareSheetAppearance {
         foreground.start()
         capture?.start()
         return true
+    }
+
+    private class CommentShellAppearance(private val shell: CommentShell, platter: Drawable) :
+        ViewTreeObserver.OnPreDrawListener {
+        private class Face(val view: View, val applied: Drawable) {
+            private var native = view.background
+            private var tint = view.backgroundTintList
+            private var nativeForeground: Drawable? = null
+
+            fun apply() {
+                if (view.background !== applied) {
+                    native = view.background
+                    view.setBackgroundPreservingPadding(applied)
+                }
+                view.backgroundTintList?.let {
+                    tint = it
+                    view.backgroundTintList = null
+                }
+                view.foreground?.takeIf { !view.isClickable && !it.isStateful }?.let {
+                    nativeForeground = it
+                    view.foreground = null
+                }
+            }
+
+            fun restore() {
+                if (view.background === applied) {
+                    view.setBackgroundPreservingPadding(native)
+                    if (view.backgroundTintList == null) view.backgroundTintList = tint
+                }
+                if (view.foreground == null) nativeForeground?.let { view.foreground = it }
+            }
+        }
+
+        private val observer = shell.surface.viewTreeObserver
+        private val faces = listOf(Face(shell.surface, platter)) +
+            shell.coveringFaces.map { Face(it, ColorDrawable(Color.TRANSPARENT)) }
+
+        fun start() {
+            faces.forEach(Face::apply)
+            observer.addOnPreDrawListener(this)
+        }
+
+        override fun onPreDraw(): Boolean {
+            if (shell.surface.isShown) faces.forEach { runCatching { it.apply() } }
+            return true
+        }
+
+        fun close() {
+            if (observer.isAlive) observer.removeOnPreDrawListener(this)
+            faces.asReversed().forEach { runCatching { it.restore() } }
+        }
     }
 
     private fun findRows(root: View, windowWidth: Int): List<Row> {
