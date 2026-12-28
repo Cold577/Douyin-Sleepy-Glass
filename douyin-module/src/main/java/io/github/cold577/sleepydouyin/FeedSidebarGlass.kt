@@ -9,6 +9,9 @@ import android.graphics.drawable.Animatable
 import android.graphics.drawable.Drawable
 import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -53,6 +56,9 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
     private var tracedShown = false
     private var lastSettings: ModuleSettings.Appearance? = null
     private val hiddenGlyphs = LinkedHashMap<View, Float>()
+    private val handler = Handler(Looper.getMainLooper())
+    private var glyphHandoffUntil = 0L
+    private val endGlyphHandoff = Runnable { finishGlyphHandoff() }
     private val hiddenControls = LinkedHashMap<View, HiddenControl>()
     private val followAlphas = LinkedHashMap<View, Float>()
     private val activeGlyphs = HashSet<View>(6)
@@ -354,11 +360,13 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
         tracePresentation(ready)
         diagnosticSummary = "${diagnosticSummary.substringBefore(" placed=")} placed=${buttons.size} ready=$ready " +
             "paneVisibility=${current.view.visibility} paneBounds=${current.bounds()?.toShortString() ?: "-"}"
+        val holding = SystemClock.uptimeMillis() < glyphHandoffUntil
         val iterator = hiddenGlyphs.iterator()
         while (iterator.hasNext()) {
             val (glyph, alpha) = iterator.next()
             val icon = targets.firstOrNull { it.glyph === glyph }?.icon
-            if (glyph !in activeGlyphs || !ready || icon == null || !current.hasDrawnSidebarIcon(icon)) {
+            val drawn = ready && icon != null && current.hasDrawnSidebarIcon(icon)
+            if (glyph !in activeGlyphs || icon == null || (!drawn && !holding)) {
                 if (glyph.transitionAlpha == 0f) glyph.transitionAlpha = alpha
                 iterator.remove()
             }
@@ -376,7 +384,10 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
     fun setPresentationVisible(visible: Boolean) {
         if (presented == visible) return
         presented = visible
-        if (visible) syncPlacement() else hidePane()
+        if (visible) {
+            if (hiddenGlyphs.isNotEmpty()) beginGlyphHandoff()
+            syncPlacement()
+        } else hidePane(holdGlyphs = true)
     }
 
     fun suspendPane() {
@@ -408,7 +419,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
     }
 
     private fun closePane() {
-        restoreGlyphs()
+        restoreGlyphsImmediately()
         pane?.close()
         pane = null
         owner = null
@@ -420,8 +431,8 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
         tracePresentation(false)
     }
 
-    private fun hidePane() {
-        restoreGlyphs()
+    private fun hidePane(holdGlyphs: Boolean = false) {
+        if (holdGlyphs && hiddenGlyphs.isNotEmpty()) beginGlyphHandoff() else restoreGlyphsImmediately()
         pane?.setPresentationVisible(false)
         tracePresentation(false)
     }
@@ -521,6 +532,37 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
     private fun restoreGlyphs() {
         hiddenGlyphs.forEach { (glyph, alpha) -> if (glyph.transitionAlpha == 0f) glyph.transitionAlpha = alpha }
         hiddenGlyphs.clear()
+    }
+
+    private fun restoreGlyphsImmediately() {
+        handler.removeCallbacks(endGlyphHandoff)
+        glyphHandoffUntil = 0L
+        restoreGlyphs()
+    }
+
+    private fun beginGlyphHandoff() {
+        if (hiddenGlyphs.isEmpty()) return
+        handler.removeCallbacks(endGlyphHandoff)
+        glyphHandoffUntil = SystemClock.uptimeMillis() + GLYPH_HANDOFF_MS
+        handler.postDelayed(endGlyphHandoff, GLYPH_HANDOFF_MS)
+    }
+
+    private fun finishGlyphHandoff() {
+        handler.removeCallbacks(endGlyphHandoff)
+        glyphHandoffUntil = 0L
+        val current = pane
+        val ready = current != null && presented && current.view.isShown &&
+            current.view.width > 0 && current.view.height > 0
+        val iterator = hiddenGlyphs.iterator()
+        while (iterator.hasNext()) {
+            val (glyph, alpha) = iterator.next()
+            val icon = targets.firstOrNull { it.glyph === glyph }?.icon
+            val drawn = ready && icon != null && current?.hasDrawnSidebarIcon(icon) == true
+            if (!drawn && glyph.transitionAlpha == 0f) {
+                glyph.transitionAlpha = alpha
+                iterator.remove()
+            }
+        }
     }
 
     private data class ActionFrame(val accent: Int = 0, val showNative: Boolean = false)
@@ -680,6 +722,7 @@ internal class FeedSidebarGlass(private val activity: Activity, private val ids:
     }
 
     private companion object {
+        const val GLYPH_HANDOFF_MS = 240L
         val MUSIC_GLYPH_CLASSES = setOf("MusicCoverView", "MusicCoverContainerLayout")
     }
 }
