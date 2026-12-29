@@ -32,10 +32,12 @@ internal class FeedCommentAppearance(
     private val composerGlass = StaticComposerGlass()
     private data class ChildFill(val native: Drawable?, val applied: Drawable)
     private val childFills = WeakHashMap<View, ChildFill>()
+    private val temporaryFills = LinkedHashMap<View, ChildFill>()
     private val transparentFill = ColorDrawable(Color.TRANSPARENT)
     private val visibleBounds = Rect()
     private val sheetRegion = Rect()
     private var composerRoot: View? = null
+    private var commentLayout: View? = null
     private var resolvedByStructure = false
     val isVisible: Boolean get() {
         val panel = target ?: return false
@@ -56,6 +58,13 @@ internal class FeedCommentAppearance(
             restoreTarget()
             diagnosticSummary = "sheet=disabled"
             return
+        }
+        val layout = nodes.firstOrNull { it.javaClass.name == COMMENT_LAYOUT } ?: commentLayout?.takeIf { it.isAttachedToWindow }
+        if (layout != null) {
+            if (layout !== commentLayout) {
+                restoreTemporaryFills()
+                commentLayout = layout
+            }
         }
         val resolved = resolveTarget(nodes)
         if (resolved == null) {
@@ -139,6 +148,7 @@ internal class FeedCommentAppearance(
             composerGlass.attach(composer.root, composer.surrounds, composer.field, composer.input, darkSheet)
             idsState = "composer=${composer.root.id}/edit=${composer.input?.id ?: 0}/field=${composer.field?.id ?: 0}"
         }
+        commentLayout?.takeIf { it.isAttachedToWindow }?.let(::suppressTemporaryFills)
         if (darkSheet || hostDark) applyTextColors(nodes, resolved, composer?.root, darkSheet)
         else restoreTextColors()
         val bounds = Rect()
@@ -156,11 +166,21 @@ internal class FeedCommentAppearance(
         isVisible && (pane?.bounds() ?: target?.let(ScreenGeometry::bounds))?.contains(screenX.toInt(), screenY.toInt()) == true
 
     fun syncPresentation() {
-        val panel = target ?: return
+        val panel = target
+        if (panel == null) {
+            val layout = commentLayout
+            if (layout != null && layout.isAttachedToWindow && layout.isShown) suppressTemporaryFills(layout)
+            else {
+                restoreTemporaryFills()
+                if (layout?.isAttachedToWindow != true) commentLayout = null
+            }
+            return
+        }
         if (!isVisible) {
             restoreTarget()
             return
         }
+        commentLayout?.takeIf { it.isAttachedToWindow && it.isShown }?.let(::suppressTemporaryFills)
         val glass = pane ?: return
         if (glass.container !== panel) placeSharedSurface(panel, glass.container)
         else glass.syncPlacement()
@@ -174,6 +194,7 @@ internal class FeedCommentAppearance(
     private fun restoreTarget() {
         restoreTextColors()
         composerGlass.clear()
+        restoreTemporaryFills()
         pane?.close()
         pane = null
         composerRoot = null
@@ -185,6 +206,68 @@ internal class FeedCommentAppearance(
         originalBackground = null
     }
 
+    private fun suppressTemporaryFills(layout: View) {
+        val root = activity.window.decorView
+        val rootBounds = Rect()
+        if (!root.getGlobalVisibleRect(rootBounds) || rootBounds.isEmpty) {
+            restoreTemporaryFills()
+            return
+        }
+        val minWidth = rootBounds.width() * .75f
+        val maxHeight = rootBounds.height() / 5
+        val minTop = rootBounds.top + rootBounds.height() * .45f
+        val composer = composerRoot
+        val candidates = LinkedHashSet<View>()
+        val bounds = Rect()
+        fun visit(node: View, depth: Int) {
+            if (depth > 24 || !node.isShown) return
+            if (node !== layout) {
+                val wide = node.width >= minWidth && node.height in 1..maxHeight &&
+                    node.getGlobalVisibleRect(bounds) && bounds.top >= minTop
+                val insideComposer = composer != null &&
+                    generateSequence(node as View?) { it.parent as? View }.any { it === composer }
+                if (wide && !insideComposer && !containsEditText(node) && hasOpaqueFill(node)) candidates.add(node)
+            }
+            if (node is ViewGroup) for (index in 0 until node.childCount) visit(node.getChildAt(index), depth + 1)
+        }
+        visit(layout, 0)
+        val iterator = temporaryFills.entries.iterator()
+        while (iterator.hasNext()) {
+            val (view, fill) = iterator.next()
+            if (view in candidates && view.isAttachedToWindow) continue
+            if (view.background === fill.applied) view.background = fill.native
+            iterator.remove()
+        }
+        for (view in candidates) {
+            if (view !in temporaryFills) temporaryFills[view] = ChildFill(view.background, transparentFill)
+            if (view.background !== transparentFill) view.background = transparentFill
+        }
+    }
+
+    private fun restoreTemporaryFills() {
+        if (temporaryFills.isEmpty()) return
+        temporaryFills.forEach { (view, fill) -> if (view.background === fill.applied) view.background = fill.native }
+        temporaryFills.clear()
+    }
+
+    private fun containsEditText(view: View): Boolean {
+        if (view is EditText) return true
+        if (view is ViewGroup) for (index in 0 until view.childCount) {
+            if (containsEditText(view.getChildAt(index))) return true
+        }
+        return false
+    }
+
+    private fun hasOpaqueFill(view: View): Boolean {
+        val background = view.background ?: return false
+        val color = when (background) {
+            is ColorDrawable -> background.color
+            is GradientDrawable -> background.color?.defaultColor
+            else -> return false
+        } ?: return false
+        return Color.alpha(color) >= 128
+    }
+
     private data class Composer(val root: View, val surrounds: List<View>, val field: View?, val input: EditText?)
 
     private fun resolveComposer(nodes: List<View>, panel: View): Composer? {
@@ -193,6 +276,7 @@ internal class FeedCommentAppearance(
         if (!panel.getGlobalVisibleRect(panelBounds)) return null
         val sheet = generateSequence(panel.parent as? View) { it.parent as? View }
             .firstOrNull { it.javaClass.name == COMMENT_LAYOUT }
+        if (sheet != null) commentLayout = sheet
         val bounds = Rect()
         fun inSheet(candidate: View): Boolean =
             generateSequence(candidate.parent as? View) { it.parent as? View }.any { it === panel || it === sheet }
