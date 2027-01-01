@@ -8,9 +8,10 @@ internal object DouyinCompatibility {
     data class Build(val name: String, val code: Long, val note: String)
     enum class AttachMode(val reportValue: String) { Mapped("mapped"), BottomLayout("bottom-layout"), Native("native") }
 
-    private val versionPattern = Regex("41\\.([0-3])(?:\\.[0-9]+){0,2}")
+    private val versionPattern = Regex("41\\.([0-37])(?:\\.[0-9]+){0,2}")
 
     val adaptedBuilds = listOf(
+        Build("41.7.0", 410701L, "41.7.0/410701 mapped"),
         Build("41.3.0", 410301L, "41.3.0/410301 resource table inspected; device attachment and feature behavior pending."),
         Build("41.2.0", 410201L, "普通视频已有取帧记录；直播预览已补取帧路径，待实机确认。"),
         Build("41.1.0", 410101L, "普通视频已有接入和取帧记录。"),
