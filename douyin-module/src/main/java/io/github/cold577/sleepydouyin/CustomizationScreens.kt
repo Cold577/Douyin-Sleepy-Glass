@@ -68,6 +68,8 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.layout.onSizeChanged
 import org.json.JSONObject
 
+internal const val LIQUID_GLASS_ROUTE = "liquid_glass"
+
 internal fun settingsTitle(route: String) = when (route) {
     "material" -> "玻璃与颜色"
     "layout" -> "界面布局"
@@ -80,6 +82,7 @@ internal fun settingsTitle(route: String) = when (route) {
 private data class SettingsSearchEntry(val title: String, val detail: String, val route: String)
 
 private val settingsSearchEntries = listOf(
+    SettingsSearchEntry("Liquid Glass 演示页", "1:1 复刻 Glasmio 液态玻璃示例，可直接调节玻璃通透度", LIQUID_GLASS_ROUTE),
     SettingsSearchEntry("玻璃与颜色", "液态材质、颜色模式、模糊、折射、通透度与省电", "material"),
     SettingsSearchEntry("玻璃通透度", "调节 Glasmio 液态玻璃的通透感", "material"),
     SettingsSearchEntry("评论区背景", "评论区和底部输入区域样式、透明度、磨砂半径", "material"),
@@ -216,13 +219,13 @@ private fun SettingsSection(title: String, content: @Composable ColumnScope.() -
 @Composable
 internal fun ColumnScope.CustomizationSettings(state: ModuleAppState, route: String, navigate: (String) -> Unit) {
     when (route) {
-        "material" -> MaterialSettings(state)
+        "material" -> MaterialSettings(state) { navigate(LIQUID_GLASS_ROUTE) }
         "layout" -> LayoutSettings(state, navigate)
         "content" -> ContentSettings(state, navigate)
         "top" -> TopSettings(state, navigate)
         "bottom" -> BottomSettings(state)
         "sidebar" -> SidebarSettings(state) { navigate("sidebar_material") }
-        "sidebar_material" -> MaterialSettings(state)
+        "sidebar_material" -> MaterialSettings(state) { navigate(LIQUID_GLASS_ROUTE) }
         "interaction" -> InteractionSettings(state)
         "entries" -> EntrySettings(state)
         "labels" -> LabelSettings(state)
@@ -473,8 +476,28 @@ private fun ColumnScope.ContentSettings(state: ModuleAppState, navigate: (String
     }
 }
 
+/** Top-most entry on the material page: opens the standalone Liquid Glass demo page. */
 @Composable
-internal fun ColumnScope.MaterialSettings(state: ModuleAppState) {
+private fun LiquidGlassEntry(diffusion: Float, onOpen: () -> Unit) {
+    GlasmioListRow(
+        title = "Liquid Glass",
+        subtitle = "Glasmio 液态玻璃演示页 · 1:1 复刻，可直接调节通透度",
+        systemName = "capsule.on.rectangle.liquid.glass",
+        onClick = onOpen,
+        showDisclosure = true,
+        showTopSeparator = false,
+        trailing = {
+            Text(glassDiffusionLabel(diffusion), style = IosTypography.body,
+                color = LocalGlassColors.current.secondaryContent)
+        },
+    )
+}
+
+@Composable
+internal fun ColumnScope.MaterialSettings(state: ModuleAppState, onOpenLiquidGlass: () -> Unit) {
+    SettingsCard {
+        LiquidGlassEntry(LayoutOptions.number(state.options, "material_diffusion", 0, 100) / 100f, onOpenLiquidGlass)
+    }
     SectionHeading("渲染与功耗")
     SettingsCard {
         OptionChoices(state, "玻璃更新频率", LayoutOptions.GLASS_UPDATE_RATE, listOf(
