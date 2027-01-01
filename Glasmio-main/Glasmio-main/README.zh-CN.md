@@ -34,7 +34,7 @@ Glasmio 为 Android 独立实现这些效果和交互，不执行 Apple 的 Meta
 | --- | --- | --- |
 | ![Sheet 展开、全屏和收起](docs/images/showcase/sheet-motion.gif) | ![文本选择和完整编辑工具栏](docs/images/showcase/text-toolbar.gif) | ![液态菜单展开与收起](docs/images/showcase/menu.gif) |
 
-六个库使用统一版本 `0.1.7`，Maven 组名为 `io.github.neoruaa.glasmio`。
+六个库使用统一版本 `0.1.8`，Maven 组名为 `io.github.neoruaa.glasmio`。
 
 ## Demo 应用
 
@@ -75,9 +75,9 @@ adb install -r sample/build/outputs/apk/debug/sample-debug.apk
 ./gradlew :sample:connectedDebugAndroidTest
 ```
 
-示例应用展示材质、控件、导航、列表、偏好设置、文本样式、搜索、菜单和 Sheet。Home、Materials、Settings 和 About 标签共用导航栏，并配有独立的悬浮搜索按钮。每个页面各自管理折叠标题和渐进式边缘模糊，页面之间只共享顶部工具栏按钮。根标签之间使用淡入淡出，详情页使用 Glasmio 的 iOS 风格转场和侧滑返回交互。示例应用可独立于 MeiloX 构建。
+示例应用展示材质、控件、导航、列表、偏好设置、文本样式、搜索、菜单、Sheet 和 Toast。Home、Materials、Settings 和 About 标签共用导航栏，并配有独立的悬浮搜索按钮。每个页面各自管理折叠标题和滚动边缘效果，页面之间只共享顶部工具栏按钮。根标签之间使用淡入淡出，详情页使用 Glasmio 的 iOS 风格转场和侧滑返回交互。示例应用可独立于 MeiloX 构建。
 
-Settings 中的持久化选项会影响 Demo，其中 HDR Effects 和 FPS Counter 默认关闭。帧率计数器显示窗口渲染帧率和近期 1% Low，不会额外请求动画帧。偏好设置组件示例位于 Controls 的 Preference Rows 中。
+Settings 会保存你的选择。打开 **Appearance → TopAppBar Progressive Blur** 后，页面和 Sheet 的顶栏会从默认的 UIKit 风格滚动边缘效果切换为渐进模糊。HDR Effects 和 FPS Counter 默认关闭。帧率计数器显示窗口渲染帧率和近期 1% Low，不会额外请求动画帧。偏好设置组件示例位于 Controls 的 Preference Rows 中。
 
 构建 Demo 时，指定 SF Pro 正体和斜体字体的路径。
 
@@ -106,8 +106,8 @@ dependencyResolutionManagement {
 
 ```kotlin
 dependencies {
-    implementation("io.github.neoruaa.glasmio:glasmio-scaffold:0.1.7")
-    implementation("io.github.neoruaa.glasmio:glasmio-preference:0.1.7")
+    implementation("io.github.neoruaa.glasmio:glasmio-scaffold:0.1.8")
+    implementation("io.github.neoruaa.glasmio:glasmio-preference:0.1.8")
 }
 ```
 

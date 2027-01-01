@@ -119,7 +119,6 @@ import io.github.neoruaa.glasmio.glass.BottomControlContactMember
 import io.github.neoruaa.glasmio.glass.GlassPressHighlight
 import io.github.neoruaa.glasmio.glass.rememberBottomControlContactMember
 import io.github.neoruaa.glasmio.glass.render.isRuntimeShaderSupported
-import io.github.neoruaa.glasmio.ui.fitNavigationContentHeight
 import com.kyant.shapes.Capsule
 import com.lingion.sleepy.ui.component.liquidglass.*
 import kotlin.coroutines.coroutineContext
@@ -1501,3 +1500,18 @@ internal fun ColorScheme.selectionColors() = SelectionColors(
     unselectedContent = onSurfaceVariant,
     accent = primary,
 )
+
+/** Keep a stacked tab inside the measured height; scales uniformly when it is taller. */
+private fun Modifier.fitNavigationContentHeight(): Modifier = layout { measurable, constraints ->
+    val content = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+    val height = content.height.coerceIn(constraints.minHeight, constraints.maxHeight)
+    val top = (height - content.height) / 2
+    layout(content.width, height) {
+        if (content.height <= height) content.placeRelative(0, top)
+        else content.placeRelativeWithLayer(0, top) {
+            scaleX = height.toFloat() / content.height
+            scaleY = scaleX
+        }
+    }
+}
+

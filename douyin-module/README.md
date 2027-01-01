@@ -58,7 +58,7 @@
 
 极速版尚未适配，搜索页和个人页顶部仍待完善。TextureView 和直播视频来源需要按场景验证。
 
-宿主动效和资源适配保留 Sleepy 源；渲染原语与设置控件使用固定复合构建的 Glasmio 0.1.7（Apache-2.0）。细节见根目录 NOTICE.md、provenance 与 third-party/notices。适配代码按 GPL-3.0 分发，第三方保留各自许可。
+宿主动效和资源适配保留 Sleepy 源；渲染原语与设置控件使用固定复合构建的 Glasmio 0.1.8（Apache-2.0）。细节见根目录 NOTICE.md、provenance 与 third-party/notices。适配代码按 GPL-3.0 分发，第三方保留各自许可。
 
 ## 构建
 

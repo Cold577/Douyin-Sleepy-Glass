@@ -12,7 +12,6 @@ import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -45,17 +44,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.kyant.capsule.ContinuousRoundedRectangle
@@ -141,11 +135,6 @@ internal fun glassDiffusionLabel(value: Float): String {
     }
 }
 
-private fun snapGlassDiffusionDetent(value: Float): Float {
-    val clamped = normalizeGlassDiffusion(value)
-    return if (abs(clamped - DefaultGlassDiffusion) < 0.02f) DefaultGlassDiffusion else clamped
-}
-
 @Composable
 internal fun LiquidGlassDemo(
     listState: LazyListState,
@@ -156,6 +145,7 @@ internal fun LiquidGlassDemo(
 ) {
     val appearance = LocalGlassAppearance.current
     val enabled = !appearance.reduceTransparency
+    var previewDiffusion by remember(glassDiffusion) { mutableFloatStateOf(glassDiffusion) }
     LazyColumn(
         state = listState,
         flingBehavior = rememberGlasmioFlingBehavior(),
@@ -166,15 +156,34 @@ internal fun LiquidGlassDemo(
     ) {
         item { largeTitle() }
         item {
-            LiquidGlassPreviewCard()
+            CompositionLocalProvider(LocalGlassAppearance provides appearance.copy(glassDiffusion = previewDiffusion)) {
+                LiquidGlassPreviewCard()
+            }
         }
         item {
             GlasmioCard(Modifier.fillMaxWidth()) {
-                LiquidGlassDiffusionSliderRow(
-                    value = glassDiffusion,
-                    onValueChange = onGlassDiffusion,
-                    enabled = enabled,
-                )
+                Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
+                    val track = remember {
+                        GlasmioSliderTrackConfiguration(numberOfTicks = 3, allowsTickValuesOnly = false)
+                    }
+                    GlasmioSlider(
+                        value = previewDiffusion,
+                        onValueChange = { previewDiffusion = it },
+                        onValueChangeFinished = { onGlassDiffusion(previewDiffusion) },
+                        modifier = Modifier.fillMaxWidth().testTag("liquid-glass-diffusion-slider")
+                            .semantics { contentDescription = "Liquid Glass Diffusion" },
+                        enabled = enabled,
+                        trackConfiguration = track,
+                        minimumValueContent = {
+                            SfIcon("capsule.on.rectangle.liquid.glass", null, size = 22.dp,
+                                tint = LocalGlassColors.current.secondaryContent, weight = FontWeight.Medium)
+                        },
+                        maximumValueContent = {
+                            SfIcon("capsule.on.rectangle.fill", null, size = 22.dp,
+                                tint = LocalGlassColors.current.secondaryContent, weight = FontWeight.Medium)
+                        },
+                    )
+                }
             }
         }
     }
@@ -465,7 +474,7 @@ private fun LiquidGlassPreviewCard() {
                         playEntrance = oakRidgeUnlocked,
                         cursorVisible = cursorVisible,
                         contentColor = LocalGlassContentColor.current ?: colors.content,
-                        modifier = Modifier.padding(start = 11.dp, end = 10.dp),
+                        modifier = Modifier.padding(horizontal = GlasmioFloatingSearchFieldPadding),
                     )
                 }
             }
@@ -523,14 +532,7 @@ private fun OakRidgeRevealField(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SfIcon(
-            "magnifyingglass", null,
-            modifier = Modifier.width(20.dp),
-            size = 16.dp,
-            tint = contentColor,
-            weight = FontWeight.Medium,
-        )
-        Spacer(Modifier.width(4.dp))
+        GlasmioFloatingSearchFieldIcon(contentColor)
         if (revealedCount <= 0) {
             Text(
                 text = "Search",
@@ -633,87 +635,4 @@ private fun OakRidgeCursor(visible: Boolean) {
             .clip(Capsule())
             .background(LocalGlassColors.current.accent),
     )
-}
-
-@Composable
-private fun LiquidGlassDiffusionSliderRow(
-    value: Float,
-    onValueChange: (Float) -> Unit,
-    enabled: Boolean,
-) {
-    val iconSize = 22.dp
-    val rowHeight = 52.dp
-    val iconInset = (rowHeight - iconSize) / 2
-    val track = remember {
-        GlasmioSliderTrackConfiguration(
-            ticks = listOf(
-                GlasmioSliderTrackConfiguration.Tick(0f, "Clear"),
-                GlasmioSliderTrackConfiguration.Tick(DefaultGlassDiffusion, "Default"),
-                GlasmioSliderTrackConfiguration.Tick(1f, "Tinted"),
-            ),
-            allowsTickValuesOnly = false,
-        )
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth()
-            .height(rowHeight)
-            .padding(horizontal = iconInset),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        LiquidGlassDiffusionEndpoint(
-            symbol = "capsule.on.rectangle.liquid.glass",
-            description = "Clear",
-            size = iconSize,
-            enabled = enabled,
-            onClick = { onValueChange(0f) },
-        )
-        GlasmioSlider(
-            value = normalizeGlassDiffusion(value),
-            onValueChange = { onValueChange(snapGlassDiffusionDetent(it)) },
-            enabled = enabled,
-            modifier = Modifier.weight(1f).fillMaxHeight().testTag("liquid-glass-diffusion-slider")
-                .semantics { contentDescription = "Liquid Glass Diffusion" },
-            trackConfiguration = track,
-        )
-        LiquidGlassDiffusionEndpoint(
-            symbol = "capsule.on.rectangle.fill",
-            description = "Tinted",
-            size = iconSize,
-            enabled = enabled,
-            onClick = { onValueChange(1f) },
-        )
-    }
-}
-
-@Composable
-private fun LiquidGlassDiffusionEndpoint(
-    symbol: String,
-    description: String,
-    size: Dp,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    val viewConfiguration = LocalViewConfiguration.current
-    val iconViewConfiguration = remember(viewConfiguration, size) {
-        object : ViewConfiguration by viewConfiguration {
-            override val minimumTouchTargetSize = DpSize(size, size)
-        }
-    }
-    CompositionLocalProvider(LocalViewConfiguration provides iconViewConfiguration) {
-        SfIcon(
-            systemName = symbol,
-            contentDescription = description,
-            modifier = Modifier.clickable(
-                interactionSource = null,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick,
-            ),
-            tint = LocalGlassColors.current.secondaryContent,
-            size = size,
-            weight = FontWeight.Medium,
-        )
-    }
 }
