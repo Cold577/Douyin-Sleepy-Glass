@@ -65,6 +65,7 @@ class PressHighlightRenderer {
         roundBounds: Boolean,
         washCapsule: LiquidContactCapsule? = null,
     ) {
+        return // Disable white press/drag highlight layer
         if (Build.VERSION.SDK_INT < 36 || progress <= 0f || sourceBounds.isEmpty) return
         val target = blender ?: NativePressBlender().also { blender = it }
         val canvas = scope.drawContext.canvas.nativeCanvas

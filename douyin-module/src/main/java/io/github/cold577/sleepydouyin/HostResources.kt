@@ -14,6 +14,7 @@ internal object HostResources {
         V411("41.1.0", "41.1.0/410101 resource table"),
         V412("41.2.0", "41.2.0/410201 resource table"),
         V413("41.3.0", "41.3.0/410301 resource table"),
+        V417("41.7.0", "41.7.0/410701 resource table"),
         UNKNOWN(null, "unrecognized resource table")
     }
     private data class RoleIds(val v410: Int, val v411: Int, val v412: Int) {
@@ -22,6 +23,7 @@ internal object HostResources {
             Profile.V411 -> v411
             Profile.V412 -> v412
             Profile.V413 -> 0
+            Profile.V417 -> 0
             Profile.UNKNOWN -> 0
         }
     }
@@ -116,11 +118,91 @@ internal object HostResources {
         "groupon_viewport_413" to 0x7f0a2127, "groupon_fragment_413" to 0x7f0a4313,
         "inbox_host_413" to 0x7f0a69f7, "top_channel_overflow_413" to 0x7f0ad286,
     )
+    private val ids417 = mapOf(
+        "i6" to 0x7f0a01e1,
+        "bottom_space" to 0x7f0a0bed,
+        "a9=" to 0x7f0a0c6a,
+        "bi8" to 0x7f0a0e36,
+        "cfd" to 0x7f0a13f1,
+        "cu9" to 0x7f0a16ca,
+        "dfi" to 0x7f0a1a92,
+        "d_k" to 0x7f0a2058,
+        "egf" to 0x7f0a2116,
+        "ekx" to 0x7f0a2275,
+        "comment_container" to 0x7f0a2447,
+        "comment_action" to 0x7f0a2591,
+        "comment_panel" to 0x7f0a2447,
+        "comment_header" to 0x7f0a255a,
+        "comment_sheet_413" to 0x7f0a4222,
+        "comment_composer_413" to 0x7f0a24bf,
+        "comment_composer_edit_413" to 0x7f0a245e,
+        "comment_composer_field_413" to 0x7f0a16b8,
+        "gv8" to 0x7f0a3032,
+        "i=d" to 0x7f0a3ee7,
+        "i=t" to 0x7f0a3ef8,
+        "i+i" to 0x7f0a3f66,
+        "i+o" to 0x7f0a3f6b,
+        "i+q" to 0x7f0a3f6e,
+        "jww" to 0x7f0a4315,
+        "lt3" to 0x7f0a4f88,
+        "mht" to 0x7f0a5436,
+        "oj_" to 0x7f0a6132,
+        "okd" to 0x7f0a6138,
+        "p0a" to 0x7f0a69ff,
+        "p_l" to 0x7f0a6bc2,
+        "qdq" to 0x7f0a6caa,
+        "ro0" to 0x7f0a74bc,
+        "uj8" to 0x7f0a86c2,
+        "share_container" to 0x7f0a9cc7,
+        "share_action" to 0x7f0aa91a,
+        "x5b" to 0x7f0a9cf5,
+        "yaq" to 0x7f0a9e6b,
+        "0p0" to 0x7f0aaf27,
+        "1os" to 0x7f0ab39a,
+        "1o6" to 0x7f0ab3a9,
+        "2sx" to 0x7f0aba89,
+        "2t-" to 0x7f0abac0,
+        "2vg" to 0x7f0abaef,
+        "2wc" to 0x7f0abb12,
+        "5e1" to 0x7f0acb1b,
+        "5_6" to 0x7f0ad021,
+        "6n8" to 0x7f0ad2e3,
+        "6r7" to 0x7f0ad380,
+        "6tb" to 0x7f0ad3ad,
+        "home_feed_pager" to 0x7f0acc92,
+        "msg_et" to 0x7f0a7ba8,
+        "mxl" to 0x7f0a56a4,
+        "mwq" to 0x7f0a567e,
+        "csw" to 0x7f0a1666,
+        "cmv" to 0x7f0a1570,
+        "fiw" to 0x7f0a27ba,
+        "weu" to 0x7f0a9299,
+        "i8+" to 0x7f0a3eba,
+        "jcp" to 0x7f0a3fe2,
+        "user_avatar" to 0x7f0ad2af,
+        "p38" to 0x7f0a6a9a,
+        "p4d" to 0x7f0a6aa3,
+        "follow_button" to 0x7f0a4563,
+        "music_entry" to 0x7f0a2715,
+        "music_cover" to 0x7f0a7cdf,
+        "music_entry_frame" to 0x7f0ad233,
+        "music_alternate_disc_413" to 0x7f0a7dcb,
+        "music_alternate_cover_413" to 0x7f0a7dc9,
+        "avatar_live_layout" to 0x7f0a1128,
+        "dock_destination_413" to 0x7f0ab3a8,
+        "bottom_tab_line_413" to 0x7f0a16b9,
+        "profile_main_list_413" to 0x7f0a3f66,
+        "groupon_viewport_413" to 0x7f0a2131,
+        "groupon_fragment_413" to 0x7f0a4324,
+        "inbox_host_413" to 0x7f0a6a0e,
+        "top_channel_overflow_413" to 0x7f0ad2b1
+    )
     private val anchors = mapOf(
         Profile.V410 to listOf(0x7f0a5059 to "lt3", 0x7f0abca6 to "2wc", 0x7f0accda to "5e1"),
         Profile.V411 to listOf(0x7f0a4ffe to "lrp", 0x7f0abbf8 to "2rx", 0x7f0acc14 to "4+3"),
         Profile.V412 to listOf(0x7f0a4f73 to "ln_", 0x7f0abaec to "2la", 0x7f0acaf1 to "46z"),
         Profile.V413 to listOf(0x7f0a4f74 to "ln_", 0x7f0abaed to "2la", 0x7f0acaf2 to "46z"),
+        Profile.V417 to listOf(0x7f0a4f88 to "ln_", 0x7f0abb12 to "2la", 0x7f0acb1b to "46z"),
     )
 
     private val names412 = mapOf(
@@ -169,7 +251,7 @@ internal object HostResources {
 
     fun id(resources: Resources, roleKey: String): Int = synchronized(profiles) {
         val detected = profile(resources)
-        if (detected == Profile.V413) ids413[roleKey] ?: 0 else {
+        if (detected == Profile.V413) ids413[roleKey] ?: 0 else if (detected == Profile.V417) ids417[roleKey] ?: 0 else {
             val legacyRole = when (roleKey) {
                 "comment_action" -> "comment_container"
                 "share_action" -> "share_container"
@@ -190,10 +272,11 @@ internal object HostResources {
         val detected = profile(resources)
         val resolved = when (detected) {
             Profile.V413 -> ids413.size
+            Profile.V417 -> ids417.size
             Profile.UNKNOWN -> 0
             else -> roles.size
         }
-        "host resources profile=${detected.label} resolved=$resolved/${if (detected == Profile.V413) ids413.size else roles.size}"
+        "host resources profile=${detected.label} resolved=$resolved/${if (detected == Profile.V413) ids413.size else if (detected == Profile.V417) ids417.size else roles.size}"
     }
 }
 

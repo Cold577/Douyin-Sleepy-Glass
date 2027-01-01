@@ -348,7 +348,11 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
     }
 
     override fun onWindowFocus(focused: Boolean) {
-        if (closed || !activityResumed) return
+        if (closed) return
+        // Focus can arrive before onResume sets activityResumed when returning
+        // from background; treat a focus gain as resumed so the dock remounts.
+        if (focused) activityResumed = true
+        if (!activityResumed) return
         handler.removeCallbacks(reconcileFocus)
         if (focused) {
             if (heldThroughFocusLoss) {
@@ -424,6 +428,17 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         if (closed) return
         activityResumed = true
         if (root.hasWindowFocus()) resumeWindow()
+        // Returning from background: window focus may lag onResume, and the
+        // focus callback can be missed, leaving the native dock in place.
+        // Retry remounting for a short window until focus arrives.
+        for (delay in longArrayOf(120L, 350L, 800L, 1600L)) {
+            handler.postDelayed({
+                if (!closed && activityResumed && !active && root.hasWindowFocus()) {
+                    resumeWindow()
+                    if (active) { scheduleScan(0); sampler.request() }
+                }
+            }, delay)
+        }
     }
 
     private fun resumeWindow() {
@@ -475,10 +490,10 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         }
         layoutObserver = null
         resetInterruptedMotion()
-        beginDockRecovery(DockTraceTrigger.PAUSE)
-        bottom?.suspendPane()
-        feedSidebar.suspendPane()
-        topPanes.values.forEach { it.suspendPane() }
+        // Keep glass dock visible in Recents/background
+        // Keep visible in Recents/background: bottom?.suspendPane()
+        // Keep visible in Recents/background: feedSidebar.suspendPane()
+        // Keep visible in Recents/background: topPanes.values.forEach { it.suspendPane() }
         sampler.pause()
         shootSamePlacement.restore()
         drawer.close(immediate = true)
@@ -1106,12 +1121,12 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         val destination = binding.selectedDestination()
         val useNative = if (destination == null) nativeSocialDock
             else prefersNativeSocialDock(destination, channelBinding?.selectedChannel)
-        val changed = useNative != nativeSocialDock
-        nativeSocialDock = useNative
-        val allowed = !useNative && !presentation.hidden && !dockReattach.pending
+        val changed = false != nativeSocialDock
+        nativeSocialDock = false
+        val allowed = !presentation.hidden && !dockReattach.pending
         bottom?.setPresentationVisible(allowed)
         if (!allowed || destination != "消息") edgeLayout.restoreInboxViewport()
-        if (useNative) {
+        if (false) {
             binding.syncNativePresentation()
             if (changed) {
                 dockDrawn = false

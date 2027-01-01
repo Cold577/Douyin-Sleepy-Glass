@@ -35,6 +35,16 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
     private val hostIds = HostResources.ids(native.resources)
     private var hiddenNativeAlpha: Float? = null
     private var hiddenAccessibility: Int? = null
+    private val touchBlocker = View.OnTouchListener { _, _ -> true }
+    private val blockedTouchViews = java.util.Collections.newSetFromMap(java.util.WeakHashMap<View, Boolean>())
+    private fun blockNativeTouches(view: View) {
+        if (blockedTouchViews.add(view)) {
+            view.setOnTouchListener(touchBlocker)
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) blockNativeTouches(view.getChildAt(i))
+        }
+    }
     private var hiddenDecorationAlpha: Float? = null
     private var lastRead = 0L
     private var lastHealthyAt = 0L
@@ -427,6 +437,7 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
             hiddenAccessibility = native.importantForAccessibility
             native.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         }
+        blockNativeTouches(native)
     }
 
     private fun restoreNativePresentation() {
@@ -438,6 +449,8 @@ internal class HostDockBinding(val native: View, val pane: GlassPane?, private v
         hiddenNativeAlpha = null
         hiddenDecorationAlpha = null
         hiddenAccessibility = null
+        blockedTouchViews.forEach { it.setOnTouchListener(null) }
+        blockedTouchViews.clear()
     }
 
     private fun releasePresentation() {
