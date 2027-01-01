@@ -80,7 +80,8 @@ internal fun settingsTitle(route: String) = when (route) {
 private data class SettingsSearchEntry(val title: String, val detail: String, val route: String)
 
 private val settingsSearchEntries = listOf(
-    SettingsSearchEntry("玻璃与颜色", "液态材质、颜色模式、模糊、折射与省电", "material"),
+    SettingsSearchEntry("玻璃与颜色", "液态材质、颜色模式、模糊、折射、通透度与省电", "material"),
+    SettingsSearchEntry("玻璃通透度", "调节 Glasmio 液态玻璃的通透感", "material"),
     SettingsSearchEntry("评论区背景", "评论区和底部输入区域样式、透明度、磨砂半径", "material"),
     SettingsSearchEntry("主页玻璃与布局", "顶栏、底栏、右侧控件与系统沉浸", "layout"),
     SettingsSearchEntry("底部沉浸", "内容延伸至系统手势区域", "layout"),
@@ -525,8 +526,14 @@ internal fun ColumnScope.MaterialSettings(state: ModuleAppState) {
             OptionNumber(state, "边缘色散", "material_dispersion", 0, 100, 5, "%",
                 description = "调节玻璃边缘的彩虹光。0% 关闭，100% 为原效果。", slider = true)
         }
+        if (finish == "liquid") {
+            SettingsDivider()
+            OptionNumber(state, "玻璃通透度", "material_diffusion", 0, 100, 5, "%",
+                description = "调节 Glasmio 液态玻璃的通透感：0% 更清透，50% 为默认，100% 更厚重。", slider = true)
+        }
         ModuleGlassButton({ state.setOptions(mapOf("material_finish" to "liquid", "material_blur" to "-1",
             "material_refraction" to "100", "material_dispersion" to LayoutOptions.defaults.getValue("material_dispersion"),
+            "material_diffusion" to LayoutOptions.defaults.getValue("material_diffusion"),
             "material_mode" to "auto")) },
             Modifier.fillMaxWidth().padding(16.dp)) { Text("恢复 Glasmio 默认材质") }
     }

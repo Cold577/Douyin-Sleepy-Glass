@@ -51,6 +51,7 @@ import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
 import io.github.neoruaa.glasmio.glass.NavigationGlassOutlineShape
 import io.github.neoruaa.glasmio.core.GlassAppearance
 import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.core.normalizeGlassDiffusion
 import io.github.neoruaa.glasmio.core.glasmioColorScheme
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -568,6 +569,9 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, share
             reduceTransparency = lightweight,
             liquidGlassEnabled = !lightweight,
             adaptiveColorScheme = color.adaptive && !sharedNavigationTone && name != "comment-sheet",
+            glassDiffusion = normalizeGlassDiffusion(
+                settings.value.number("material_diffusion", 0, 100) / 100f,
+            ),
         ),
     ) {
         CompositionLocalProvider(LocalGlassOptions provides options, LocalModuleDark provides isDark,

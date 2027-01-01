@@ -1,7 +1,4 @@
-import org.gradle.api.DefaultTask
-import org.gradle.api.provider.Property
 import org.gradle.process.ExecOperations
-import org.gradle.api.tasks.CacheableTask
 import javax.inject.Inject
 
 plugins {
@@ -31,8 +28,6 @@ dependencies {
     add(symbolData.name, "io.github.nevodev:sfcompose-catalog:$sfComposeVersion:build-data@zip")
 }
 
-val glasmioPython = providers.environmentVariable("GLASMIO_PYTHON").orNull ?: "python3"
-
 @CacheableTask
 abstract class PackageSfComposeAssets @Inject constructor(
     private val execOperations: ExecOperations,
@@ -46,17 +41,15 @@ abstract class PackageSfComposeAssets @Inject constructor(
     @get:Internal abstract val sourceRoots: ConfigurableFileCollection
     @get:Input val selected: Boolean get() = !sourceRoots.isEmpty
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE)
-    val sources: FileTree get() = project.files(sourceRoots).asFileTree
+    val sources get() = sourceRoots.asFileTree.matching { include("**/*.kt", "**/*.java", "**/*.xml") }
     @get:Input abstract val keep: ListProperty<String>
     @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
 
-    @get:Input
-    abstract val python: Property<String>
-
     @TaskAction
     fun generate() {
+        val python = System.getenv("GLASMIO_PYTHON")?.takeIf { it.isNotBlank() } ?: "python3"
         val args = listOf(
-            python.get(), packager.get().asFile.absolutePath,
+            python, packager.get().asFile.absolutePath,
             "--catalog", catalog.singleFile.absolutePath,
             "--font-catalog", fontCatalog.get().asFile.absolutePath,
             "--output", outputDirectory.get().asFile.absolutePath,
@@ -68,7 +61,7 @@ abstract class PackageSfComposeAssets @Inject constructor(
 
 val hostBuild = gradle.parent?.rootProject ?: rootProject
 val hostSources = hostBuild.providers.gradleProperty("glasmio.sfcompose.sourceRoots").orNull
-    ?.split(Regex("[;,]"))?.filter(String::isNotBlank).orEmpty().map(hostBuild::file)
+    ?.split(",", File.pathSeparator)?.filter(String::isNotBlank).orEmpty().map(hostBuild::file)
 val retainedSymbols = hostBuild.providers.gradleProperty("glasmio.sfcompose.keep").orNull
     ?.split(',')?.map(String::trim)?.filter(String::isNotEmpty).orEmpty()
 val componentSources = rootProject.subprojects.filter { it.name.startsWith("glasmio-") }
@@ -77,7 +70,6 @@ val componentSources = rootProject.subprojects.filter { it.name.startsWith("glas
 fun registerSymbolAssets(name: String, selectedRoots: List<File>) =
     tasks.register<PackageSfComposeAssets>("package${name}SfComposeAssets") {
         packager.set(rootProject.layout.projectDirectory.file("scripts/package_sfcompose.py"))
-        python.set(glasmioPython)
         fontCatalog.set(layout.projectDirectory.file("src/main/java/io/github/neoruaa/glasmio/icons/SfSymbolCatalog.kt"))
         inputs.file(rootProject.file("scripts/generate_sf_symbol_catalog.py")).withPathSensitivity(PathSensitivity.NONE)
         catalog.from(symbolData)
