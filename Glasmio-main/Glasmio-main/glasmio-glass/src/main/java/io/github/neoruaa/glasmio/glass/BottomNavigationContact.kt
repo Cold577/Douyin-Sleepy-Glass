@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -147,6 +148,8 @@ private fun NavigationContactContainer(
     val materialContext = rememberGlassMaterialContext()
     val colors = materialContext.environmentColors
     val appearance = LocalGlassAppearance.current
+    val materialOverride = LocalGlassMaterialOverride.current
+    val containerColor = if (materialOverride == NavigationGlassMaterial.Clear) Color.Transparent else colors.container
     val innerShadows = rememberNavigationInnerShadows(appearance.usesBackdrop, renderScale = 0.5f)
     val lensInnerShadows = rememberNavigationInnerShadows(appearance.usesRefraction, renderScale = 0.5f)
     val surfaceReady by remember(contact) { derivedStateOf { contact.surface.value != null } }
@@ -168,15 +171,16 @@ private fun NavigationContactContainer(
             if (surfaceReady) {
                 val shape = remember(renderedSurface) { { renderedSurface.value?.shape ?: Capsule() } }
                 val press = remember(contact) { derivedStateOf { contact.pressProgress() } }
-                val background = remember(contact, backdrop, shape, press, renderedSurface, colors, appearance, innerShadows, materialDark, darkFraction) {
+                val background = remember(contact, backdrop, shape, press, renderedSurface, colors, appearance, innerShadows, materialDark, darkFraction, materialOverride, containerColor) {
                     Modifier.navigationGlassBackgroundResolved(
                         backdrop = backdrop,
                         shape = shape,
-                        containerColor = colors.container,
+                        containerColor = containerColor,
                         navigationMaterial = appearance.usesBackdrop,
                         innerShadows = innerShadows,
                         isDark = materialDark,
                         darkFraction = darkFraction,
+                        material = materialOverride,
                         pressProgressState = press,
                         opticalCenter = {
                             contact.referenceCenter() - (renderedSurface.value?.bounds?.topLeft ?: Offset.Zero)

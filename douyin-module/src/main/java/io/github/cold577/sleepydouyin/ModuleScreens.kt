@@ -60,6 +60,8 @@ internal fun SleepyModuleApp(dark: Boolean, onDarkChange: (Boolean) -> Unit) {
     GlasmioTheme(isDark = dark, colorScheme = colors) {
         var pageId by rememberSaveable { mutableIntStateOf(state.preferences.getInt("ui_page", ModulePage.Home.id)) }
         val page = ModulePage.restore(pageId)
+        // The standalone Liquid Glass demo sits above the material page, keeping its tab selected.
+        var liquidGlassOpen by rememberSaveable { mutableStateOf(false) }
         var settingsPath by rememberSaveable {
             mutableStateOf(state.preferences.getString("ui_route_stack", null)
                 ?: state.preferences.getString("ui_route", "").orEmpty())
@@ -75,14 +77,16 @@ internal fun SleepyModuleApp(dark: Boolean, onDarkChange: (Boolean) -> Unit) {
             settingsQuery = TextFieldValue()
         }
         fun openSettings(route: String) {
+            if (route == LIQUID_GLASS_ROUTE) { liquidGlassOpen = true; return }
             if (route == settingsRoute) return
             settingsPath = if (settingsPath.isEmpty()) route else "$settingsPath|$route"
         }
         fun goBack() {
+            if (liquidGlassOpen) { liquidGlassOpen = false; return }
             if (page == ModulePage.About) showNotices = false
             else settingsPath = settingsPath.substringBeforeLast('|', "")
         }
-        val isSubpage = (page == ModulePage.Settings && settingsRoute.isNotEmpty()) ||
+        val isSubpage = liquidGlassOpen || (page == ModulePage.Settings && settingsRoute.isNotEmpty()) ||
             (page == ModulePage.About && showNotices)
         LaunchedEffect(page, settingsPath, showNotices) {
             state.preferences.edit().putInt("ui_page", page.id)
@@ -121,8 +125,15 @@ internal fun SleepyModuleApp(dark: Boolean, onDarkChange: (Boolean) -> Unit) {
                 sourceBoundsInWindow = searchSourceBounds,
                 results = { padding ->
                     SettingsSearchResults(settingsQuery.text, padding) { route ->
-                        pageId = ModulePage.Settings.id
-                        settingsPath = route
+                        if (route == LIQUID_GLASS_ROUTE) {
+                            // The demo sits above the material page, so highlight that tab.
+                            pageId = ModulePage.Materials.id
+                            liquidGlassOpen = true
+                        }
+                        else {
+                            pageId = ModulePage.Settings.id
+                            settingsPath = route
+                        }
                         closeSearch()
                     }
                 },
@@ -137,6 +148,24 @@ internal fun SleepyModuleApp(dark: Boolean, onDarkChange: (Boolean) -> Unit) {
                                 .background(colors.background))
                             val pageKey = "${page.id}:$settingsRoute:$showNotices"
                             pageStates.SaveableStateProvider(pageKey) {
+                                if (liquidGlassOpen) {
+                                    // Own saveable state so the material page keeps its scroll position.
+                                    pageStates.SaveableStateProvider("liquid_glass") {
+                                        val bottomPadding = WindowInsets.navigationBars.asPaddingValues()
+                                            .calculateBottomPadding() + NavigationBarSurfaceHeight + 16.dp
+                                        LiquidGlassDemoScreen(
+                                            dark = dark,
+                                            onDarkChange = onDarkChange,
+                                            onBack = ::goBack,
+                                            glassDiffusion = LayoutOptions.number(state.options, "material_diffusion", 0, 100) / 100f,
+                                            onGlassDiffusion = { value ->
+                                                state.setOption("material_diffusion", glassDiffusionOption(value))
+                                            },
+                                            bottomPadding = bottomPadding,
+                                        )
+                                    }
+                                    return@SaveableStateProvider
+                                }
                                 val scroll = rememberSaveable(saver = androidx.compose.foundation.ScrollState.Saver) {
                                     androidx.compose.foundation.ScrollState(0)
                                 }
@@ -165,7 +194,7 @@ internal fun SleepyModuleApp(dark: Boolean, onDarkChange: (Boolean) -> Unit) {
                                         }
                                         when (page) {
                                             ModulePage.Home -> HomeScreen(state)
-                                            ModulePage.Materials -> MaterialSettings(state)
+                                            ModulePage.Materials -> MaterialSettings(state) { liquidGlassOpen = true }
                                             ModulePage.Settings -> CustomizationSettings(state, settingsRoute, ::openSettings)
                                             ModulePage.About -> if (showNotices) NoticesPage() else AboutScreen { showNotices = true }
                                         }
@@ -191,6 +220,7 @@ internal fun SleepyModuleApp(dark: Boolean, onDarkChange: (Boolean) -> Unit) {
                                             pageId = it.id
                                             settingsPath = ""
                                             showNotices = false
+                                            liquidGlassOpen = false
                                         }
                                     },
                                     onSearch = { showSettingsSearch = true },

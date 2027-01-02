@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
@@ -74,6 +75,7 @@ private fun HostAppleDockBody(track: HostDockTrack, items: List<ModuleDockItem>,
     val flat = LocalLightweightGlass.current
     val options = LocalGlassOptions.current
     val color = remember(options) { GlassColorChoice.from(options) }
+    val clearGlass = LocalClearGlass.current
     val refract = appearance.usesRefraction && !flat && LayoutOptions.value(options, "material_finish") != "gaussian"
     val haptics by rememberUpdatedState(LayoutOptions.value(options, "dock_haptics") == "true")
     val selectedTint = LayoutOptions.hostNavigationAccent(options, material.isDark)
@@ -183,11 +185,13 @@ private fun HostAppleDockBody(track: HostDockTrack, items: List<ModuleDockItem>,
         }) {
             if (member?.sharesSurface != true) {
                 val surface = if (flat) Modifier.background(
-                    color.fixedTint(.50f) ?: translucentTint(material.isDark, .28f), Capsule())
+                    color.fixedTint(.50f) ?: translucentTint(material.isDark, if (clearGlass) .10f else .28f), Capsule())
                 else Modifier.layerBackdrop(trackLayer).navigationGlassBackground(backdrop, { Capsule() },
-                    colors.container, appearance.usesBackdrop, innerShadows, isDark = material.isDark,
+                    if (clearGlass) Color.Transparent else colors.container,
+                    appearance.usesBackdrop, innerShadows, isDark = material.isDark,
                     appearance = appearance, materialContext = material,
-                    pressProgressState = motion.pressProgressState, material = NavigationGlassMaterial.RegularLarge,
+                    pressProgressState = motion.pressProgressState,
+                    material = if (clearGlass) NavigationGlassMaterial.Clear else NavigationGlassMaterial.RegularLarge,
                     shadowMaterial = if (top) NavigationGlassMaterial.RegularSmall else NavigationGlassMaterial.RegularLarge)
                 Box(Modifier.matchParentSize().then(surface).then(highlight.modifier))
             }

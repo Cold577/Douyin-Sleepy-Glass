@@ -28,6 +28,12 @@ private val LocalGlassMaterialContext = compositionLocalOf<GlassMaterialContext?
 /** Optional local hysteresis bounds shared by light and dark host appearances. */
 val LocalGlassAdaptiveLuminanceRange = compositionLocalOf<ClosedFloatingPointRange<Float>?> { null }
 
+/**
+ * Host-provided presentation weight: zero is the light recipe and one is the dark recipe.
+ * When set, it replaces the local luminance chooser so a host can cross-fade the tone itself.
+ */
+val LocalGlassDarkFraction = compositionLocalOf<Float?> { null }
+
 private fun validAdaptiveLuminanceRange(
     range: ClosedFloatingPointRange<Float>?,
 ): ClosedFloatingPointRange<Float>? {
@@ -104,13 +110,20 @@ internal fun rememberResolvedGlassMaterialContext(
 ): GlassMaterialContext {
     val adaptive = appearance.adaptiveColorScheme && appearance.usesBackdrop && sampleBackdrop
     val luminanceRange = validAdaptiveLuminanceRange(LocalGlassAdaptiveLuminanceRange.current)
+    val forcedFraction = LocalGlassDarkFraction.current?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
     val parent = LocalGlassMaterialContext.current
     val environmentColors = if (parent != null && colors == parent.colors) parent.environmentColors else colors
     val sharedPresentation = parent?.takeIf {
         adaptive && it.adaptive && it.probe === probe && it.luminanceRange == luminanceRange
     }
-    val dark = sharedPresentation?.isDark ?: rememberAdaptiveGlassDark(probe, environmentDark, adaptive, luminanceRange)
-    val darkFraction = if (!adaptive) {
+    val dark = when {
+        forcedFraction != null -> forcedFraction >= .5f
+        sharedPresentation != null -> sharedPresentation.isDark
+        else -> rememberAdaptiveGlassDark(probe, environmentDark, adaptive, luminanceRange)
+    }
+    val darkFraction = if (forcedFraction != null) {
+        forcedFraction
+    } else if (!adaptive) {
         if (environmentDark) 1f else 0f
     } else if (sharedPresentation != null) sharedPresentation.darkFraction else {
         val fraction by animateFloatAsState(
@@ -122,7 +135,7 @@ internal fun rememberResolvedGlassMaterialContext(
         )
         fraction
     }
-    return remember(environmentColors, environmentDark, probe, ownsLuminance, adaptive, dark, darkFraction, luminanceRange) {
+    return remember(environmentColors, environmentDark, probe, ownsLuminance, adaptive, dark, darkFraction, luminanceRange, forcedFraction) {
         GlassMaterialContext(environmentDark, dark,
             adaptiveGlassContentColors(environmentColors, dark, adaptive, darkFraction),
             environmentColors, probe, adaptive, ownsLuminance, darkFraction, luminanceRange)

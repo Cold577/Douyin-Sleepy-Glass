@@ -2,12 +2,16 @@ package io.github.cold577.sleepydouyin
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.material3.ColorScheme
+import io.github.neoruaa.glasmio.core.GlassColors
 
 internal enum class GlassColorMode(val key: String) {
-    Auto("auto"), Light("light"), Dark("dark"), Custom("custom");
+    /** Most transparent glass: no tint, no sampled color, no light/dark inversion. */
+    Clear("clear"), Auto("auto"), Light("light"), Dark("dark"), Custom("custom");
 
     companion object {
         fun from(key: String): GlassColorMode = when (key) {
+            "clear" -> Clear
             "light" -> Light
             "dark" -> Dark
             "custom" -> Custom
@@ -18,8 +22,11 @@ internal enum class GlassColorMode(val key: String) {
 
 internal data class GlassColorChoice(val mode: GlassColorMode, val customColor: Color) {
     val adaptive: Boolean get() = mode == GlassColorMode.Auto
+    val clearGlass: Boolean get() = mode == GlassColorMode.Clear
 
     inline fun isDark(automatic: () -> Boolean): Boolean = when (mode) {
+        // Clear glass has no tint recipe of its own; only the foreground follows the content.
+        GlassColorMode.Clear -> automatic()
         GlassColorMode.Auto -> automatic()
         GlassColorMode.Light -> false
         GlassColorMode.Dark -> true
@@ -27,6 +34,7 @@ internal data class GlassColorChoice(val mode: GlassColorMode, val customColor: 
     }
 
     fun fixedTint(opacity: Float): Color? = when (mode) {
+        GlassColorMode.Clear -> null
         GlassColorMode.Auto -> null
         GlassColorMode.Light -> Color(0xFFF8F8F8).copy(alpha = opacity)
         GlassColorMode.Dark -> Color.Black.copy(alpha = opacity)
@@ -35,6 +43,7 @@ internal data class GlassColorChoice(val mode: GlassColorMode, val customColor: 
 
     val backdropTint: Color?
         get() = when (mode) {
+            GlassColorMode.Clear -> null
             GlassColorMode.Auto -> null
             GlassColorMode.Light -> fixedTint(.16f)
             GlassColorMode.Dark -> fixedTint(.68f)
@@ -52,6 +61,50 @@ internal data class GlassColorChoice(val mode: GlassColorMode, val customColor: 
             return GlassColorChoice(mode, tint)
         }
     }
+}
+
+/** Raw-sRGB luminance window used by the adaptive glass, matching the host's linear 0.17..0.19 thresholds. */
+internal val GlassAdaptiveLuminanceRange = 0.45f..0.47f
+
+/** Cross-fades the two glass palettes so automatic tone changes never jump. */
+internal fun lerpGlassColors(start: GlassColors, stop: GlassColors, fraction: Float): GlassColors {
+    val t = fraction.coerceIn(0f, 1f)
+    fun mix(a: Color, b: Color): Color = androidx.compose.ui.graphics.lerp(a, b, t)
+    return GlassColors(
+        isDark = t >= .5f,
+        accent = mix(start.accent, stop.accent),
+        content = mix(start.content, stop.content),
+        secondaryContent = mix(start.secondaryContent, stop.secondaryContent),
+        container = mix(start.container, stop.container),
+        prominentContainer = mix(start.prominentContainer, stop.prominentContainer),
+        subtleStroke = mix(start.subtleStroke, stop.subtleStroke),
+        groupedBackground = mix(start.groupedBackground, stop.groupedBackground),
+        elevatedBackground = mix(start.elevatedBackground, stop.elevatedBackground),
+        separator = mix(start.separator, stop.separator),
+        tertiaryContent = mix(start.tertiaryContent, stop.tertiaryContent),
+        destructive = mix(start.destructive, stop.destructive),
+    )
+}
+
+/** Cross-fades the two Material palettes so automatic tone changes never jump. */
+internal fun lerpGlassColorScheme(start: ColorScheme, stop: ColorScheme, fraction: Float): ColorScheme {
+    val t = fraction.coerceIn(0f, 1f)
+    fun mix(a: Color, b: Color): Color = androidx.compose.ui.graphics.lerp(a, b, t)
+    return start.copy(
+        primary = mix(start.primary, stop.primary),
+        onPrimary = mix(start.onPrimary, stop.onPrimary),
+        primaryContainer = mix(start.primaryContainer, stop.primaryContainer),
+        onPrimaryContainer = mix(start.onPrimaryContainer, stop.onPrimaryContainer),
+        secondaryContainer = mix(start.secondaryContainer, stop.secondaryContainer),
+        onSecondaryContainer = mix(start.onSecondaryContainer, stop.onSecondaryContainer),
+        background = mix(start.background, stop.background),
+        onBackground = mix(start.onBackground, stop.onBackground),
+        surface = mix(start.surface, stop.surface),
+        onSurface = mix(start.onSurface, stop.onSurface),
+        onSurfaceVariant = mix(start.onSurfaceVariant, stop.onSurfaceVariant),
+        error = mix(start.error, stop.error),
+        outlineVariant = mix(start.outlineVariant, stop.outlineVariant),
+    )
 }
 
 internal enum class GlassUpdateRate(val key: String, private val fixedHz: Float?) {

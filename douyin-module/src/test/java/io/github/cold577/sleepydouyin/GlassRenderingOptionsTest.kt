@@ -25,6 +25,21 @@ class GlassRenderingOptionsTest {
         assertNull(auto.backdropTint)
     }
 
+    @Test fun clearGlassHasNoTintAndSitsLeftOfAuto() {
+        assertEquals(listOf("clear", "auto", "light", "dark", "custom"), GlassColorMode.entries.map { it.key })
+        val clear = GlassColorChoice.from(mapOf("material_mode" to "clear"))
+        assertTrue(clear.clearGlass)
+        assertFalse(clear.adaptive)
+        assertNull(clear.fixedTint(1f))
+        assertNull(clear.backdropTint)
+        // The clear preset follows the content for foreground contrast, never a fixed tint.
+        assertTrue(clear.isDark { true })
+        assertFalse(clear.isDark { false })
+        assertEquals(GlassColorMode.Clear, GlassColorMode.from("clear"))
+        assertEquals("clear", LayoutOptions.normalized("material_mode", "clear"))
+        assertEquals(GlassColorMode.Auto, GlassColorMode.from("unknown"))
+    }
+
     @Test fun lightGlassCanSampleADarkHostBackground() {
         val pane = PaneAppearance()
         val light = GlassColorChoice.from(mapOf("material_mode" to "light"))

@@ -13,11 +13,15 @@ import androidx.compose.runtime.structuralEqualityPolicy
 internal class NavigationTone(private val top: PaneAppearance) {
     var bottom by mutableStateOf<PaneAppearance?>(null)
     val dark = derivedStateOf(structuralEqualityPolicy()) { (bottom ?: top).dark.value }
+    /** Continuous light-to-dark weight (0 light, 1 dark) shared by the navigation panes. */
+    val fraction = derivedStateOf(structuralEqualityPolicy()) { (bottom ?: top).fraction.value }
 }
 
 /** Native text seeds the first frame; the composed local background then owns contrast. */
 internal class PaneAppearance(private val sampleMedia: Boolean = true) {
     val dark = mutableStateOf(true)
+    /** Continuous light-to-dark weight: 0 light, 1 dark. Follows [dark] smoothly. */
+    val fraction = derivedStateOf(structuralEqualityPolicy()) { if (dark.value) 1f else 0f }
     var labels: List<TextView> = emptyList()
     private var lastRead = 0L
     private var hasForeground = false
@@ -31,7 +35,10 @@ internal class PaneAppearance(private val sampleMedia: Boolean = true) {
         if (SystemClock.uptimeMillis() - lastSample < 1200 && lastSample != 0L) return
         val values = nativeLabels.filter { Color.alpha(it.currentTextColor) >= 80 }
             .map { Color.luminance(it.currentTextColor) }.sorted()
-        if (values.isNotEmpty()) { hasForeground = true; dark.value = values[values.size / 2] > .45f }
+        if (values.isNotEmpty()) {
+            hasForeground = true
+            dark.value = values[values.size / 2] > .45f
+        }
     }
 
     fun refresh(force: Boolean = false) {
@@ -42,7 +49,9 @@ internal class PaneAppearance(private val sampleMedia: Boolean = true) {
         val luminances = labels.filter { it.isShown && it.alpha > .2f && Color.alpha(it.currentTextColor) >= 80 }
             .map { Color.luminance(it.currentTextColor) }.sorted()
         hasForeground = luminances.isNotEmpty()
-        if (hasForeground) dark.value = luminances[luminances.size / 2] > .45f
+        if (hasForeground) {
+            dark.value = luminances[luminances.size / 2] > .45f
+        }
     }
 
     fun sample(bitmap: Bitmap, priority: Boolean = false, bodyHeightFraction: Float = 1f) {
