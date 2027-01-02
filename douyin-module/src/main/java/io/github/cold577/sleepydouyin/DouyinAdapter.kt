@@ -223,7 +223,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         traceDockPresentation()
         if (previousChannel != channelBinding?.selectedChannel) scheduleScan(0)
         if (!bottomLayoutOnly) {
-            if (topPanes.isNotEmpty()) topLayout.updateForeground(topIsDark())
+            if (topPanes.isNotEmpty()) topLayout.animateForeground(topTone())
             topPanes.values.forEach { it.syncPlacement() }
             drawer.pane?.syncPlacement()
             feedSidebar.syncPlacement()
@@ -304,7 +304,12 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         if (!bottomLayoutOnly) sampler.deferDockSampling()
     }
 
-    private fun topIsDark(): Boolean = glassColor.isDark { navigationDark.value }
+    /** Continuous light-to-dark weight for the top side glyphs; fixed modes snap to their palette. */
+    private fun topTone(): Float = when (glassColor.mode) {
+        GlassColorMode.Auto -> navigationTone.fraction.value
+        GlassColorMode.Clear -> if (navigationDark.value) 1f else 0f
+        else -> if (glassColor.isDark { false }) 1f else 0f
+    }
 
     private fun updateCommentStatus() {
         systemNavigation.setCommentStatus(appearance.flag("comment_background") && commentAppearance.isVisible)
@@ -1399,7 +1404,7 @@ internal class DouyinAdapter(private val activity: Activity, private val framewo
         }
         channelBinding?.update(appearance, force = true)
         if (currentBottom != null) bottomBinding?.takeIf { it.presenting }?.let(::syncBottomDestination)
-        if (topPanes.isNotEmpty()) topLayout.updateForeground(topIsDark())
+        if (topPanes.isNotEmpty()) topLayout.animateForeground(topTone())
         // Only the currently visible channel branch supplies pixels. Other channels
         // can retain live SurfaceViews while being covered by the active page.
         val channelPager = nodes.firstOrNull {

@@ -478,26 +478,19 @@ private fun ColumnScope.ContentSettings(state: ModuleAppState, navigate: (String
 
 /** Top-most entry on the material page: opens the standalone Liquid Glass demo page. */
 @Composable
-private fun LiquidGlassEntry(diffusion: Float, onOpen: () -> Unit) {
+private fun LiquidGlassEntry(onOpen: () -> Unit) {
     GlasmioListRow(
         title = "Liquid Glass",
-        subtitle = "Glasmio 液态玻璃演示页 · 1:1 复刻，可直接调节通透度",
         systemName = "capsule.on.rectangle.liquid.glass",
         onClick = onOpen,
         showDisclosure = true,
         showTopSeparator = false,
-        trailing = {
-            Text(glassDiffusionLabel(diffusion), style = IosTypography.body,
-                color = LocalGlassColors.current.secondaryContent)
-        },
     )
 }
 
 @Composable
 internal fun ColumnScope.MaterialSettings(state: ModuleAppState, onOpenLiquidGlass: () -> Unit) {
-    SettingsCard {
-        LiquidGlassEntry(LayoutOptions.number(state.options, "material_diffusion", 0, 100) / 100f, onOpenLiquidGlass)
-    }
+    SettingsCard { LiquidGlassEntry(onOpenLiquidGlass) }
     SectionHeading("渲染与功耗")
     SettingsCard {
         OptionChoices(state, "玻璃更新频率", LayoutOptions.GLASS_UPDATE_RATE, listOf(
@@ -532,8 +525,9 @@ internal fun ColumnScope.MaterialSettings(state: ModuleAppState, onOpenLiquidGla
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         SettingsDivider()
-        OptionChoices(state, "颜色模式", "material_mode", listOf("auto" to "自动", "light" to "浅色", "dark" to "深色", "custom" to "自定义"))
-        Text("只影响抖音。自动模式下，顶栏、底栏和频道抽屉统一跟随页面明暗；浅色、深色和自定义固定玻璃底色。",
+        OptionChoices(state, "颜色模式", "material_mode",
+            listOf("clear" to "最透", "auto" to "自动", "light" to "浅色", "dark" to "深色", "custom" to "自定义"))
+        Text("只影响抖音。最透不染色、不取色，只保留最通透的玻璃；自动跟随页面明暗并柔和过渡；浅色、深色和自定义固定玻璃底色。",
             Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         SettingsDivider()

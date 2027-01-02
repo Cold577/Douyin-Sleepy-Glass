@@ -26,6 +26,12 @@ import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
 import com.lingion.sleepy.ui.component.liquidglass.LiquidGlassStyle
 
 internal val LocalLightweightGlass = compositionLocalOf { false }
+/** Most transparent glass preset: the Clear material with no added tint or diffusion. */
+internal val LocalClearGlass = compositionLocalOf { false }
+
+/** Fallback fill for glass that is not sampling a backdrop; clear glass keeps it nearly invisible. */
+internal fun glassFallbackTint(color: GlassColorChoice, dark: Boolean, opacity: Float = .28f): Color =
+    color.fixedTint(.50f) ?: if (color.clearGlass) Color.Transparent else translucentTint(dark, opacity)
 
 internal fun translucentTint(dark: Boolean, opacity: Float) =
     (if (dark) Color(0xFF242424) else Color(0xFFF8F8F8)).copy(alpha = opacity)
@@ -108,12 +114,15 @@ internal fun ModuleGlasmioSurface(
     val lightweight = LocalLightweightGlass.current
     val dark = LocalModuleDark.current
     val color = GlassColorChoice.from(LocalGlassOptions.current)
-    val flatTint = translucentTint(dark, .28f)
+    val clear = LocalClearGlass.current
+    val resolvedMaterial = if (clear) NavigationGlassMaterial.Clear else material
+    val resolvedSurfaceColor = if (clear) Color.Transparent else navigationSurfaceColor
+    val flatTint = glassFallbackTint(color, dark)
     val opticalModifier = modifier.then(if (layerBlock != null) Modifier.graphicsLayer(layerBlock) else Modifier)
     if (lightweight) {
-        val fill = color.fixedTint(.50f) ?: lightweightTint ?: flatTint
+        val fill = if (clear) Color.Transparent else color.fixedTint(.50f) ?: lightweightTint ?: flatTint
         val outline = shape()
-        val rim = lightweightRimAlpha.coerceIn(0f, 1f)
+        val rim = (if (clear) lightweightRimAlpha * .5f else lightweightRimAlpha).coerceIn(0f, 1f)
         Box(
             (if (rim > 0f) opticalModifier.border(.5.dp, Color.White.copy(alpha = rim), outline)
                 else opticalModifier).background(fill, outline),
@@ -125,9 +134,9 @@ internal fun ModuleGlasmioSurface(
             modifier = opticalModifier,
             backdrop = backdrop,
             shape = shape(),
-            material = material,
+            material = resolvedMaterial,
             enabled = enabled,
-            navigationSurfaceColor = navigationSurfaceColor,
+            navigationSurfaceColor = resolvedSurfaceColor,
             onClick = onClick,
             content = content,
         )

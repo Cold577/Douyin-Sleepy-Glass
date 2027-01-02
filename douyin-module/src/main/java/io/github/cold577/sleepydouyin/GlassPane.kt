@@ -25,6 +25,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -49,10 +53,13 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
 import io.github.neoruaa.glasmio.glass.NavigationGlassOutlineShape
+import io.github.neoruaa.glasmio.glass.LocalGlassMaterialOverride
 import io.github.neoruaa.glasmio.core.GlassAppearance
 import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.core.defaultGlassColors
 import io.github.neoruaa.glasmio.core.normalizeGlassDiffusion
 import io.github.neoruaa.glasmio.core.glasmioColorScheme
+import io.github.neoruaa.glasmio.glass.render.LocalGlassDarkFraction
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -545,15 +552,36 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, share
     }
     val backdrop = rememberLayerBackdrop(onDraw = record)
     val sampled = remember(backdrop) { backdrop.withContentSignal(signal) }
-    val isDark = color.isDark {
+    val targetDark = color.isDark {
         when {
             name == "comment-sheet" -> commentDark
             sharedNavigationTone || name == "bottom" || name == "channel-drawer" -> dark.value
             else -> true
         }
     }
-    val colors = remember(isDark) { glasmioColorScheme(isDark) }
-    val material = remember(isDark, options, separate, name) {
+    // Automatic tone cross-fades between the two recipes instead of snapping.
+    val tone by animateFloatAsState(
+        targetValue = if (targetDark) 1f else 0f,
+        animationSpec = if (color.adaptive && name != "comment-sheet") {
+            tween(durationMillis = 620, easing = FastOutSlowInEasing)
+        } else {
+            spring(dampingRatio = 1f, stiffness = 157.91367f, visibilityThreshold = .001f)
+        },
+        label = "PaneGlassTone",
+    )
+    val darkFraction = if (color.adaptive && name != "comment-sheet") tone else if (targetDark) 1f else 0f
+    val isDark = darkFraction >= .5f
+    val lightScheme = remember { glasmioColorScheme(false) }
+    val darkScheme = remember { glasmioColorScheme(true) }
+    val colors = remember(darkFraction) { lerpGlassColorScheme(lightScheme, darkScheme, darkFraction) }
+    val glassColors = remember(darkFraction) {
+        lerpGlassColors(
+            defaultGlassColors(false, lightScheme.primary),
+            defaultGlassColors(true, darkScheme.primary),
+            darkFraction,
+        )
+    }
+    val material = remember(darkFraction, options, separate, name) {
         (when {
             name == FEED_SIDEBAR_PANE -> hostGlassStyle(colors, isDark).copy(dispersion = 1.4)
             separate -> hostTopGlassStyle(colors, isDark)
@@ -561,21 +589,27 @@ private fun PaneMaterial(image: State<ImageBitmap?>, dark: State<Boolean>, share
         }).configured(options)
     }
     val platterShape = remember { DockPlatterShape() }
-    val flatTint = color.fixedTint(.50f) ?: translucentTint(isDark, .28f)
+    val flatTint = color.fixedTint(.50f) ?: translucentTint(isDark, if (color.clearGlass) .10f else .28f)
     GlasmioTheme(
         isDark = isDark,
         colorScheme = colors,
+        colors = glassColors,
         appearance = GlassAppearance(
             reduceTransparency = lightweight,
             liquidGlassEnabled = !lightweight,
             adaptiveColorScheme = color.adaptive && !sharedNavigationTone && name != "comment-sheet",
-            glassDiffusion = normalizeGlassDiffusion(
+            glassDiffusion = if (color.clearGlass) 0f else normalizeGlassDiffusion(
                 settings.value.number("material_diffusion", 0, 100) / 100f,
             ),
         ),
     ) {
         CompositionLocalProvider(LocalGlassOptions provides options, LocalModuleDark provides isDark,
-            LocalLightweightGlass provides lightweight) {
+            LocalLightweightGlass provides lightweight,
+            LocalClearGlass provides color.clearGlass,
+            LocalGlassMaterialOverride provides if (color.clearGlass && name != "comment-sheet") {
+                NavigationGlassMaterial.Clear
+            } else null,
+            LocalGlassDarkFraction provides if (color.adaptive && name != "comment-sheet") darkFraction else null) {
         Box(Modifier.fillMaxSize()) {
         val samplesBackdrop = when (name) {
             FEED_SIDEBAR_PANE -> sidebarButtons.value.any { !it.icon.isActionGlyph }

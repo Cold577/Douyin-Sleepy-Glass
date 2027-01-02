@@ -133,6 +133,8 @@ enum class GlassSurfaceStyle {
 
 val LocalGlassSurfaceStyle = staticCompositionLocalOf { GlassSurfaceStyle.Navigation }
 val LocalGlassSurfaceBrightness = staticCompositionLocalOf { 0f }
+/** Optional host-selected material for every glass surface inside this subtree. */
+val LocalGlassMaterialOverride = staticCompositionLocalOf<NavigationGlassMaterial?> { null }
 
 // The standard foreground roles depend on appearance, independent of the accent.
 internal val LightGlassForegroundPalette = defaultGlassColors(isDark = false)
@@ -676,6 +678,9 @@ fun Modifier.navigationGlassBackground(
     glassFractionProvider: (() -> Float)? = null,
     overlayColorProvider: (() -> Color)? = null,
 ): Modifier = composed {
+    val override = LocalGlassMaterialOverride.current
+    val resolvedMaterial = override ?: material
+    val resolvedContainerColor = if (override == NavigationGlassMaterial.Clear) Color.Transparent else containerColor
     val context = materialContext ?: run {
         val inherited = LocalBackdropLuminance.current.takeIf { luminanceState == null }
         val probe = luminanceState ?: inherited ?: rememberBackdropLuminance()
@@ -685,7 +690,7 @@ fun Modifier.navigationGlassBackground(
     navigationGlassBackgroundResolved(
         backdrop = backdrop,
         shape = shape,
-        containerColor = containerColor,
+        containerColor = resolvedContainerColor,
         navigationMaterial = navigationMaterial,
         innerShadows = innerShadows,
         isDark = context.isDark,
@@ -708,7 +713,7 @@ fun Modifier.navigationGlassBackground(
         refractionHeight = refractionHeight,
         refractionAmount = refractionAmount,
         opticalHighlightBoost = opticalHighlightBoost,
-        material = material,
+        material = resolvedMaterial,
         materialTint = materialTint,
         preserveBackdropColors = preserveBackdropColors,
         innerShadowAlpha = innerShadowAlpha,
@@ -718,7 +723,7 @@ fun Modifier.navigationGlassBackground(
         luminanceState = context.luminanceState,
         backgroundOverlay = backgroundOverlay,
         overlayColor = overlayColor,
-        shadowMaterial = shadowMaterial,
+        shadowMaterial = if (override == NavigationGlassMaterial.Clear) NavigationGlassMaterial.Clear else shadowMaterial,
         glassFractionProvider = glassFractionProvider,
         overlayColorProvider = overlayColorProvider,
     )
@@ -1052,6 +1057,7 @@ fun GlassSurface(
     preserveBackdropColors: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val material = LocalGlassMaterialOverride.current ?: material
     val colors = LocalGlassColors.current
     // The deprecated Standard spelling shares Navigation's material and interaction contracts.
     val resolvedStyle = if (style == GlassSurfaceStyle.Navigation) style else GlassSurfaceStyle.Navigation

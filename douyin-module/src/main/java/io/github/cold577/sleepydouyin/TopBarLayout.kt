@@ -18,6 +18,8 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import java.util.WeakHashMap
+import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.roundToInt
 
 internal object TopChannelGeometry {
@@ -52,6 +54,11 @@ internal class TopBarLayout {
     private var circleDp = 40f
     private var framePending = false
     private var frameTime = 0L
+    private var toneCurrent = 1f
+    private var toneTarget = 1f
+    private var toneApplied = -1f
+    private var toneRunning = false
+    private var toneTime = 0L
     private val choreographer = Choreographer.getInstance()
     private val frame = object : Choreographer.FrameCallback {
         override fun doFrame(time: Long) {
@@ -65,7 +72,22 @@ internal class TopBarLayout {
                     pressIcons[name]?.let { applyPressScale(name, it) }
                 }
             }
-            if (presses.values.any { it.running }) requestFrame() else frameTime = 0L
+            if (toneRunning) {
+                if (toneTime == 0L) {
+                    toneTime = time
+                } else {
+                    val toneDt = ((time - toneTime) / 1_000_000_000f).coerceIn(0f, .05f)
+                    toneTime = time
+                    toneCurrent += (toneTarget - toneCurrent) * (1f - exp(-toneDt / .2f))
+                }
+                if (abs(toneTarget - toneCurrent) < .004f) {
+                    toneCurrent = toneTarget
+                    toneRunning = false
+                    toneTime = 0L
+                }
+                applyForegroundTone(toneCurrent)
+            }
+            if (presses.values.any { it.running } || toneRunning) requestFrame() else frameTime = 0L
         }
     }
 
@@ -266,7 +288,34 @@ internal class TopBarLayout {
 
     /** Apply the channel theme to native side glyphs before the same frame is drawn. */
     fun updateForeground(dark: Boolean) {
-        val color = if (dark) Color.WHITE else Color.BLACK
+        val tone = if (dark) 1f else 0f
+        toneCurrent = tone
+        toneTarget = tone
+        toneRunning = false
+        toneTime = 0L
+        applyForegroundTone(tone)
+    }
+
+    /** Smoothly fades side glyphs between black and white ink; [tone] is 0 for light, 1 for dark. */
+    fun animateForeground(tone: Float) {
+        val target = tone.coerceIn(0f, 1f)
+        if (target == toneTarget && (toneRunning || toneApplied == target)) return
+        toneTarget = target
+        if (target == toneCurrent) {
+            toneRunning = false
+            toneTime = 0L
+            applyForegroundTone(toneCurrent)
+            return
+        }
+        toneRunning = true
+        requestFrame()
+    }
+
+    private fun applyForegroundTone(tone: Float) {
+        if (tone == toneApplied) return
+        toneApplied = tone
+        val channel = (tone * 255f).roundToInt().coerceIn(0, 255)
+        val color = Color.rgb(channel, channel, channel)
         iconTints.forEach { (icon, tint) ->
             if (tint.color != color) {
                 tint.color = color
@@ -332,6 +381,7 @@ internal class TopBarLayout {
         labels = emptySet()
         if (framePending) choreographer.removeFrameCallback(frame)
         framePending = false; frameTime = 0L; held = null
+        toneRunning = false; toneTime = 0L; toneApplied = -1f
         presses.values.forEach { it.reset() }
         pressIcons.clear(); pressHosts.clear()
         clips.forEach { (view, flags) -> view.clipChildren = flags.first; view.clipToPadding = flags.second }; clips.clear()
